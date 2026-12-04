@@ -996,6 +996,16 @@ enum DefaultsKey {
     static let radialMenuItems = "radialMenuItems"        // Data: [RadialMenuItem] JSON
     static let radialMenuProfiles = "radialMenuProfiles"  // Data: [RadialMenuProfile] JSON
 
+    // Trackpad gestures, one switch per gesture. They share one event tap.
+    static let trackpadGesturesEnabled = "trackpadGesturesEnabled"
+    static let trackpadGesturesMiddleClickEnabled = "trackpadGesturesMiddleClickEnabled"
+    static let trackpadGesturesCloseWindowEnabled = "trackpadGesturesCloseWindowEnabled"
+    static let trackpadGesturesQuitAppEnabled = "trackpadGesturesQuitAppEnabled"
+
+    // Maximizing an app's first window as it launches.
+    static let appAutoMaximizeEnabled = "appAutoMaximizeEnabled"
+    static let appAutoMaximizeApps = "appAutoMaximizeApps"  // [bundle id]
+
     // Dev-build only: force the "update available" UI for local testing.
     static let simulateUpdate = "simulateUpdate"
     static let simulateBetaUI = "simulateBetaUI"
@@ -1329,6 +1339,12 @@ enum Defaults {
         DefaultsKey.spacesOrderEnabled: false,
         DefaultsKey.middleClickEnabled: false,
         DefaultsKey.middleClickTapFingers: 0,
+        DefaultsKey.trackpadGesturesEnabled: false,
+        DefaultsKey.trackpadGesturesMiddleClickEnabled: false,
+        DefaultsKey.trackpadGesturesCloseWindowEnabled: false,
+        DefaultsKey.trackpadGesturesQuitAppEnabled: false,
+        DefaultsKey.appAutoMaximizeEnabled: false,
+        DefaultsKey.appAutoMaximizeApps: AppAutoMaximizeSupport.defaultBundleIDs,
         DefaultsKey.previewSize: "normal",
         DefaultsKey.switcherPreviewSize: "normal",
         DefaultsKey.autoCheckUpdates: true,

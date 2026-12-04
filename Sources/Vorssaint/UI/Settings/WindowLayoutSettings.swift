@@ -134,6 +134,12 @@ struct WindowLayoutSettings: View {
                     WindowLayoutIgnoredAppsList()
                 }
 
+                // The placement this section runs is the one above: same gaps,
+                // same margins, same Stage Manager rules, same restore history.
+                Section(FeatureStrings.appAutoMaximize(l10n.language).sectionTitle) {
+                    AppAutoMaximizeSection()
+                }
+
                 Section(text.gapsSection) {
                     gapPicker(text.windowGap, selection: $windowGap)
                     gapPicker(text.screenGap, selection: $screenGap)
