@@ -966,6 +966,123 @@ enum ScreenshotSupport {
                               imageSize.height))
     }
 
+    // MARK: - Capture controls and a drag that starts on them
+
+    /// The island's capture controls sit over the selection surface, and a
+    /// region is often the thing underneath them. A press on the controls that
+    /// travels is not a click on a control: it is a region being drawn, so the
+    /// controls step out of the way and the surface takes the drag from the
+    /// press. The island owns the pointer's window, so AppKit will not hand the
+    /// rest of that gesture down; the island reads these steps and forwards it.
+    enum CaptureControlsDrag {
+        /// Where the press on the controls stands.
+        enum Phase: Equatable {
+            /// Nothing is pressed on the controls.
+            case idle
+            /// Pressed on the controls, not yet far enough to mean a region.
+            case pressed(origin: CGPoint)
+            /// The surface below owns the drag, and the controls are gone.
+            case forwarding(origin: CGPoint)
+        }
+
+        /// What the island does with the pointer event it is reading.
+        enum Action: Equatable {
+            /// Leave the event to the controls, as a click on a control does.
+            case none
+            /// The press travelled: the controls leave, and a region starts at
+            /// the press and continues at the pointer.
+            case begin(origin: CGPoint, to: CGPoint)
+            /// The region follows the pointer.
+            case move(CGPoint)
+            /// The region ends at the pointer.
+            case end(CGPoint)
+        }
+
+        /// A press on the controls is remembered; a press anywhere else, and a
+        /// press while a forwarded drag is already running, are not the island's.
+        static func phase(onDown location: CGPoint, from phase: Phase, overControls: Bool) -> Phase {
+            guard case .idle = phase, overControls else { return phase }
+            return .pressed(origin: location)
+        }
+
+        /// Past the distance a click may travel, a press on the controls is a
+        /// region. Before that it stays a click, so a control under the pointer
+        /// keeps working while the pointer wobbles on it. The distance is the
+        /// one the selection surface already calls a click, so a press means the
+        /// same thing on the controls and on the surface under them.
+        static func step(onDrag location: CGPoint, from phase: Phase) -> (phase: Phase, action: Action) {
+            switch phase {
+            case .idle:
+                return (.idle, .none)
+            case .forwarding(let origin):
+                return (.forwarding(origin: origin), .move(location))
+            case .pressed(let origin):
+                guard !isClick(from: origin, to: location) else {
+                    return (.pressed(origin: origin), .none)
+                }
+                return (.forwarding(origin: origin), .begin(origin: origin, to: location))
+            }
+        }
+
+        /// A press that never travelled is the control's click, and the island
+        /// forgets it. A forwarded drag ends on the surface.
+        static func step(onUp location: CGPoint, from phase: Phase) -> (phase: Phase, action: Action) {
+            switch phase {
+            case .idle:
+                return (.idle, .none)
+            case .pressed:
+                return (.idle, .none)
+            case .forwarding:
+                return (.idle, .end(location))
+            }
+        }
+    }
+
+    // MARK: - Pinned capture placement
+
+    /// The size a pinned capture opens at.
+    ///
+    /// A pin is the capture at the size it covered on screen: its pixels read at
+    /// the scale it was captured at. Only the display the pin opens on may make
+    /// it smaller, so a capture of the whole display stays a full-display pin
+    /// and a small crop stays a small crop. One factor scales both sides, so the
+    /// fit never squashes the picture, and a capture smaller than the usable
+    /// minimum grows by that same factor instead of being clamped on one side.
+    enum PinPlacement {
+        /// The smallest pin worth showing: below this its border and edges are
+        /// harder to grab than the content is to read.
+        static let minimumSize = CGSize(width: 90, height: 60)
+        /// Room left at the edges of the display, so a capture of the whole
+        /// display keeps its own border and shadow visible and stays grabbable.
+        static let screenMargin: CGFloat = 24
+
+        /// The capture's own size in screen points, at the scale it was taken
+        /// at. A missing, zero, negative or impossible scale means the pixels
+        /// are already the size to show; a size that works out below one point
+        /// is a single point, which the minimum above grows to a visible pin.
+        static func naturalSize(pixelWidth: Int, pixelHeight: Int, scale: CGFloat) -> CGSize {
+            let usableScale = scale > 0 && scale.isFinite ? scale : 1
+            func points(from pixels: Int) -> CGFloat {
+                let size = CGFloat(max(1, pixels)) / usableScale
+                return size.isFinite && size >= 1 ? size : 1
+            }
+            return CGSize(width: points(from: pixelWidth), height: points(from: pixelHeight))
+        }
+
+        /// The size to open a pin at: the capture's own size, fitted into the
+        /// display it opens on and never below the minimum.
+        static func initialSize(pixelWidth: Int, pixelHeight: Int, scale: CGFloat,
+                                in visibleFrame: CGRect) -> CGSize {
+            let natural = naturalSize(pixelWidth: pixelWidth, pixelHeight: pixelHeight, scale: scale)
+            let limit = CGSize(width: max(minimumSize.width, visibleFrame.width - screenMargin * 2),
+                               height: max(minimumSize.height, visibleFrame.height - screenMargin * 2))
+            let fit = min(1, limit.width / natural.width, limit.height / natural.height)
+            let fitted = CGSize(width: natural.width * fit, height: natural.height * fit)
+            let grow = max(1, minimumSize.width / fitted.width, minimumSize.height / fitted.height)
+            return CGSize(width: fitted.width * grow, height: fitted.height * grow)
+        }
+    }
+
     // MARK: - Quick preview placement
 
     enum QuickPreviewPosition: String, CaseIterable {

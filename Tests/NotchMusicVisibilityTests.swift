@@ -40,6 +40,9 @@ enum NotchMusicVisibilityTests {
         struct Tool { let capturesAudio = false }
         let selectedTool = Tool()
         var onSelectionProgressChange: ((Bool) -> Void)?
+        var onCaptureControlsDragStart: ((CGPoint) -> Bool)?
+        var onCaptureControlsDragMove: ((CGPoint) -> Void)?
+        var onCaptureControlsDragEnd: ((CGPoint) -> Void)?
     }
     enum NotchContentTransition { case none, dismiss }
     struct Host {
@@ -99,6 +102,8 @@ enum NotchMusicVisibilityTests {
         var captureControls: CaptureControls?
         var captureControlsCollapsed = false
         var captureSelectionInProgress = false
+        /// Closing the controls lets go of the bridge to a surface that is gone.
+        var captureControlsDragPhase = ScreenshotSupport.CaptureControlsDrag.Phase.idle
         var captureControlsWork: DispatchWorkItem?
         var captureControlsSubscription: Bool?
         var captureControlsCancel: (() -> Void)?

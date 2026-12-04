@@ -234,6 +234,9 @@ final class NotchService: ObservableObject {
     private var screenEdgeClickMonitors: [Any] = []
     private var screenEdgePressArea: CGRect?
     private var captureControlsMonitors: [Any] = []
+    /// Where a press on the island's capture controls stands, while the controls
+    /// are up: a press that travels is the region under them, not a click.
+    private var captureControlsDragPhase: ScreenshotSupport.CaptureControlsDrag.Phase = .idle
     private var hiddenHoverMonitors: [Any] = []
     private var hoverExitMonitors: [Any] = []
     /// The moves followed for every island window at once: the island's own, and
@@ -3092,7 +3095,68 @@ final class NotchService: ObservableObject {
         if let token = NSEvent.addLocalMonitorForEvents(matching: moves, handler: { [weak self] event in
             self?.updateCaptureControlsClickThrough(); return event
         }) { captureControlsMonitors.append(token) }
+        // A press on the controls that travels is a region being drawn under
+        // them, and the island wants the controls out of that region's way. The
+        // island's window caught the press, so AppKit will not pass the rest of
+        // the gesture down to the surface: the island carries it there, and keeps
+        // it from the controls it has just stepped aside for.
+        let presses: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
+        if let token = NSEvent.addLocalMonitorForEvents(matching: presses, handler: { [weak self] event in
+            self?.forwardCaptureControlsDrag(event)
+        }) { captureControlsMonitors.append(token) }
         updateCaptureControlsClickThrough()
+    }
+
+    /// Answers the island's pointer-button monitor with the event to pass on, or
+    /// with nil when the event has become the surface's region and the controls
+    /// must not act on it as well.
+    private func forwardCaptureControlsDrag(_ event: NSEvent) -> NSEvent? {
+        guard captureControls != nil else {
+            captureControlsDragPhase = .idle
+            return event
+        }
+        let location = NSEvent.mouseLocation
+        switch event.type {
+        case .leftMouseDown:
+            // Only a press the controls are catching is the island's to read. A
+            // press through them already belongs to the surface below.
+            captureControlsDragPhase = ScreenshotSupport.CaptureControlsDrag.phase(
+                onDown: location, from: captureControlsDragPhase, overControls: event.window === panel)
+            return event
+        case .leftMouseDragged:
+            let step = ScreenshotSupport.CaptureControlsDrag.step(onDrag: location,
+                                                                  from: captureControlsDragPhase)
+            captureControlsDragPhase = step.phase
+            switch step.action {
+            case .none:
+                return event
+            case let .begin(origin, to):
+                // The surface takes the region from the press, and the controls
+                // collapse as it starts. With no surface to take it, the press
+                // stays the controls' own and the pointer keeps working there.
+                guard captureControls?.onCaptureControlsDragStart?(origin) == true else {
+                    captureControlsDragPhase = .idle
+                    return event
+                }
+                captureControls?.onCaptureControlsDragMove?(to)
+                return nil
+            case let .move(point):
+                captureControls?.onCaptureControlsDragMove?(point)
+                return nil
+            case let .end(point):
+                captureControls?.onCaptureControlsDragEnd?(point)
+                return nil
+            }
+        case .leftMouseUp:
+            let step = ScreenshotSupport.CaptureControlsDrag.step(onUp: location,
+                                                                  from: captureControlsDragPhase)
+            captureControlsDragPhase = step.phase
+            guard case let .end(point) = step.action else { return event }
+            captureControls?.onCaptureControlsDragEnd?(point)
+            return nil
+        default:
+            return event
+        }
     }
 
     private func removeCaptureControlsClickThrough() {
@@ -3114,6 +3178,10 @@ final class NotchService: ObservableObject {
         captureControlsWork?.cancel(); captureControlsWork = nil
         hoverWork?.cancel(); hoverWork = nil
         captureControls?.onSelectionProgressChange = nil
+        captureControls?.onCaptureControlsDragStart = nil
+        captureControls?.onCaptureControlsDragMove = nil
+        captureControls?.onCaptureControlsDragEnd = nil
+        captureControlsDragPhase = .idle
         geometry.compactSideRoom = nil
         captureControls = nil
         captureControlsCollapsed = false

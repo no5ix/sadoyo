@@ -202,6 +202,22 @@ final class ScreenshotSelectionController {
                 || screenCaptureOptions?.selectedTool == .recording,
             usesGeometry: mode == .geometry)
         defaults.set(Double(loupeZoom), forKey: DefaultsKey.screenshotLoupeLastZoom)
+        // The island's capture controls sit over this surface. A drag that begins
+        // on them is a region the person is drawing under the controls, and the
+        // island's own window caught the press, so it hands the gesture over
+        // here. The closures hold self weakly: the controls outlive a session, and
+        // a surface that is gone takes nothing — it answers that there is no
+        // surface, and the island leaves the press to its own controls.
+        screenCaptureOptions?.onCaptureControlsDragStart = { [weak self] location in
+            guard let self else { return false }
+            return self.beginDragFromCaptureControls(at: location)
+        }
+        screenCaptureOptions?.onCaptureControlsDragMove = { [weak self] in
+            self?.moveDragFromCaptureControls(to: $0)
+        }
+        screenCaptureOptions?.onCaptureControlsDragEnd = { [weak self] in
+            self?.endDragFromCaptureControls(at: $0)
+        }
     }
 
     private var activeTool: ScreenCaptureTool? { screenCaptureOptions?.selectedTool }
@@ -603,6 +619,57 @@ final class ScreenshotSelectionController {
         panelUnderMouse()
     }
 
+    // MARK: - A drag that begins on the island's capture controls
+
+    /// The panel a drag handed over by the island's capture controls is drawing
+    /// on, for as long as that drag runs.
+    private var captureControlsDragPanel: ScreenshotOverlayPanel?
+
+    /// Takes over a region drag that began on the island's capture controls,
+    /// starting it at the press rather than at the pointer's present position,
+    /// so the region is the one the person began. Answers whether a surface took
+    /// it: the island gives the pointer event up only when a region really is
+    /// being drawn, so a press with nowhere to go stays a click on a control.
+    private func beginDragFromCaptureControls(at location: CGPoint) -> Bool {
+        guard captureControlsDragPanel == nil, acceptsCaptureInput,
+              !panels.contains(where: { $0.overlayView.isDragging }),
+              let panel = panel(containing: location),
+              let point = viewPoint(location, on: panel),
+              panel.overlayView.beginDrag(at: point) else { return false }
+        captureControlsDragPanel = panel
+        return true
+    }
+
+    private func moveDragFromCaptureControls(to location: CGPoint) {
+        guard let panel = captureControlsDragPanel,
+              let point = viewPoint(location, on: panel) else { return }
+        panel.overlayView.drag(to: point, modifiers: NSEvent.modifierFlags)
+    }
+
+    private func endDragFromCaptureControls(at location: CGPoint) {
+        guard let panel = captureControlsDragPanel else { return }
+        captureControlsDragPanel = nil
+        // The region ends where the pointer is, or where the drag last reached
+        // once the pointer has left that display: the person let go, and the
+        // region they had drawn is the one they get.
+        panel.overlayView.endDrag(at: viewPoint(location, on: panel)
+                                  ?? panel.overlayView.lastDraggedPoint)
+    }
+
+    /// The panel whose display holds a point in screen coordinates, and no
+    /// other: a drag handed over from the island belongs to the display the
+    /// island stands on, not to whichever panel happens to be first.
+    private func panel(containing location: CGPoint) -> ScreenshotOverlayPanel? {
+        panels.first { NSMouseInRect(location, $0.screenFrame, false) }
+    }
+
+    /// A point in screen coordinates as the panel's flipped view reads it.
+    private func viewPoint(_ location: CGPoint, on panel: ScreenshotOverlayPanel) -> CGPoint? {
+        guard NSMouseInRect(location, panel.screenFrame, false) else { return nil }
+        return CGPoint(x: location.x - panel.screenFrame.minX,
+                       y: panel.screenFrame.maxY - location.y)
+    }
+
     // MARK: - Confirmations (called by the views)
 
     private func confirmSelectionWithKeyboard() {
@@ -845,6 +912,12 @@ final class ScreenshotSelectionController {
         Self.isSessionOnScreen = false
         if Self.activeSession === self { Self.activeSession = nil }
         screenCaptureOptions?.onSelectionChange = nil
+        // The island's controls outlive this session, so they stop handing a
+        // drag to a surface that is going away.
+        screenCaptureOptions?.onCaptureControlsDragStart = nil
+        screenCaptureOptions?.onCaptureControlsDragMove = nil
+        screenCaptureOptions?.onCaptureControlsDragEnd = nil
+        captureControlsDragPanel = nil
         if let keyMonitor {
             NSEvent.removeMonitor(keyMonitor)
             self.keyMonitor = nil
@@ -1064,6 +1137,12 @@ private final class ScreenshotOverlayView: NSView {
     }
 
     var isDragging: Bool { dragOrigin != nil }
+
+    /// The point a drag on this surface last reached, in its own coordinates. A
+    /// drag the island handed over ends here when the pointer leaves the display:
+    /// the region is the one the person had drawn, as it is for a drag released
+    /// at the edge of the screen.
+    fileprivate var lastDraggedPoint: CGPoint { lastDragPoint }
 
     /// A surface whose session is over answers nothing, so the rest of a
     /// gesture can neither reach a controller that is gone nor start a second
@@ -1301,9 +1380,17 @@ private final class ScreenshotOverlayView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        guard acceptsPointerInput else { return }
+        beginDrag(at: convert(event.locationInWindow, from: nil))
+    }
+
+    /// Begins a region drag at a point in this view. A press that began on the
+    /// island's capture controls arrives here too: one way of starting a region,
+    /// whatever window caught the press, so the guide, the loupe and the rules a
+    /// drag answers to cannot drift apart between the two.
+    @discardableResult
+    fileprivate func beginDrag(at point: CGPoint) -> Bool {
+        guard acceptsPointerInput else { return false }
         controller?.currentPointerLocation = nil
-        let point = convert(event.locationInWindow, from: nil)
         pointerIsInside = true
         hoverPoint = point
         dragOrigin = point
@@ -1311,12 +1398,16 @@ private final class ScreenshotOverlayView: NSView {
         lastDragPoint = point
         selection = .zero
         needsDisplay = true
+        return true
     }
 
     override func mouseDragged(with event: NSEvent) {
+        drag(to: convert(event.locationInWindow, from: nil), modifiers: event.modifierFlags)
+    }
+
+    fileprivate func drag(to point: CGPoint, modifiers: NSEvent.ModifierFlags) {
         guard acceptsPointerInput, let controller, let origin = dragOrigin else { return }
         controller.currentPointerLocation = nil
-        let point = convert(event.locationInWindow, from: nil)
         pointerIsInside = true
         hoverPoint = point
         if controller.isPickingColor {
@@ -1334,8 +1425,8 @@ private final class ScreenshotOverlayView: NSView {
             selection = ScreenshotSupport.selectionRect(
                 from: origin,
                 to: point,
-                square: event.modifierFlags.contains(.shift),
-                fromCenter: event.modifierFlags.contains(.option))
+                square: modifiers.contains(.shift),
+                fromCenter: modifiers.contains(.option))
         }
         selection = ScreenshotSupport.clamp(selection, to: bounds)
         lastDragPoint = point
@@ -1343,8 +1434,11 @@ private final class ScreenshotOverlayView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        endDrag(at: convert(event.locationInWindow, from: nil))
+    }
+
+    fileprivate func endDrag(at point: CGPoint) {
         guard acceptsPointerInput, let controller, let panel else { return }
-        let point = convert(event.locationInWindow, from: nil)
         guard let origin = dragOrigin else { return }
         dragOrigin = nil
         controller.spaceIsDown = false

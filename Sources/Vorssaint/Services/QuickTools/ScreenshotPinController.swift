@@ -82,12 +82,14 @@ private final class ScreenshotPinWindow: OverlayPanel {
         self.scale = scale
         self.controller = controller
 
+        // The pin opens at the size the capture covered on screen, so a pin of
+        // a full-screen capture is a full-screen pin. Only the display it opens
+        // on shrinks it.
         let screen = NSScreen.pointerVisibleFrame
-        var size = CGSize(width: CGFloat(image.width) / scale,
-                          height: CGFloat(image.height) / scale)
-        let cap = min(screen.width, screen.height) * 0.55
-        let ratio = min(1, min(cap / max(size.width, 1), cap / max(size.height, 1)))
-        size = CGSize(width: max(90, size.width * ratio), height: max(60, size.height * ratio))
+        let size = ScreenshotSupport.PinPlacement.initialSize(pixelWidth: image.width,
+                                                               pixelHeight: image.height,
+                                                               scale: scale,
+                                                               in: screen)
         let rect = CGRect(x: screen.midX - size.width / 2,
                           y: screen.midY - size.height / 2,
                           width: size.width,
@@ -107,7 +109,7 @@ private final class ScreenshotPinWindow: OverlayPanel {
         hidesOnDeactivate = false
         contentAspectRatio = CGSize(width: CGFloat(max(1, image.width)),
                                     height: CGFloat(max(1, image.height)))
-        minSize = CGSize(width: 90, height: 60)
+        minSize = ScreenshotSupport.PinPlacement.minimumSize
 
         let view = PinContentView(image: image, window: self)
         contentView = view

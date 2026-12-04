@@ -14,6 +14,13 @@ final class ScreenCaptureSelectionOptions: ObservableObject {
     var onPresentationReady: (() -> Void)?
     var onSelectionProgressChange: ((Bool) -> Void)?
     var onCaptureControlsSurfaceChange: ((CGRect, CGFloat) -> Void)?
+    /// A drag that began on the island's capture controls, handed to the surface
+    /// that owns the region: the controls have stepped out of the way, and the
+    /// surface drags from the press. The start answers whether there is a surface
+    /// to take it, and the island leaves the gesture alone only when there is.
+    var onCaptureControlsDragStart: ((CGPoint) -> Bool)?
+    var onCaptureControlsDragMove: ((CGPoint) -> Void)?
+    var onCaptureControlsDragEnd: ((CGPoint) -> Void)?
     let recorderAudio = RecorderSelectionAudioOptions()
     @Published private(set) var selectedTool: ScreenCaptureTool
     @Published var offersRepeatLastRegion = false

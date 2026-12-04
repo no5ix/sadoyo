@@ -38,6 +38,9 @@ enum NotchPresentationRefreshContract {
         var hasFocusedControl = false
         var onSelectionProgressChange: ((Bool) -> Void)?
         var onCaptureControlsSurfaceChange: ((CGRect, CGFloat) -> Void)?
+        var onCaptureControlsDragStart: ((CGPoint) -> Bool)?
+        var onCaptureControlsDragMove: ((CGPoint) -> Void)?
+        var onCaptureControlsDragEnd: ((CGPoint) -> Void)?
     }
     enum UserDefaults {
         static var standard = Preferences()
@@ -261,6 +264,9 @@ enum NotchPresentationRefreshContract {
         var notice: Bool?
         var captureControls: CaptureOptions?
         var captureControlsCollapsed = false, captureSelectionInProgress = false
+        /// The press on the controls, as the production island keeps it: a press
+        /// that travels is the region under them, not a click.
+        var captureControlsDragPhase = ScreenshotSupport.CaptureControlsDrag.Phase.idle
         var inside = false, trackingMenu = false
         var captureControlsWork: DispatchWorkItem?
         var captureControlsSubscription: AnyCancellable?

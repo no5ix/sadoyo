@@ -266,5 +266,28 @@ extension NotchPresentationRefreshContract {
         hidden.setMouseEventsIgnored(false)
         suite.expect(hidden.panel.ignoresMouseEvents && hidden.mouseEventsBeforeHide == false,
                      "a hidden island retains its new input policy for the next reveal")
+
+        // A drag that begins on the controls is the region under them, so the
+        // island carries that gesture to the surface while the controls are up.
+        // Closing the controls has to let go of the gesture, not finish it on a
+        // surface that the capture session is taking away.
+        let dragging = begin()
+        let bridge = dragging.captureControls
+        var starts: [CGPoint] = []
+        var moves: [CGPoint] = []
+        var ends: [CGPoint] = []
+        bridge?.onCaptureControlsDragStart = { starts.append($0); return true }
+        bridge?.onCaptureControlsDragMove = { moves.append($0) }
+        bridge?.onCaptureControlsDragEnd = { ends.append($0) }
+        dragging.captureControlsDragPhase = .forwarding(origin: CGPoint(x: 400, y: 900))
+        dragging.endCaptureControls()
+        suite.expect(starts.isEmpty && moves.isEmpty && ends.isEmpty,
+                     "closing the controls does not hand a half-finished drag to the surface")
+        suite.expect(bridge?.onCaptureControlsDragStart == nil
+                     && bridge?.onCaptureControlsDragMove == nil
+                     && bridge?.onCaptureControlsDragEnd == nil,
+                     "closing the controls stops handing a drag to a surface that is gone")
+        suite.expect(dragging.captureControlsDragPhase == .idle,
+                     "closing the controls forgets the press that began on them")
     }
 }
