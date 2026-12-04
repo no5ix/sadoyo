@@ -218,6 +218,9 @@ struct MetricsTests {
                 SelfUninstallContract.run(suite)
             }),
             ("force-quit", { ProcessForceQuitTests.run(suite) }),
+            ("trackpad-gestures", {
+                TrackpadGestureFeatureTests.run(suite)
+            }),
             ("launcher", { QuickLauncherContract.run(suite) }),
             ("dock-autohide", {
                 DockPreviewPositionTests.run(suite)

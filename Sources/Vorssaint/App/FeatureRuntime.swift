@@ -248,6 +248,9 @@ final class FeatureRuntime: ObservableObject {
             WindowUseTracker.shared.syncWithFeatures()
             WindowLayoutService.shared.syncWithPreferences()
             PointerDisplayService.shared.syncWithPreferences()
+            // Maximizing on launch is a Window Management placement run by a
+            // launch watcher, so it lives and dies with this page's switch.
+            AppAutoMaximizeService.shared.syncWithPreferences()
         },
         .autoQuit: { AutoQuitService.shared.syncWithPreferences() },
         .spacesOrder: { SpacesOrderHold.shared.syncWithPreferences() },
@@ -261,6 +264,7 @@ final class FeatureRuntime: ObservableObject {
         .mouseNavigation: { MouseNavigationService.shared.syncWithPreferences() },
         .mouseButtonShortcuts: { MouseButtonShortcutService.shared.syncWithPreferences() },
         .middleClick: { MiddleClickService.shared.syncWithPreferences() },
+        .trackpadGestures: { TrackpadGestureService.shared.syncWithPreferences() },
         .mouseClickDebounce: { MouseClickDebounceService.shared.syncWithPreferences() },
         .keyboardDebounce: { KeyboardDebounceService.shared.syncWithPreferences() },
         .inputSourceMemory: { InputSourceMemoryService.shared.syncWithPreferences() },

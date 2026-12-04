@@ -587,6 +587,7 @@ struct SettingsView: View {
         case .keyDebounce: KeyboardDebounceSettings()
         case .inputSourceMemory: InputSourceMemorySettings()
         case .superKey: SuperKeySettings()
+        case .trackpadGestures: TrackpadGesturesSettings()
         case .cutPaste: CutPasteSettings()
         case .autoQuit: AutoQuitSettings()
         case .quitProtection: QuitProtectionSettings()

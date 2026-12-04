@@ -481,9 +481,18 @@ final class MiddleClickService: ObservableObject {
     /// guard so a system-synthesized click right behind the tap is not
     /// transformed into a second one.
     private func postMiddleTap() {
+        postMiddleClick()
+    }
+
+    /// The middle click every surface shares. The trackpad gesture feature
+    /// posts through here so the pointer exception list, the pointer position
+    /// and the bounce guard live in one place, and a synthesized click can
+    /// never be transformed into a second one by the tap above. It works
+    /// while this service runs for the press path and while it runs for
+    /// nothing at all: a gesture is a middle click wherever it came from.
+    func postMiddleClick(at pointer: CGPoint? = nil) {
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.tapStateLock.withLock({ self.tap }) != nil else { return }
-            let position = CGEvent(source: nil)?.location ?? .zero
+            let position = pointer ?? CGEvent(source: nil)?.location ?? .zero
             // Nothing is synthesized over an app on the exception list.
             guard !MouseAppExceptions.shared.excludesPointerTarget(.middleClick, at: position) else { return }
             let source = CGEventSource(stateID: .hidSystemState)
@@ -499,8 +508,8 @@ final class MiddleClickService: ObservableObject {
             up.setIntegerValueField(.mouseEventClickState, value: 1)
             down.post(tap: .cghidEventTap)
             up.post(tap: .cghidEventTap)
-            self.tapStateLock.withLock {
-                self.lastTransformEnd = ProcessInfo.processInfo.systemUptime
+            self?.tapStateLock.withLock {
+                self?.lastTransformEnd = ProcessInfo.processInfo.systemUptime
             }
         }
     }

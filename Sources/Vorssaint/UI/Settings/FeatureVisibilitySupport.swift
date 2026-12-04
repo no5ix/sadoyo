@@ -8,7 +8,7 @@ import Foundation
 /// below and the unit tests can reason about pages without pulling UI in.
 enum SettingsPage: Hashable {
     case general, features, energy, monitor
-    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot, inputSourceMemory
+    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot, inputSourceMemory, trackpadGestures
     case shortcuts, advanced, about, releaseNotes, support
 }
 
@@ -315,6 +315,10 @@ extension AppFeature {
         case .mouseClickDebounce:
             return FeatureSettingsDestination(.mouse, sectionAnchor: .mouseClickDebounce)
         case .keyboardDebounce: return FeatureSettingsDestination(.keyDebounce)
+        // One page for all three gestures: they share a tap and a gesture
+        // stream, so splitting their settings across the Mouse page would
+        // invite a state where two of them run from two places.
+        case .trackpadGestures: return FeatureSettingsDestination(.trackpadGestures)
         // Its own page: one switch, its words, and the count of what it learned.
         case .inputSourceMemory: return FeatureSettingsDestination(.inputSourceMemory)
         case .textSnippets: return FeatureSettingsDestination(.textSnippets)
@@ -431,6 +435,7 @@ enum FeatureVisibilitySupport {
         case .keyDebounce: return [.keyboardDebounce]
         case .inputSourceMemory: return [.inputSourceMemory]
         case .superKey: return [.superKey]
+        case .trackpadGestures: return [.trackpadGestures]
         case .textSnippets: return [.textSnippets]
         case .screenshot: return [.screenshot, .screenRecorder, .screenOCR, .colorPicker]
         case .notch: return [.notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories, .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch, .notchSplash, .notchMascot]
