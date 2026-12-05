@@ -260,6 +260,8 @@ if (( TEST )); then
         Sources/Vorssaint/Core/SpotifyAdMuterStrings.swift
         Sources/Vorssaint/Services/VimKeyboard/VimKeyboardSupport.swift
         Sources/Vorssaint/Core/VimKeyboardStrings.swift
+        Sources/Vorssaint/Services/SelectionToolbar/SelectionToolbarSupport.swift
+        Sources/Vorssaint/Core/SelectionToolbarStrings.swift
         Sources/Vorssaint/Services/WindowLayout/AppAutoMaximizeSupport.swift
         Sources/Vorssaint/Core/AppAutoMaximizeStrings.swift
         Sources/Vorssaint/Services/Media/MediaSupport.swift

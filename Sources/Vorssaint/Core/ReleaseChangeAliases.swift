@@ -113,6 +113,8 @@ enum ReleaseChangeAliases {
             "thai ad mute", "spotify ad mute"]
         case .vimKeyboard: return ["vim keyboard", "vim-like keyboard", "caps lock movement", "global vim hotkeys",
             "vi keyboard", "keyboard vim bindings"]
+        case .selectionToolbar: return ["selection toolbar", "text selection toolbar", "floating selection bar",
+            "selection actions", "select and act", "selection popup"]
         case .keepAwake: return ["keep awake", "closed lid mode", "keep going with lid closed", "keep-awake"]
         case .brightness: return [.exact("Displays"), "display brightness", "brightness keys",
             "brightness shortcuts", "control displays", "display controls", "extra dimming", "closed-lid dimming",

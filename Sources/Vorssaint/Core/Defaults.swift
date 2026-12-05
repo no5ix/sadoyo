@@ -1009,6 +1009,13 @@ enum DefaultsKey {
     /// process that died with the mapping applied clears it on the next launch.
     static let vimKeyboardRemapApplied = "vimKeyboardRemapApplied"
 
+    // The floating toolbar that follows a text selection, and the AI endpoint its
+    // AI actions talk to.
+    static let selectionToolbarEnabled = "selectionToolbarEnabled"
+    static let selectionToolbarAIEndpoint = "selectionToolbarAIEndpoint"
+    static let selectionToolbarAIModel = "selectionToolbarAIModel"
+    static let selectionToolbarAIAPIKey = "selectionToolbarAIAPIKey"
+
     // Spotify advertisement muting.
     static let spotifyAdMuterEnabled = "spotifyAdMuterEnabled"
     static let spotifyAdMuterThaiRuleEnabled = "spotifyAdMuterThaiRuleEnabled"
@@ -1359,6 +1366,10 @@ enum Defaults {
         DefaultsKey.vimKeyboardEnabled: false,
         DefaultsKey.vimKeyboardModifierRemapEnabled: false,
         DefaultsKey.vimKeyboardRemapApplied: false,
+        DefaultsKey.selectionToolbarEnabled: false,
+        DefaultsKey.selectionToolbarAIEndpoint: SelectionToolbarDefaults.defaultEndpoint,
+        DefaultsKey.selectionToolbarAIModel: SelectionToolbarDefaults.defaultModel,
+        DefaultsKey.selectionToolbarAIAPIKey: "",
         DefaultsKey.spotifyAdMuterEnabled: false,
         DefaultsKey.spotifyAdMuterThaiRuleEnabled: true,
         DefaultsKey.spotifyAdMuterKnownAds: Data(),

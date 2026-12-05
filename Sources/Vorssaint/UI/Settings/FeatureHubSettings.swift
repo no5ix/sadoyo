@@ -1175,6 +1175,7 @@ extension AppFeature {
         case .trackpadGestures: return hub.titleTrackpadGestures
         case .spotifyAdMuter: return hub.titleSpotifyAdMuter
         case .vimKeyboard: return hub.titleVimKeyboard
+        case .selectionToolbar: return hub.titleSelectionToolbar
         case .micMute: return s.micMuteName
         case .musicBlock: return hub.titleMusicBlock
         case .keepAwake: return s.keepAwakeTitle
@@ -1249,6 +1250,7 @@ extension AppFeature {
         case .trackpadGestures: return hub.descTrackpadGestures
         case .spotifyAdMuter: return hub.descSpotifyAdMuter
         case .vimKeyboard: return hub.descVimKeyboard
+        case .selectionToolbar: return hub.descSelectionToolbar
         case .keyboardDebounce: return hub.descKeyboardDebounce
         case .inputSourceMemory:
             return FeatureStrings.inputSourceMemory(L10n.shared.language).caption

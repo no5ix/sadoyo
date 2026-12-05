@@ -589,6 +589,7 @@ struct SettingsView: View {
         case .superKey: SuperKeySettings()
         case .trackpadGestures: TrackpadGesturesSettings()
         case .vimKeyboard: VimKeyboardSettings()
+        case .selectionToolbar: SelectionToolbarSettings()
         case .cutPaste: CutPasteSettings()
         case .autoQuit: AutoQuitSettings()
         case .quitProtection: QuitProtectionSettings()

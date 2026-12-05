@@ -227,6 +227,9 @@ struct MetricsTests {
             ("vim-keyboard", {
                 VimKeyboardTests.run(suite)
             }),
+            ("selection-toolbar", {
+                SelectionToolbarTests.run(suite)
+            }),
             ("launcher", { QuickLauncherContract.run(suite) }),
             ("dock-autohide", {
                 DockPreviewPositionTests.run(suite)
