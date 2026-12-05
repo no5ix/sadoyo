@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+import AppKit
+import Carbon.HIToolbox
+import Combine
+import CoreGraphics
+import Foundation
+
+/// The Vim-like global keyboard: Caps Lock (or Control) as the movement key.
+///
+/// There is no Vim mode, no key buffer, and no yank, paste or undo of the
+/// clipboard: the original is a table of global hotkeys, each of which posts the
+/// keystroke the application already understands. That is what makes it work in
+/// a text view, a terminal, a browser field and an IDE at the same time, and it
+/// is what is ported here. The 43 actions, their combinations and their
+/// keystrokes are the original's, with one deliberate addition: every
+/// combination is a preference the user can change on the page, because a fixed
+/// global hotkey table takes keys from other applications with no way back.
+///
+/// The modifier remap is the part of the original that changes the keyboard
+/// itself, and it stays opt-in, in its own switch, with its own escape hatch
+/// (Control Option Command Shift U, the original's, not re-bindable) and its own
+/// failure report. It is written where macOS keeps such maps, through the
+/// system's own keyboard mapping property, and verified by reading it back.
+/// Requires Accessibility for the keystrokes; the remap needs nothing beyond the
+/// system's mapping property.
+final class VimKeyboardService: ObservableObject {
+    static let shared = VimKeyboardService()
+
+    @Published private(set) var isRunning = false
+    /// How many of the 43 are registered right now. A row that is not usable
+    /// (no modifier, used twice, the reserved key) is reported on the page.
+    @Published private(set) var registeredCount = 0
+    @Published private(set) var unusableActions: [VimKeyboardSupport.ShortcutAssignment] = []
+    /// Why the modifier remap is not what the switch asks for. Every refusal
+    /// carries a reason, as the Super Key's mapping does, so the page can say
+    /// what stopped it.
+    @Published private(set) var mappingFailure: VimKeyboardMappingFailure?
+    @Published private(set) var isMappingApplied = false
+    @Published private(set) var isPausedForSecureInput = false
+
+    private var hotkeys: [VimKeyboardAction: QuickToolHotkey] = [:]
+    private let escapeHotkey = QuickToolHotkey(id: VimKeyboardSupport.escapeHotkeyID)
+    private var macroGeneration = 0
+    /// Remap requests are serialized and generation-checked: `hidutil` is a
+    /// process, and a write that lands after the user switched the feature off
+    /// would put the keyboard back under a switch that says it is off.
+    private var mappingGeneration = 0
+    private let mappingQueue = DispatchQueue(label: "com.vorssaint.vim-keyboard.mapping")
+    private var observers: [Any] = []
+
+    private init() { }
+
+    private static var nextHotkeyID: UInt32 = 900
+
+    func syncWithPreferences() {
+        let defaults = UserDefaults.standard
+        let enabled = AppFeature.vimKeyboard.isAvailable
+            && defaults.bool(forKey: DefaultsKey.vimKeyboardEnabled)
+        let shortcuts = VimKeyboardSupport.shortcuts(defaults: defaults)
+        let active = VimKeyboardSupport.activeShortcuts(shortcuts)
+        unusableActions = VimKeyboardSupport.assignments(shortcuts).filter { !$0.isUsable }
+
+        if enabled {
+            register(active)
+            escapeHotkey.onPress = { [weak self] in self?.clearMapping(userInitiated: true) }
+            escapeHotkey.sync(enabled: true,
+                              shortcut: VimKeyboardSupport.remapClearShortcut,
+                              storageKey: VimKeyboardSupport.escapeHotkeyKey)
+            registeredCount = active.count
+            isRunning = true
+        } else {
+            unregisterAll()
+            registeredCount = 0
+            isRunning = false
+        }
+        syncMapping(enabled: enabled
+                    && defaults.bool(forKey: DefaultsKey.vimKeyboardModifierRemapEnabled))
+    }
+
+    /// Force-stops everything regardless of preference. The keystrokes go; the
+    /// modifier remap deliberately does not, because it is a property of the
+    /// keyboard and not of this turn: the escape hatch and the switch own it.
+    func suspend() {
+        unregisterAll()
+        registeredCount = 0
+        isRunning = false
+    }
+
+    // MARK: - Registration
+
+    private func register(_ active: [(VimKeyboardAction, GlobalShortcut)]) {
+        var kept = Set<VimKeyboardAction>()
+        for (action, shortcut) in active {
+            kept.insert(action)
+            let hotkey = hotkeys[action] ?? QuickToolHotkey(id: Self.nextHotkeyID + UInt32(VimKeyboardAction.allCases.firstIndex(of: action) ?? 0))
+            hotkeys[action] = hotkey
+            hotkey.onPress = { [weak self] in self?.perform(action) }
+            hotkey.sync(enabled: true, shortcut: shortcut,
+                        storageKey: VimKeyboardSupport.storageKey(action))
+        }
+        for (action, hotkey) in hotkeys where !kept.contains(action) {
+            hotkey.unregister()
+            hotkeys[action] = nil
+        }
+    }
+
+    private func unregisterAll() {
+        for hotkey in hotkeys.values { hotkey.unregister() }
+        hotkeys.removeAll()
+        escapeHotkey.unregister()
+        macroGeneration += 1
+    }
+
+    // MARK: - Acting
+
+    /// The action's keystrokes, posted to the frontmost application.
+    ///
+    /// Secure input (a password field, a secure window, the login window)
+    /// suppresses everything: macOS will not accept a synthetic keystroke while
+    /// it is on, and a key that fires and does nothing, in the middle of a
+    /// password, is a keystroke the user cannot see.
+    private func perform(_ action: VimKeyboardAction) {
+        guard isRunning else { return }
+        guard SecureInputMonitor.shared.holder == .off else {
+            isPausedForSecureInput = true
+            return
+        }
+        isPausedForSecureInput = false
+        guard let binding = VimKeyboardSupport.binding(for: action) else { return }
+        switch binding.output {
+        case .stroke(let stroke):
+            post(stroke)
+        case .strokes(let strokes):
+            for stroke in strokes { post(stroke) }
+        case .character(let text):
+            postCharacters(text)
+        case .macro(let strokes):
+            runMacro(strokes)
+        }
+    }
+
+    private func post(_ stroke: VimKeyStroke) {
+        let source = CGEventSource(stateID: .hidSystemState)
+        guard let down = CGEvent(keyboardEventSource: source,
+                                 virtualKey: CGKeyCode(stroke.keyCode),
+                                 keyDown: true),
+              let up = CGEvent(keyboardEventSource: source,
+                               virtualKey: CGKeyCode(stroke.keyCode),
+                               keyDown: false) else { return }
+        // No forced character string: a string on a shortcut event breaks the
+        // menu key-equivalent dispatch of the target application, so the key
+        // would arrive and do nothing.
+        down.flags = stroke.modifiers.cgFlags
+        up.flags = stroke.modifiers.cgFlags
+        down.post(tap: .cghidEventTap)
+        up.post(tap: .cghidEventTap)
+    }
+
+    /// Types text, the original's `keyStrokes`: the characters of the
+    /// character actions are typed, not keystroked, which is why they arrive
+    /// correctly on a layout that needs Option for them.
+    private func postCharacters(_ text: String) {
+        let source = CGEventSource(stateID: .hidSystemState)
+        for scalar in text.unicodeScalars {
+            var utf16 = Array(String(scalar).utf16)
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true)
+            else { continue }
+            event.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: &utf16)
+            event.post(tap: .cghidEventTap)
+            guard let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false)
+            else { continue }
+            up.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: &utf16)
+            up.post(tap: .cghidEventTap)
+        }
+    }
+
+    /// The timed sequence, one step every 0.06 s, as the original chains it.
+    /// Posting a macro in one frame lands as a single event in most
+    /// applications, which is the first step and nothing after it.
+    private func runMacro(_ strokes: [VimKeyStroke]) {
+        macroGeneration += 1
+        let generation = macroGeneration
+        for (index, stroke) in strokes.enumerated() {
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + VimKeyboardSupport.macroStepDelay * Double(index + 1)
+            ) { [weak self] in
+                guard let self, self.macroGeneration == generation, self.isRunning else { return }
+                self.post(stroke)
+            }
+        }
+    }
+
+    // MARK: - The modifier remap
+
+    private func syncMapping(enabled: Bool) {
+        mappingGeneration += 1
+        let generation = mappingGeneration
+        mappingQueue.async { [weak self] in
+            guard let self else { return }
+            if enabled {
+                self.applyMapping(generation: generation)
+            } else {
+                self.removeMapping(generation: generation)
+            }
+        }
+    }
+
+    private func applyMapping(generation: Int) {
+        guard generation == mappingGeneration else { return }
+        let report = runHID(["property", "--matching", "keyboard",
+                             "--get", VimKeyboardSupport.mappingProperty])
+        guard report.status == 0 else {
+            publish(generation: generation) { self.mappingFailure = .systemRefused }
+            return
+        }
+        let existing = VimKeyboardSupport.parseMappings(report.output)
+        // The mapping property is one table per keyboard, shared with every
+        // writer. A table this feature does not recognize (Karabiner, another
+        // tool, Super Key) is never overwritten: writing over it would leave
+        // the other tool's user with a keyboard neither feature describes.
+        if !existing.isEmpty, !existing.allSatisfy({ VimKeyboardSupport.modifierRemap.contains($0) }) {
+            publish(generation: generation) { self.mappingFailure = .foreignMapping }
+            return
+        }
+        let wanted = VimKeyboardSupport.mappingsWithOurs(existing)
+        guard runHID(["property", "--matching", "keyboard",
+                      "--set", VimKeyboardSupport.mappingArgument(wanted)]).status == 0 else {
+            publish(generation: generation) { self.mappingFailure = .systemRefused }
+            return
+        }
+        let readback = runHID(["property", "--matching", "keyboard",
+                               "--get", VimKeyboardSupport.mappingProperty])
+        guard generation == mappingGeneration, readback.status == 0,
+              VimKeyboardSupport.mappingsMatch(VimKeyboardSupport.parseMappings(readback.output), wanted)
+        else {
+            publish(generation: generation) { self.mappingFailure = .systemRefused }
+            return
+        }
+        publish(generation: generation) {
+            self.mappingFailure = nil
+            self.isMappingApplied = true
+        }
+    }
+
+    private func removeMapping(generation: Int) {
+        guard generation == mappingGeneration else { return }
+        let report = runHID(["property", "--matching", "keyboard",
+                             "--get", VimKeyboardSupport.mappingProperty])
+        guard report.status == 0 else {
+            publish(generation: generation) { self.isMappingApplied = false }
+            return
+        }
+        let existing = VimKeyboardSupport.parseMappings(report.output)
+        let kept = VimKeyboardSupport.mappingsAfterRemovingOurs(existing)
+        if VimKeyboardSupport.mappingsMatch(existing, kept) {
+            publish(generation: generation) {
+                self.isMappingApplied = false
+                self.mappingFailure = nil
+            }
+            return
+        }
+        guard runHID(["property", "--matching", "keyboard",
+                      "--set", VimKeyboardSupport.mappingArgument(kept)]).status == 0 else {
+            publish(generation: generation) { self.mappingFailure = .systemRefused }
+            return
+        }
+        publish(generation: generation) {
+            self.isMappingApplied = false
+            self.mappingFailure = nil
+        }
+    }
+
+    /// The escape hatch, the original's key. It removes only this feature's
+    /// entries, so another writer's mapping survives being handed the keyboard
+    /// back.
+    private func clearMapping(userInitiated: Bool) {
+        UserDefaults.standard.set(false, forKey: DefaultsKey.vimKeyboardModifierRemapEnabled)
+        mappingGeneration += 1
+        let generation = mappingGeneration
+        mappingQueue.async { [weak self] in
+            self?.removeMapping(generation: generation)
+        }
+        if userInitiated {
+            Notifier.post(title: FeatureStrings.vimKeyboard(L10n.shared.language).mappingClearedTitle,
+                          body: FeatureStrings.vimKeyboard(L10n.shared.language).mappingClearedBody)
+        }
+    }
+
+    private func publish(generation: Int, _ change: @escaping () -> Void) {
+        guard generation == mappingGeneration else { return }
+        DispatchQueue.main.async {
+            guard generation == self.mappingGeneration else { return }
+            change()
+        }
+    }
+
+    private func runHID(_ arguments: [String]) -> (status: Int32, output: String) {
+        let result = BoundedProcessRunner.run("/usr/bin/hidutil", arguments,
+                                              timeout: 3,
+                                              maxOutputBytes: 4 * 1024 * 1024)
+        return (result.status, String(decoding: result.output, as: UTF8.self))
+    }
+}
+
+enum VimKeyboardMappingFailure: Equatable {
+    /// Another tool owns the keyboard mapping, and this feature does not write
+    /// over a table it does not own.
+    case foreignMapping
+    /// The system refused the read, the write, or the readback.
+    case systemRefused
+}

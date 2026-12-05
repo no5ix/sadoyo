@@ -254,6 +254,11 @@ if (( TEST )); then
     TEST_OBJECT_DIR="build/objects/tests"
     mkdir -p "$TEST_OBJECT_DIR"
     TEST_SOURCES=(
+        Sources/Vorssaint/Services/VimKeyboard/VimKeyboardAction.swift
+        Sources/Vorssaint/Services/VimKeyboard/VimKeyboardSupport.swift
+        Sources/Vorssaint/Core/VimKeyboardStrings.swift
+        Sources/Vorssaint/Core/SpotifyAdMuterStrings.swift
+        Sources/Vorssaint/Services/Audio/SpotifyAdMuterSupport.swift
         Sources/Vorssaint/Services/Trackpad/TrackpadGestureSupport.swift
         Sources/Vorssaint/Core/TrackpadGestureStrings.swift
         Sources/Vorssaint/Services/WindowLayout/AppAutoMaximizeSupport.swift

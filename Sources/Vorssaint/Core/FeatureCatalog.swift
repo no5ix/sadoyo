@@ -17,12 +17,12 @@ enum AppFeature: String, CaseIterable {
     case switcher, dockPreview, dockClick, windowMaximizer, windowLayout, autoQuit, spacesOrder
     // Mouse and keyboard
     case scrollInverter, scrollHorizontal, scrollZoom, focusFollowsMouse, smoothScroll, linearScroll, mouseAcceleration, mouseNavigation, mouseButtonShortcuts, middleClick,
-         mouseClickDebounce, keyboardDebounce, textSnippets, superKey, quitWindowProtection, inputSourceMemory, trackpadGestures
+         mouseClickDebounce, keyboardDebounce, textSnippets, superKey, quitWindowProtection, inputSourceMemory, trackpadGestures, vimKeyboard
     // Clipboard and files
     case clipboardHistory, pastePlain, finderCutPaste, finderRename, shelf, urlCleaner,
          diskImageInstaller
     // Sound
-    case mixer, soundOutputSwitcher, audioPriority, micMute, musicBlock
+    case mixer, soundOutputSwitcher, audioPriority, micMute, musicBlock, spotifyAdMuter
     // Energy and display
     case keepAwake, brightness, extraBrightness, bluetoothSleep
     // Tools
@@ -104,12 +104,12 @@ extension AppFeature {
         case .switcher, .dockPreview, .dockClick, .windowMaximizer, .windowLayout, .autoQuit, .spacesOrder:
             return .windowsDock
         case .scrollInverter, .scrollHorizontal, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .mouseAcceleration, .mouseNavigation, .mouseButtonShortcuts, .middleClick,
-             .keyboardDebounce, .textSnippets, .superKey, .quitWindowProtection, .mouseClickDebounce, .inputSourceMemory, .trackpadGestures:
+             .keyboardDebounce, .textSnippets, .superKey, .quitWindowProtection, .mouseClickDebounce, .inputSourceMemory, .trackpadGestures, .vimKeyboard:
             return .mouseKeyboard
         case .clipboardHistory, .pastePlain, .finderCutPaste, .finderRename, .shelf, .urlCleaner,
              .diskImageInstaller:
             return .clipboardFiles
-        case .mixer, .soundOutputSwitcher, .audioPriority, .micMute, .musicBlock:
+        case .mixer, .soundOutputSwitcher, .audioPriority, .micMute, .musicBlock, .spotifyAdMuter:
             return .sound
         case .keepAwake, .brightness, .extraBrightness, .bluetoothSleep:
             return .energyDisplay
@@ -148,6 +148,9 @@ extension AppFeature {
         case .middleClick: return "hand.tap"
         // A circle drawn with two fingers, which is the gesture itself.
         case .trackpadGestures: return "hand.draw"
+        // Caps Lock as the movement key, which is what the feature asks for.
+        case .vimKeyboard: return "capslock"
+        case .spotifyAdMuter: return "speaker.slash"
         case .keyboardDebounce: return "keyboard"
         case .inputSourceMemory: return "keyboard.badge.ellipsis"
         case .textSnippets: return "text.append"
@@ -263,6 +266,8 @@ extension AppFeature {
         // Command Bar row that switched only one of them would leave two
         // running behind a row that reads "off".
         case .trackpadGestures: return [DefaultsKey.trackpadGesturesEnabled]
+        case .vimKeyboard: return [DefaultsKey.vimKeyboardEnabled]
+        case .spotifyAdMuter: return [DefaultsKey.spotifyAdMuterEnabled]
         case .keyboardDebounce: return [DefaultsKey.keyboardDebounceEnabled]
         case .inputSourceMemory: return [DefaultsKey.inputSourceMemoryEnabled]
         case .quitWindowProtection:
@@ -364,7 +369,7 @@ extension AppFeature {
         case .notchNotifications: return [.accessibility]
         case .notchCalendar: return [.calendar]
         case .notch: return [.accessibility, .automationPlayback]
-        case .mouseAcceleration, .spacesOrder:
+        case .mouseAcceleration, .spacesOrder, .spotifyAdMuter:
             return []
         // Choosing an input source is a public Text Input Source Service call, and
         // the two notifications are the workspace's and the text-input server's.
@@ -373,7 +378,7 @@ extension AppFeature {
         case .inputSourceMemory:
             return []
         case .scrollInverter, .scrollHorizontal, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .mouseNavigation, .mouseButtonShortcuts, .middleClick,
-             .trackpadGestures,
+             .trackpadGestures, .vimKeyboard,
              .keyboardDebounce, .textSnippets, .superKey, .mouseClickDebounce,
              .dockClick, .windowMaximizer, .windowLayout,
              .autoQuit, .quitWindowProtection, .cleaningMode, .pastePlain, .radialMenu,
@@ -461,7 +466,7 @@ extension AppFeature {
         .dockPreview, .dockClick, .windowMaximizer, .autoQuit,
         .scrollInverter, .linearScroll, .focusFollowsMouse, .mouseAcceleration, .mouseNavigation,
         .mouseButtonShortcuts, .middleClick, .keyboardDebounce, .mouseClickDebounce, .superKey,
-        .trackpadGestures,
+        .trackpadGestures, .vimKeyboard, .spotifyAdMuter,
         .finderCutPaste,
     ]
 
@@ -512,7 +517,7 @@ extension AppFeature {
             return true
         case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .diskImageInstaller, .audioPriority,
              .wallpaper, .killProcess, .portManager, .fanControl, .notchMascot, .spacesOrder, .quitApps,
-             .notchSplash, .inputSourceMemory, .trackpadGestures:
+             .notchSplash, .inputSourceMemory, .trackpadGestures, .vimKeyboard, .spotifyAdMuter:
             return false
         }
     }

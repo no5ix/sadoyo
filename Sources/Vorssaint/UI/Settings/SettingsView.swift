@@ -588,6 +588,8 @@ struct SettingsView: View {
         case .inputSourceMemory: InputSourceMemorySettings()
         case .superKey: SuperKeySettings()
         case .trackpadGestures: TrackpadGesturesSettings()
+        case .vimKeyboard: VimKeyboardSettings()
+        case .spotifyAdMuter: SpotifyAdMuterSettings()
         case .cutPaste: CutPasteSettings()
         case .autoQuit: AutoQuitSettings()
         case .quitProtection: QuitProtectionSettings()

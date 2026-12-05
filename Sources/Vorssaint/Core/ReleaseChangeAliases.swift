@@ -84,6 +84,11 @@ enum ReleaseChangeAliases {
         case .trackpadGestures:
             return ["trackpad gestures", "two finger double tap", "double tap middle click",
                     "rotate to close", "circle to quit", "smart magnify", "trackpad rotation"]
+        case .vimKeyboard:
+            return ["vim keyboard", "vim keys", "vim", "caps lock control", "capslock control",
+                    "global vim", "word motion", "line start end", "editing shortcuts"]
+        case .spotifyAdMuter:
+            return ["spotify ads", "spotify advertisement", "ad muter", "mute ads", "ads", "ad volume"]
         case .mouseClickDebounce: return ["extra click filter", "extra-click filter", "click filter",
             "mouse debounce", "keyboard and mouse debounce", "worn-button click filtering", "extra clicks"]
         case .keyboardDebounce: return ["keyboard debounce", "key debounce", "debounce",

@@ -118,6 +118,11 @@ final class CleaningModeManager: ObservableObject {
         // double-tap into a click, so wiping the pad would close windows and
         // quit applications. It shares MiddleClickService's reason above.
         TrackpadGestureService.shared.suspend()
+        // Cleaning Mode is a keyboard and mouse wipe: a movement key that posts
+        // keystrokes, and a muter that writes a player's volume, both act on
+        // the machine being cleaned.
+        VimKeyboardService.shared.suspend()
+        SpotifyAdMuterService.shared.suspend()
         MouseNavigationService.shared.suspend()
         // A stray side-button press while wiping the mouse must not type a
         // key combination into the frontmost app (the synthesized keys are
@@ -205,6 +210,8 @@ final class CleaningModeManager: ObservableObject {
         MouseClickDebounceService.shared.syncWithPreferences()
         MiddleClickService.shared.syncWithPreferences()
         TrackpadGestureService.shared.syncWithPreferences()
+        VimKeyboardService.shared.syncWithPreferences()
+        SpotifyAdMuterService.shared.syncWithPreferences()
         MouseNavigationService.shared.syncWithPreferences()
         MouseButtonShortcutService.shared.syncWithPreferences()
         RadialMenuService.shared.syncWithPreferences()

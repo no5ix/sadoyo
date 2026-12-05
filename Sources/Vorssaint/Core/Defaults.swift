@@ -997,6 +997,21 @@ enum DefaultsKey {
     static let trackpadGesturesCloseWindowEnabled = "trackpadGesturesCloseWindowEnabled"
     static let trackpadGesturesQuitAppEnabled = "trackpadGesturesQuitAppEnabled"
 
+    // Spotify advertisement muting.
+    static let spotifyAdMuterEnabled = "spotifyAdMuterEnabled"
+    static let spotifyAdMuterThaiRuleEnabled = "spotifyAdMuterThaiRuleEnabled"
+    /// Data: [SpotifyAdRecord] JSON. The store the learn key writes: an ad is
+    /// remembered by its exact metadata, so it is muted on appearance and
+    /// nothing else is.
+    static let spotifyAdMuterKnownAds = "spotifyAdMuterKnownAds"
+
+    // The Vim-like global keyboard. The feature switch and the modifier remap
+    // are separate on purpose: the shortcuts post keystrokes, the remap changes
+    // what the keyboard reports for every application on this Mac, and the
+    // second one outlives this process until it is cleared.
+    static let vimKeyboardEnabled = "vimKeyboardEnabled"
+    static let vimKeyboardModifierRemapEnabled = "vimKeyboardModifierRemapEnabled"
+
     // Maximizing an app's first window as it launches.
     static let appAutoMaximizeEnabled = "appAutoMaximizeEnabled"
     static let appAutoMaximizeApps = "appAutoMaximizeApps"  // [bundle id]
@@ -1338,6 +1353,10 @@ enum Defaults {
         DefaultsKey.trackpadGesturesMiddleClickEnabled: false,
         DefaultsKey.trackpadGesturesCloseWindowEnabled: false,
         DefaultsKey.trackpadGesturesQuitAppEnabled: false,
+        DefaultsKey.spotifyAdMuterEnabled: false,
+        DefaultsKey.spotifyAdMuterThaiRuleEnabled: true,
+        DefaultsKey.vimKeyboardEnabled: false,
+        DefaultsKey.vimKeyboardModifierRemapEnabled: false,
         DefaultsKey.appAutoMaximizeEnabled: false,
         DefaultsKey.appAutoMaximizeApps: AppAutoMaximizeSupport.defaultBundleIDs,
         DefaultsKey.previewSize: "normal",

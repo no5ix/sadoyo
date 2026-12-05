@@ -96,7 +96,8 @@ extension AppFeature {
              .trackpadGestures,
              .dockPreview, .dockClick, .shelf:
             return .mouse
-        case .keyboardDebounce, .finderCutPaste, .finderRename, .quitWindowProtection, .musicBlock:
+        // Registered Carbon hotkeys and posted keystrokes: no event tap runs.
+        case .keyboardDebounce, .finderCutPaste, .finderRename, .quitWindowProtection, .musicBlock, .vimKeyboard:
             return .keyboard
         // The switcher's tap also takes clicks and scrolls, and the Super key
         // stamps its modifiers on mouse presses from a second tap.
@@ -134,7 +135,7 @@ extension AppFeature {
         // its server on the interval chosen on its page, and only while a
         // session runs.
         case .notch, .notchCalendar, .notchLyrics, .notchLiveEqualizer, .notchAgents, .notchSplash: return .periodic
-        case .clipboardHistory, .urlCleaner, .extraBrightness,
+        case .clipboardHistory, .urlCleaner, .extraBrightness, .spotifyAdMuter,
              .monitorCPU, .monitorGPU, .monitorMemory,
              .monitorNetwork, .monitorDisk, .monitorPower, .connectedDevices:
             return .periodic
