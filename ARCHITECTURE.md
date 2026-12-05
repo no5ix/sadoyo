@@ -115,6 +115,8 @@ Sadoyo's volume and display-brightness feedback is a shared level notice, not a 
 
 The dashboard's first token's card answers one question, the p50, and draws it as one figure above one purple line. The tail, the p95, is still read from the server, still collected into the live reading, the history, and the chart's window, and is drawn nowhere on the card: the card of one metric (`NotchSplashMetricCard`) draws the figure at the single measure, and no room is kept for the pair that used to sit there. The two throughput cards keep their figure pair and their two lines, and the cache's card is its own reading alone.
 
+The dashboard's recorded past is appended, not rewritten. The polling reads the engine once a second, and one reading's cost on disk is one line of `Splash/history.journal`; the compacted `Splash/history.json` archive is rewritten when the journal reaches its limit, at the end of a session, and on the app's way out - never on a timer. `NotchSplashHistory.record(sample:counters:at:calendar:)` is the one keeping of a reading, answered by the live path and by the journal's replay alike, and a reading that keeps nothing writes nothing. Nothing else in the app may put the measured past on a rewrite timer: rewriting a document of a megabyte every half minute is gigabytes a day of disk, on a chart of ten minutes. See [0014](docs/decisions/0014-the-measured-past-is-appended-a-reading-at-a-time.md).
+
 ### Menu bar and app panel
 Status items and AppDelegate coordinate multiple presentation destinations. A metric click is not equivalent to opening the general app panel. Preserve the requested metric identity through fallback paths and verify the actual Release interaction where possible.
 

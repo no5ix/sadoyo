@@ -54,6 +54,36 @@ enum PrivateFileStore {
         return true
     }
 
+    /// Appends to a file that grows by its own lines - a journal, and not a
+    /// document rewritten whole.
+    ///
+    /// `write` is the right shape for a document: the bytes on disk are always
+    /// a complete file. It is the wrong shape for a log written many times a
+    /// minute, because the cost of a line is then the size of the file, and a
+    /// file of a few megabytes turns a reading a second into gigabytes a day.
+    /// An append costs the line. The file is created owner-only like every
+    /// other thing kept here, and is set again when it is made; a file that is
+    /// already there keeps the mode it was made with, which is the mode this
+    /// function would have set.
+    @discardableResult
+    static func append(_ data: Data, to url: URL) -> Bool {
+        let manager = FileManager.default
+        if !manager.fileExists(atPath: url.path) {
+            guard manager.createFile(atPath: url.path, contents: nil,
+                                     attributes: [.posixPermissions: filePermissions])
+            else { return false }
+        }
+        guard let handle = FileHandle(forWritingAtPath: url.path) else { return false }
+        defer { try? handle.close() }
+        do {
+            try handle.seekToEnd()
+            try handle.write(contentsOf: data)
+        } catch {
+            return false
+        }
+        return true
+    }
+
     /// `url` plus every directory between it and `container`, the container
     /// included. `createDirectory` leaves directories that already exist with
     /// the mode they were created with, so a container from a version that made

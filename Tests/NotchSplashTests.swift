@@ -476,6 +476,32 @@ enum NotchSplashTests {
             return NotchSplashStatus(document: SplashJSON.document(Data(document.utf8))!)
         }
 
+        // The helpers every one of the store's checks writes its file with.
+        func storePaths(_ name: String) -> (folder: URL, archive: URL, journal: URL) {
+            let folder = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+                .appendingPathComponent("vorss-tests-splash-\(name)-\(ProcessInfo.processInfo.processIdentifier)")
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return (folder,
+                    folder.appendingPathComponent(NotchSplashHistoryStore.fileName),
+                    folder.appendingPathComponent(NotchSplashHistoryStore.journalFileName))
+        }
+        func bytes(_ url: URL) -> Int {
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  let size = attributes[.size] as? Int else { return -1 }
+            return size
+        }
+        func journalLines(_ url: URL) -> Int {
+            guard let data = try? Data(contentsOf: url) else { return 0 }
+            return data.split(separator: NotchSplashHistoryStore.journalLine).count
+        }
+        /// A server that answers its counters and no figures at all: an engine at
+        /// rest, from an endpoint that reports nothing a chart can draw.
+        func idle(input: Int, output: Int, id: String = "a") -> NotchSplashStatus {
+            let document = #"{"instance": {"id": "\#(id)"}, "metrics": {"prefill_input_tokens": \#(input), "decode_output_tokens": \#(output)}}"#
+            return NotchSplashStatus(document: SplashJSON.document(Data(document.utf8))!)
+        }
+
         suite.run("splash history begins empty") {
             let history = NotchSplashHistory.empty
             suite.expect(!history.hasSamples && !history.hasTokens,
@@ -696,6 +722,124 @@ enum NotchSplashTests {
             suite.expect(!broken.load(now: base) && broken.history.samples.isEmpty,
                          "a file that cannot be read is a past that has not been kept, said as it is")
             try? FileManager.default.removeItem(at: path)
+        }
+
+        suite.run("splash history appends a reading and does not rewrite the file") {
+            let file = storePaths("journal")
+            let store = NotchSplashHistoryStore(url: file.archive)
+            // An hour and ten minutes of readings a second apart, archived.
+            for second in 0..<4_000 {
+                store.record(status: reading(decode: 90, prefill: 600, ttftMs: 900, hits: 1, requests: 2,
+                                             input: 10_000 + second, output: 1_000 + second),
+                             instanceKey: "id:a", at: base.addingTimeInterval(TimeInterval(second)),
+                             calendar: calendar)
+            }
+            store.flush(at: base.addingTimeInterval(4_000))
+            let archived = bytes(file.archive)
+            suite.expect(archived > 40_000,
+                         "the archive of an hour of readings a second apart is a document of its own (\(archived) bytes)")
+            suite.expect(!FileManager.default.fileExists(atPath: file.journal.path),
+                         "the flush leaves no journal behind, because the archive answers every reading")
+
+            // The readings that follow cost a line apiece, and the archive is left
+            // where it stands. Rewriting it for each reading is the six gigabytes a
+            // day this file used to cost, on a one-second poll of a two-megabyte document.
+            for second in 4_000..<4_300 {
+                store.record(status: reading(decode: 90, prefill: 600, ttftMs: 900, hits: 1, requests: 2,
+                                             input: 10_000 + second, output: 1_000 + second),
+                             instanceKey: "id:a", at: base.addingTimeInterval(TimeInterval(second)),
+                             calendar: calendar)
+            }
+            suite.expect(bytes(file.archive) == archived,
+                         "three hundred readings rewrote none of the archive (\(archived) -> \(bytes(file.archive)) bytes)")
+            suite.expect(journalLines(file.journal) == 300, "and cost three hundred appended lines")
+            let appended = bytes(file.journal)
+            suite.expect(appended > 0 && appended * 3 < archived,
+                         "the whole session's readings cost under a third of the document one of them "
+                         + "used to rewrite (\(appended) of \(archived) bytes)")
+
+            // Read back, the archive and its journal are the one past that was measured.
+            let reopened = NotchSplashHistoryStore(url: file.archive)
+            suite.expect(reopened.load(now: base.addingTimeInterval(4_300)), "the past is read back")
+            suite.expect(reopened.history.samples.count >= 1_800,
+                         "the archive's readings and the journal's are all there (\(reopened.history.samples.count))")
+            let today = reopened.history.trend(calendar: calendar, now: base.addingTimeInterval(4_300),
+                                               count: 30).last
+            suite.expect(today?.input == 4_299 && today?.output == 4_299,
+                         "the day's tokens are the differences across the archive's baseline and the journal alike "
+                         + "(\(String(describing: today?.input)) / \(String(describing: today?.output)))")
+            suite.expect(reopened.history.counters?.input == 14_299,
+                         "and the counters' baseline is the last reading's, so the next is a difference")
+            try? FileManager.default.removeItem(at: file.folder)
+        }
+
+        suite.run("splash history writes nothing when a reading has nothing in it") {
+            let file = storePaths("idle")
+            let store = NotchSplashHistoryStore(url: file.archive)
+            store.record(status: reading(decode: 90, prefill: 600, ttftMs: 900, hits: 1, requests: 2,
+                                         input: 5_000, output: 500),
+                         instanceKey: "id:a", at: base, calendar: calendar)
+            store.flush(at: base)
+            let archived = bytes(file.archive)
+            // Twenty minutes of an engine at rest, answering its counters and no
+            // figures: the keeping has nothing to add, so the file is not opened.
+            for second in 1...1_200 {
+                store.record(status: idle(input: 5_000, output: 500), instanceKey: "id:a",
+                             at: base.addingTimeInterval(TimeInterval(second)), calendar: calendar)
+            }
+            suite.expect(!FileManager.default.fileExists(atPath: file.journal.path),
+                         "a reading that keeps nothing appends no line")
+            suite.expect(bytes(file.archive) == archived, "and rewrites none of the archive")
+            suite.expect(store.history.samples.count == 1, "and the charts keep the last reading they measured")
+            try? FileManager.default.removeItem(at: file.folder)
+        }
+
+        suite.run("splash history empties the journal into the archive") {
+            let file = storePaths("archive")
+            let store = NotchSplashHistoryStore(url: file.archive)
+            for second in 0..<NotchSplashHistoryStore.journalLinesBeforeArchiving {
+                store.record(status: reading(decode: 90, prefill: 600, ttftMs: 900, hits: 1, requests: 2,
+                                             input: 10_000 + second, output: 1_000 + second),
+                             instanceKey: "id:a", at: base.addingTimeInterval(TimeInterval(second)),
+                             calendar: calendar)
+            }
+            suite.expect(!FileManager.default.fileExists(atPath: file.journal.path),
+                         "at the journal's limit the archive is rewritten and the journal emptied")
+            suite.expect(bytes(file.archive) > 40_000, "and the archive is a document, not an empty file")
+            let reopened = NotchSplashHistoryStore(url: file.archive)
+            suite.expect(reopened.load(now: base.addingTimeInterval(TimeInterval(NotchSplashHistoryStore.journalLinesBeforeArchiving))),
+                         "the archive is read back on its own")
+            let today = reopened.history.trend(calendar: calendar,
+                                               now: base.addingTimeInterval(TimeInterval(NotchSplashHistoryStore.journalLinesBeforeArchiving)),
+                                               count: 30).last
+            suite.expect(today?.input == Int64(NotchSplashHistoryStore.journalLinesBeforeArchiving - 1)
+                             && today?.output == Int64(NotchSplashHistoryStore.journalLinesBeforeArchiving - 1),
+                         "and every reading's tokens are in the day they were earned in (\(String(describing: today?.input)))")
+            suite.expect(reopened.history.samples.count < NotchSplashHistoryStore.journalLinesBeforeArchiving,
+                         "and the archive is the thinned keeping, and not every reading (\(reopened.history.samples.count))")
+            try? FileManager.default.removeItem(at: file.folder)
+        }
+
+        suite.run("splash history reads the archive written before the journal existed") {
+            let file = storePaths("legacy")
+            let legacy = """
+            {"version":1,"samples":[{"t":\(Int(base.timeIntervalSince1970)),"dc":90.0,"d":90.0,"pc":600.0,"p":600.0,"f":0.9,"c":50.0}],"days":[{"t":\(Int(calendar.startOfDay(for: base).timeIntervalSince1970)),"i":300,"o":120}],"counters":{"instanceKey":"id:a","input":10300,"output":220}}
+            """
+            try? legacy.write(to: file.archive, atomically: true, encoding: .utf8)
+            let archived = bytes(file.archive)
+            let store = NotchSplashHistoryStore(url: file.archive)
+            suite.expect(store.load(now: base), "the old archive is read as it stands")
+            suite.expect(store.history.samples.count == 1 && store.history.counters?.input == 10_300
+                             && store.history.trend(calendar: calendar, now: base, count: 30).last?.input == 300,
+                         "its reading, its day's tokens and its counters all come back")
+            store.record(status: reading(decode: 91, prefill: 601, ttftMs: 900, hits: 2, requests: 3,
+                                         input: 10_600, output: 300),
+                         instanceKey: "id:a", at: base.addingTimeInterval(2), calendar: calendar)
+            suite.expect(bytes(file.archive) == archived && journalLines(file.journal) == 1,
+                         "and the next reading is a line beside the old archive, not a rewrite of it")
+            suite.expect(store.history.trend(calendar: calendar, now: base, count: 30).last?.input == 600,
+                         "and its counters are a difference from the old file's baseline")
+            try? FileManager.default.removeItem(at: file.folder)
         }
     }
 

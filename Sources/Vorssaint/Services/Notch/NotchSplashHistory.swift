@@ -106,7 +106,14 @@ struct NotchSplashHistory: Equatable {
     /// it was answered, and the counters are added to the day `at` falls in.
     mutating func record(status: NotchSplashStatus, instanceKey: String, at date: Date,
                          calendar: Calendar = .autoupdatingCurrent) {
-        let sample = NotchSplashSample(
+        record(sample: Self.sample(from: status, at: date),
+               counters: Self.counters(from: status, instanceKey: instanceKey),
+               at: date, calendar: calendar)
+    }
+
+    /// One reading's sample, rounded to what a chart can show.
+    static func sample(from status: NotchSplashStatus, at date: Date) -> NotchSplashSample {
+        NotchSplashSample(
             at: date,
             decodeCurrent: status.metrics.currentDecodeBatchTokensPerSecond,
             decode: status.metrics.decodeTokensPerSecond,
@@ -118,21 +125,32 @@ struct NotchSplashHistory: Equatable {
                                                              requests: status.cache.requests,
                                                              reportedRate: status.cache.reportedRate)
         ).rounded()
+    }
+
+    /// One reading's cumulative counters, as the engine wrote them.
+    static func counters(from status: NotchSplashStatus, instanceKey: String) -> NotchSplashCounters {
+        NotchSplashCounters(instanceKey: instanceKey,
+                            input: status.metrics.prefillInputTokens,
+                            output: status.metrics.decodeOutputTokens)
+    }
+
+    /// The keeping of one reading: its sample, and the counters that came with
+    /// it. The reading the session measured and a reading replayed from the
+    /// journal both come through here, so what is read back is what was
+    /// measured - the same sample kept, and the same day's tokens.
+    mutating func record(sample: NotchSplashSample, counters read: NotchSplashCounters,
+                         at date: Date, calendar: Calendar) {
         if sample.hasFigures {
             samples.append(sample)
         }
-        addTokens(status: status, instanceKey: instanceKey, at: date, calendar: calendar)
+        addTokens(read: read, at: date, calendar: calendar)
     }
 
     /// The day's tokens, from the difference between this reading's counters
     /// and the last. A counter that went down, an engine that is not the one
     /// the last reading came from, and a counter the server does not report
     /// each start a new baseline and add nothing.
-    private mutating func addTokens(status: NotchSplashStatus, instanceKey: String, at date: Date,
-                                    calendar: Calendar) {
-        let read = NotchSplashCounters(instanceKey: instanceKey,
-                                       input: status.metrics.prefillInputTokens,
-                                       output: status.metrics.decodeOutputTokens)
+    private mutating func addTokens(read: NotchSplashCounters, at date: Date, calendar: Calendar) {
         let previous = counters
         counters = read
         // The first reading of this engine, or a reading from an engine that
@@ -290,28 +308,53 @@ struct NotchSplashHistory: Equatable {
 
 // MARK: - The file
 
-/// The history on disk: one JSON file in the app's own Application Support
-/// container, written owner-only like everything else kept there.
+/// The history on disk: the archive of everything kept and thinned, and the
+/// readings recorded since that archive was written.
 ///
-/// Reading is done once, at the start of a session, and the whole history
-/// comes back with it, so a crash costs the readings that were measured in
-/// the last half minute and nothing older. Writing is throttled: a server
-/// read every second is not a file written every second.
+/// Both are in the app's own Application Support container, written owner-only
+/// like everything else kept there. Reading is done once, at the start of a
+/// session: the archive, then the journal's lines in the order they were
+/// measured, so a crash costs the readings of the last few seconds and nothing
+/// older.
+///
+/// A reading costs a line. That is the journal's whole point. The archive is a
+/// document, and rewriting a document for every reading makes the cost of a
+/// reading the size of the document: the session polls the engine once a
+/// second, a month of readings is a document of a couple of megabytes, and the
+/// store that rewrote it every half minute wrote six gigabytes a day to keep a
+/// chart of ten minutes - at that rate over an engine at rest too, where a
+/// reading has nothing to add. An appended line costs its own bytes, and a
+/// reading with nothing in it costs nothing, because the file is not opened.
+///
 /// Used from the monitoring session's own thread, which is where the readings
 /// are applied: the store is not shared, and no thread reaches into it.
 final class NotchSplashHistoryStore {
     private let url: URL?
+    private let journalURL: URL?
     private(set) var history: NotchSplashHistory = .empty
-    /// When the file was last written, so a reading a second apart does not
-    /// write a file a second apart.
-    private var written: Date?
-    /// How long a written file may go without being written again.
-    static let writeInterval: TimeInterval = 30
+    /// The readings in the journal, counted as they are written: the archive's
+    /// rewrite is decided by the journal's own growth, and not by a stat of the
+    /// file it is kept beside.
+    private var journalLines = 0
     static let folderName = "Splash"
     static let fileName = "history.json"
+    static let journalFileName = "history.journal"
+    /// The document's shape. Version 2 is version 1's document with a journal
+    /// beside it, so an archive from the version that rewrote the whole file is
+    /// read as it stands, and takes the new shape the next time it is written.
+    static let fileVersion = 2
+    /// Readings the journal may hold before the archive is rewritten and the
+    /// journal emptied. Two hours of readings a second apart: an archive of a
+    /// megabyte every two hours, against the readings' own eight megabytes.
+    static let journalLinesBeforeArchiving = 7_200
+    /// One reading per line of the journal, so a torn tail is one reading and
+    /// not the file.
+    static let journalLine: UInt8 = 0x0A
 
     init(url: URL? = NotchSplashHistoryStore.defaultURL()) {
         self.url = url
+        self.journalURL = url?.deletingLastPathComponent()
+            .appendingPathComponent(Self.journalFileName, isDirectory: false)
     }
 
     /// Where the file lives: the app's own Application Support container, the
@@ -322,64 +365,111 @@ final class NotchSplashHistoryStore {
             .appendingPathComponent(fileName, isDirectory: false)
     }
 
-    /// Reads the file, if there is one, and drops what is out of its keeping.
+    /// Reads the archive and the journal, and drops what is out of the keeping.
     /// A file that cannot be read is a history that has not been kept: the
     /// dashboard starts measuring, and says it has no past.
     @discardableResult
     func load(now: Date = Date()) -> Bool {
-        guard let url, let data = try? Data(contentsOf: url),
-              let file = try? JSONDecoder().decode(HistoryFile.self, from: data) else {
-            history = .empty
-            return false
+        history = .empty
+        journalLines = 0
+        var read = false
+        if let url, let data = try? Data(contentsOf: url),
+           let file = try? JSONDecoder().decode(HistoryFile.self, from: data) {
+            history = NotchSplashHistory(samples: file.samples.map { $0.sample },
+                                         days: file.days.map { $0.day },
+                                         counters: file.counters)
+            read = true
         }
-        history = NotchSplashHistory(samples: file.samples.map { $0.sample },
-                                     days: file.days.map { $0.day },
-                                     counters: file.counters)
+        if replayJournal() { read = true }
         history.clean(now: now)
-        return true
+        return read
     }
 
-    /// Records one reading, and writes the file when it is due. Reading and
-    /// writing are done on the main thread, which is why writing is throttled:
-    /// a server read every second is not a file written every second.
+    /// The readings written since the archive, applied in the order they came,
+    /// so the samples, the day's tokens and the counters' baseline come back as
+    /// they were measured. A line that cannot be decoded is a reading lost - the
+    /// last line of an appended file is the line a crash can tear - and the lines
+    /// around it are still the past.
+    @discardableResult
+    private func replayJournal() -> Bool {
+        guard let journalURL, let data = try? Data(contentsOf: journalURL) else { return false }
+        var applied = false
+        for line in data.split(separator: Self.journalLine) {
+            guard let entry = try? JSONDecoder().decode(JournalEntry.self, from: Data(line))
+            else { continue }
+            history.record(sample: entry.sample, counters: entry.counters, at: entry.at,
+                           calendar: .autoupdatingCurrent)
+            journalLines += 1
+            applied = true
+        }
+        return applied
+    }
+
+    /// Records one reading: its line goes on the end of the journal, and the
+    /// archive is rewritten only when the journal has grown to its limit.
     func record(status: NotchSplashStatus, instanceKey: String, at date: Date,
                 calendar: Calendar = .autoupdatingCurrent) {
-        history.record(status: status, instanceKey: instanceKey, at: date, calendar: calendar)
-        saveIfNeeded(at: date)
+        let sample = NotchSplashHistory.sample(from: status, at: date)
+        let read = NotchSplashHistory.counters(from: status, instanceKey: instanceKey)
+        let before = history.counters
+        history.record(sample: sample, counters: read, at: date, calendar: calendar)
+        // A reading that kept nothing - an engine at rest that answers no
+        // figures, with its counters where they were - has nothing to write, so
+        // the journal is not opened. A session that measures nothing writes no
+        // disk at all.
+        let keeps = sample.hasFigures
+            || read.instanceKey != before?.instanceKey
+            || read.input != before?.input
+            || read.output != before?.output
+        if keeps {
+            append(JournalEntry(sample: sample, counters: read, at: date))
+        }
+        if journalLines >= Self.journalLinesBeforeArchiving {
+            archive(at: date)
+        }
     }
 
     /// Thirty days kept, the rest deleted from the file, not only from the
     /// screen. Asked when a session starts and while it runs.
     func clean(now: Date) {
         guard history.clean(now: now) else { return }
-        write(at: now)
+        archive(at: now)
     }
 
-    func saveIfNeeded(at date: Date) {
-        guard let written, date.timeIntervalSince(written) < Self.writeInterval else {
-            write(at: date)
-            return
-        }
-    }
-
-    /// Writes now, whatever the throttle says: the end of a session, and the
+    /// Writes now, whatever the journal holds: the end of a session, and the
     /// app's own way out.
     func flush(at date: Date = Date()) {
-        write(at: date)
+        archive(at: date)
     }
 
+    private func append(_ entry: JournalEntry) {
+        guard let journalURL, let data = try? JSONEncoder().encode(entry) else { return }
+        PrivateFileStore.createDirectory(at: journalURL.deletingLastPathComponent())
+        guard PrivateFileStore.append(data + Data([Self.journalLine]), to: journalURL) else { return }
+        journalLines += 1
+    }
+
+    /// Rewrites the archive from what is in memory, thinned and capped by the
+    /// thirty-day keeping, and empties the journal: the archive answers every
+    /// reading up to now, and the journal begins again.
+    ///
+    /// The archive is on disk before the journal is emptied, so a failure
+    /// between the two costs the thin version of readings the archive already
+    /// answers, and never the readings themselves.
     @discardableResult
-    private func write(at date: Date) -> Bool {
-        written = date
+    private func archive(at date: Date) -> Bool {
+        history.clean(now: date)
         guard let url else { return false }
-        let file = HistoryFile(version: 1,
+        let file = HistoryFile(version: Self.fileVersion,
                                samples: history.samples.map(SampleFile.init(sample:)),
                                days: history.days.map(DayFile.init(day:)),
                                counters: history.counters)
         guard let data = try? JSONEncoder().encode(file) else { return false }
-        let folder = url.deletingLastPathComponent()
-        PrivateFileStore.createDirectory(at: folder)
-        return PrivateFileStore.write(data, to: url)
+        PrivateFileStore.createDirectory(at: url.deletingLastPathComponent())
+        guard PrivateFileStore.write(data, to: url) else { return false }
+        journalLines = 0
+        if let journalURL { try? FileManager.default.removeItem(at: journalURL) }
+        return true
     }
 
     // MARK: The file's shape
@@ -391,6 +481,49 @@ final class NotchSplashHistoryStore {
         var samples: [SampleFile]
         var days: [DayFile]
         var counters: NotchSplashHistory.NotchSplashCounters?
+    }
+
+    /// One reading in the journal: the sample it measured, and the counters it
+    /// arrived with, so replaying the journal re-measures the past instead of
+    /// inventing it. A reading with no figures carries its counters alone.
+    struct JournalEntry: Codable {
+        var t: Int
+        var dc: Double?
+        var d: Double?
+        var pc: Double?
+        var p: Double?
+        var f: Double?
+        var f95: Double?
+        var c: Double?
+        var i: Int64?
+        var o: Int64?
+        var k: String
+
+        init(sample: NotchSplashSample, counters: NotchSplashHistory.NotchSplashCounters, at date: Date) {
+            t = Int(date.timeIntervalSince1970)
+            dc = sample.decodeCurrent
+            d = sample.decode
+            pc = sample.prefillCurrent
+            p = sample.prefill
+            f = sample.ttftSeconds
+            f95 = sample.ttftP95Seconds
+            c = sample.cachePercent
+            i = counters.input
+            o = counters.output
+            k = counters.instanceKey
+        }
+
+        var at: Date { Date(timeIntervalSince1970: Double(t)) }
+
+        var sample: NotchSplashSample {
+            NotchSplashSample(at: at, decodeCurrent: dc, decode: d,
+                              prefillCurrent: pc, prefill: p,
+                              ttftSeconds: f, ttftP95Seconds: f95, cachePercent: c)
+        }
+
+        var counters: NotchSplashHistory.NotchSplashCounters {
+            NotchSplashHistory.NotchSplashCounters(instanceKey: k, input: i, output: o)
+        }
     }
 
     struct SampleFile: Codable {
