@@ -17,9 +17,9 @@ enum AppFeature: String, CaseIterable {
     case switcher, dockPreview, dockClick, windowMaximizer, windowLayout, autoQuit, spacesOrder
     // Mouse and keyboard
     case scrollInverter, scrollHorizontal, scrollZoom, focusFollowsMouse, smoothScroll, linearScroll, mouseAcceleration, mouseNavigation, mouseButtonShortcuts, middleClick,
-         mouseClickDebounce, keyboardDebounce, textSnippets, superKey, quitWindowProtection, inputSourceMemory, trackpadGestures, vimKeyboard
+         mouseClickDebounce, keyboardDebounce, textSnippets, superKey, quitWindowProtection, inputSourceMemory, trackpadGestures, vimKeyboard, selectionToolbar
     // Clipboard and files
-    case clipboardHistory, pastePlain, finderCutPaste, finderRename, shelf, urlCleaner,
+    case clipboardHistory, xClipboardHistory, pastePlain, finderCutPaste, finderRename, shelf, urlCleaner,
          diskImageInstaller
     // Sound
     case mixer, soundOutputSwitcher, audioPriority, micMute, musicBlock, spotifyAdMuter
@@ -104,9 +104,9 @@ extension AppFeature {
         case .switcher, .dockPreview, .dockClick, .windowMaximizer, .windowLayout, .autoQuit, .spacesOrder:
             return .windowsDock
         case .scrollInverter, .scrollHorizontal, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .mouseAcceleration, .mouseNavigation, .mouseButtonShortcuts, .middleClick,
-             .keyboardDebounce, .textSnippets, .superKey, .quitWindowProtection, .mouseClickDebounce, .inputSourceMemory, .trackpadGestures, .vimKeyboard:
+             .keyboardDebounce, .textSnippets, .superKey, .quitWindowProtection, .mouseClickDebounce, .inputSourceMemory, .trackpadGestures, .vimKeyboard, .selectionToolbar:
             return .mouseKeyboard
-        case .clipboardHistory, .pastePlain, .finderCutPaste, .finderRename, .shelf, .urlCleaner,
+        case .clipboardHistory, .xClipboardHistory, .pastePlain, .finderCutPaste, .finderRename, .shelf, .urlCleaner,
              .diskImageInstaller:
             return .clipboardFiles
         case .mixer, .soundOutputSwitcher, .audioPriority, .micMute, .musicBlock, .spotifyAdMuter:
@@ -161,6 +161,9 @@ extension AppFeature {
         case .mouseClickDebounce: return "cursorarrow.click"
         case .quitWindowProtection: return "shield.lefthalf.filled"
         case .clipboardHistory: return "doc.on.clipboard"
+        // A list of what was copied, kept beside the clipboard it watches.
+        case .xClipboardHistory: return "list.clipboard"
+        case .selectionToolbar: return "text.bubble"
         case .pastePlain: return "doc.plaintext"
         case .finderCutPaste: return "scissors"
         case .finderRename: return "pencil"
@@ -268,6 +271,8 @@ extension AppFeature {
         case .trackpadGestures: return [DefaultsKey.trackpadGesturesEnabled]
         case .vimKeyboard: return [DefaultsKey.vimKeyboardEnabled]
         case .spotifyAdMuter: return [DefaultsKey.spotifyAdMuterEnabled]
+        case .xClipboardHistory: return [DefaultsKey.xClipboardEnabled]
+        case .selectionToolbar: return [DefaultsKey.selectionToolbarEnabled]
         case .keyboardDebounce: return [DefaultsKey.keyboardDebounceEnabled]
         case .inputSourceMemory: return [DefaultsKey.inputSourceMemoryEnabled]
         case .quitWindowProtection:
@@ -348,6 +353,9 @@ extension AppFeature {
     /// monitor only notifies when an alert is on, and so on).
     var permissions: [AppPermission] {
         switch self {
+        // Both read what other applications put on the pasteboard and type at
+        // the caret of the application that is frontmost.
+        case .xClipboardHistory, .selectionToolbar: return [.accessibility]
         case .notchGestures: return []
         case .notchTimer, .notchAccessories: return []
         case .notchLyrics, .notchQueue: return []
@@ -466,7 +474,7 @@ extension AppFeature {
         .dockPreview, .dockClick, .windowMaximizer, .autoQuit,
         .scrollInverter, .linearScroll, .focusFollowsMouse, .mouseAcceleration, .mouseNavigation,
         .mouseButtonShortcuts, .middleClick, .keyboardDebounce, .mouseClickDebounce, .superKey,
-        .trackpadGestures, .vimKeyboard, .spotifyAdMuter,
+        .trackpadGestures, .vimKeyboard, .spotifyAdMuter, .xClipboardHistory, .selectionToolbar,
         .finderCutPaste,
     ]
 
@@ -517,7 +525,7 @@ extension AppFeature {
             return true
         case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .diskImageInstaller, .audioPriority,
              .wallpaper, .killProcess, .portManager, .fanControl, .notchMascot, .spacesOrder, .quitApps,
-             .notchSplash, .inputSourceMemory, .trackpadGestures, .vimKeyboard, .spotifyAdMuter:
+             .notchSplash, .inputSourceMemory, .trackpadGestures, .vimKeyboard, .spotifyAdMuter, .xClipboardHistory, .selectionToolbar:
             return false
         }
     }

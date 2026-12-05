@@ -123,6 +123,8 @@ final class CleaningModeManager: ObservableObject {
         // the machine being cleaned.
         VimKeyboardService.shared.suspend()
         SpotifyAdMuterService.shared.suspend()
+        SelectionToolbarService.shared.suspend()
+        XClipboardService.shared.suspend()
         MouseNavigationService.shared.suspend()
         // A stray side-button press while wiping the mouse must not type a
         // key combination into the frontmost app (the synthesized keys are
@@ -212,6 +214,8 @@ final class CleaningModeManager: ObservableObject {
         TrackpadGestureService.shared.syncWithPreferences()
         VimKeyboardService.shared.syncWithPreferences()
         SpotifyAdMuterService.shared.syncWithPreferences()
+        SelectionToolbarService.shared.syncWithPreferences()
+        XClipboardService.shared.syncWithPreferences()
         MouseNavigationService.shared.syncWithPreferences()
         MouseButtonShortcutService.shared.syncWithPreferences()
         RadialMenuService.shared.syncWithPreferences()

@@ -89,6 +89,12 @@ enum ReleaseChangeAliases {
                     "global vim", "word motion", "line start end", "editing shortcuts"]
         case .spotifyAdMuter:
             return ["spotify ads", "spotify advertisement", "ad muter", "mute ads", "ads", "ad volume"]
+        case .xClipboardHistory:
+            return ["x clipboard history", "clipboard history x", "copy history", "pin clipboard",
+                    "paste all", "clipboard images", "clipboard search"]
+        case .selectionToolbar:
+            return ["selection toolbar", "select text toolbar", "text selection bar", "selected text menu",
+                    "cut copy bar", "ai selection"]
         case .mouseClickDebounce: return ["extra click filter", "extra-click filter", "click filter",
             "mouse debounce", "keyboard and mouse debounce", "worn-button click filtering", "extra clicks"]
         case .keyboardDebounce: return ["keyboard debounce", "key debounce", "debounce",

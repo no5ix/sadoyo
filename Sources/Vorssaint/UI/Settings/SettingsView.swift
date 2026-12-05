@@ -590,6 +590,8 @@ struct SettingsView: View {
         case .trackpadGestures: TrackpadGesturesSettings()
         case .vimKeyboard: VimKeyboardSettings()
         case .spotifyAdMuter: SpotifyAdMuterSettings()
+        case .selectionToolbar: SelectionToolbarSettings()
+        case .xClipboardHistory: XClipboardSettings()
         case .cutPaste: CutPasteSettings()
         case .autoQuit: AutoQuitSettings()
         case .quitProtection: QuitProtectionSettings()

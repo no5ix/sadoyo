@@ -8,7 +8,7 @@ import Foundation
 /// below and the unit tests can reason about pages without pulling UI in.
 enum SettingsPage: Hashable {
     case general, features, energy, monitor
-    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot, inputSourceMemory, trackpadGestures, vimKeyboard, spotifyAdMuter
+    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot, inputSourceMemory, trackpadGestures, vimKeyboard, spotifyAdMuter, selectionToolbar, xClipboardHistory
     case shortcuts, advanced, about, releaseNotes, support
 }
 
@@ -321,6 +321,8 @@ extension AppFeature {
         case .trackpadGestures: return FeatureSettingsDestination(.trackpadGestures)
         case .vimKeyboard: return FeatureSettingsDestination(.vimKeyboard)
         case .spotifyAdMuter: return FeatureSettingsDestination(.spotifyAdMuter)
+        case .selectionToolbar: return FeatureSettingsDestination(.selectionToolbar)
+        case .xClipboardHistory: return FeatureSettingsDestination(.xClipboardHistory)
         // Its own page: one switch, its words, and the count of what it learned.
         case .inputSourceMemory: return FeatureSettingsDestination(.inputSourceMemory)
         case .textSnippets: return FeatureSettingsDestination(.textSnippets)
@@ -440,6 +442,8 @@ enum FeatureVisibilitySupport {
         case .trackpadGestures: return [.trackpadGestures]
         case .vimKeyboard: return [.vimKeyboard]
         case .spotifyAdMuter: return [.spotifyAdMuter]
+        case .selectionToolbar: return [.selectionToolbar]
+        case .xClipboardHistory: return [.xClipboardHistory]
         case .textSnippets: return [.textSnippets]
         case .screenshot: return [.screenshot, .screenRecorder, .screenOCR, .colorPicker]
         case .notch: return [.notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories, .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch, .notchSplash, .notchMascot]

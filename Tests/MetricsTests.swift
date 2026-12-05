@@ -224,6 +224,12 @@ struct MetricsTests {
             ("vim-keyboard", {
                 VimKeyboardFeatureTests.run(suite)
             }),
+            ("x-clipboard", {
+                XClipboardFeatureTests.run(suite)
+            }),
+            ("selection-toolbar", {
+                SelectionToolbarFeatureTests.run(suite)
+            }),
             ("launcher", { QuickLauncherContract.run(suite) }),
             ("dock-autohide", {
                 DockPreviewPositionTests.run(suite)

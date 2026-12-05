@@ -1012,6 +1012,30 @@ enum DefaultsKey {
     static let vimKeyboardEnabled = "vimKeyboardEnabled"
     static let vimKeyboardModifierRemapEnabled = "vimKeyboardModifierRemapEnabled"
 
+    // X Clipboard History and the selection toolbar: opt-in features whose
+    // switches the catalog reads, and whose extra keys their own pages own.
+    static let xClipboardEnabled = "xClipboardEnabled"
+    /// The open-panel hotkey, recorded on the page, and how many days of
+    /// history are kept. The store root is inside Application Support, never
+    /// in a repository.
+    static let xClipboardOpenShortcut = "xClipboardOpenShortcut"
+    static let xClipboardRetentionDays = "xClipboardRetentionDays"
+    static let selectionToolbarEnabled = "selectionToolbarEnabled"
+    /// The toolbar's actions. Every one of them acts on a selection, so they
+    /// are on with the feature; the replace mode is not, because it selects the
+    /// whole field of the application behind the panel.
+    static let selectionToolbarCutEnabled = "selectionToolbarCutEnabled"
+    static let selectionToolbarOpenLinkEnabled = "selectionToolbarOpenLinkEnabled"
+    static let selectionToolbarAIMenuEnabled = "selectionToolbarAIMenuEnabled"
+    static let selectionToolbarCustomAIEnabled = "selectionToolbarCustomAIEnabled"
+    static let selectionToolbarWebSearchEnabled = "selectionToolbarWebSearchEnabled"
+    static let selectionToolbarReplaceModeEnabled = "selectionToolbarReplaceModeEnabled"
+    /// Data: the provider table as JSON. A provider's API key lives in this
+    /// string on this Mac: it is never in source, a fixture, a log, or a
+    /// notification, and the page says where it is stored.
+    static let selectionToolbarProviders = "selectionToolbarProviders"
+    static let selectionToolbarProviderTimeoutSeconds = "selectionToolbarProviderTimeoutSeconds"
+
     // Maximizing an app's first window as it launches.
     static let appAutoMaximizeEnabled = "appAutoMaximizeEnabled"
     static let appAutoMaximizeApps = "appAutoMaximizeApps"  // [bundle id]
@@ -1357,6 +1381,16 @@ enum Defaults {
         DefaultsKey.spotifyAdMuterThaiRuleEnabled: true,
         DefaultsKey.vimKeyboardEnabled: false,
         DefaultsKey.vimKeyboardModifierRemapEnabled: false,
+        DefaultsKey.xClipboardEnabled: false,
+        DefaultsKey.xClipboardRetentionDays: 7,
+        DefaultsKey.selectionToolbarEnabled: false,
+        DefaultsKey.selectionToolbarCutEnabled: true,
+        DefaultsKey.selectionToolbarOpenLinkEnabled: true,
+        DefaultsKey.selectionToolbarAIMenuEnabled: true,
+        DefaultsKey.selectionToolbarCustomAIEnabled: true,
+        DefaultsKey.selectionToolbarWebSearchEnabled: true,
+        DefaultsKey.selectionToolbarReplaceModeEnabled: false,
+        DefaultsKey.selectionToolbarProviderTimeoutSeconds: 120,
         DefaultsKey.appAutoMaximizeEnabled: false,
         DefaultsKey.appAutoMaximizeApps: AppAutoMaximizeSupport.defaultBundleIDs,
         DefaultsKey.previewSize: "normal",

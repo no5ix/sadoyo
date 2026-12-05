@@ -1174,6 +1174,8 @@ extension AppFeature {
         case .audioPriority: return hub.titleAudioPriority
         case .trackpadGestures: return hub.titleTrackpadGestures
         case .vimKeyboard: return hub.titleVimKeyboard
+        case .xClipboardHistory: return hub.titleXClipboardHistory
+        case .selectionToolbar: return hub.titleSelectionToolbar
         case .spotifyAdMuter: return hub.titleSpotifyAdMuter
         case .micMute: return s.micMuteName
         case .musicBlock: return hub.titleMusicBlock
@@ -1248,6 +1250,8 @@ extension AppFeature {
         case .middleClick: return hub.descMiddleClick
         case .trackpadGestures: return hub.descTrackpadGestures
         case .vimKeyboard: return hub.descVimKeyboard
+        case .xClipboardHistory: return hub.descXClipboardHistory
+        case .selectionToolbar: return hub.descSelectionToolbar
         case .spotifyAdMuter: return hub.descSpotifyAdMuter
         case .keyboardDebounce: return hub.descKeyboardDebounce
         case .inputSourceMemory:

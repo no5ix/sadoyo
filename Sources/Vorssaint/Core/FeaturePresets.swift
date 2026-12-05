@@ -94,6 +94,9 @@ extension AppFeature {
              // The gestures read the trackpad's own event stream, which is the
              // same continuous pointer tap the mouse features pay for.
              .trackpadGestures,
+             // The toolbar watches the pointer for a drag, so it pays the
+             // pointer tap the mouse features pay for.
+             .selectionToolbar,
              .dockPreview, .dockClick, .shelf:
             return .mouse
         // Registered Carbon hotkeys and posted keystrokes: no event tap runs.
@@ -135,7 +138,7 @@ extension AppFeature {
         // its server on the interval chosen on its page, and only while a
         // session runs.
         case .notch, .notchCalendar, .notchLyrics, .notchLiveEqualizer, .notchAgents, .notchSplash: return .periodic
-        case .clipboardHistory, .urlCleaner, .extraBrightness, .spotifyAdMuter,
+        case .clipboardHistory, .urlCleaner, .extraBrightness, .spotifyAdMuter, .xClipboardHistory,
              .monitorCPU, .monitorGPU, .monitorMemory,
              .monitorNetwork, .monitorDisk, .monitorPower, .connectedDevices:
             return .periodic
