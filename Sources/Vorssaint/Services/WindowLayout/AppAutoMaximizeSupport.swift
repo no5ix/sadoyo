@@ -89,22 +89,34 @@ enum AppAutoMaximizeSupport {
         let frame: CGRect
     }
 
-    /// Whether this window may be maximized at all: a dialog, a panel, a
-    /// minimized window, a full-screen tile, a Dock window or a splash-sized
-    /// window is not "the app's window" and filling a screen with it is a
-    /// defect. The original had no window guard at all, which is exactly why
-    /// its author had to drop WeChat from the list: the small video-call window
-    /// was maximized too.
+    /// Whether an Accessibility subrole marks a standard document window.
+    ///
+    /// A standard window reports `AXStandardWindow` or no subrole at all, and
+    /// everything else a window can report (a dialog, a sheet, a help window,
+    /// a floating panel, a system dialog) is not the application's window. The
+    /// original had no window guard at all, which is exactly why its author had
+    /// to drop WeChat from the list: the small video-call window was maximized
+    /// too. Requiring `nil` here would have been the opposite mistake: it
+    /// rejects every standard window on the Mac and the feature never fires.
+    static func isStandardSubrole(_ subrole: String?) -> Bool {
+        guard let subrole else { return true }
+        return subrole == "AXStandardWindow"
+    }
+
+    /// Whether this window may be maximized at all: a minimized window, a
+    /// full-screen tile, a dialog, a panel, a sheet, a help window or a
+    /// splash-sized window is not "the app's window", and filling a screen with
+    /// it is a defect. The title is not consulted: the original maximized
+    /// whatever window the application had, and a guard on window titles only
+    /// ever rejects the windows it was meant to place.
     static func isMaximizableWindow(frame: CGRect,
                                     isMinimized: Bool,
                                     isFullscreen: Bool,
-                                    isStandard: Bool,
-                                    title: String?) -> Bool {
+                                    isStandard: Bool) -> Bool {
         guard !isMinimized, !isFullscreen, isStandard else { return false }
         // A window that already fills its screen needs nothing.
         guard frame.width >= Self.minimumWindowWidth, frame.height >= Self.minimumWindowHeight
         else { return false }
-        guard let title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         return true
     }
 
@@ -112,17 +124,6 @@ enum AppAutoMaximizeSupport {
     /// screen. No document window of the listed applications starts this small.
     static let minimumWindowWidth: CGFloat = 320
     static let minimumWindowHeight: CGFloat = 200
-
-    /// Window titles that are never the app's document window.
-    static let excludedTitleFragments: [String] = [
-        "Preferences", "Settings", "License", "Privacy Notice", "Sign in",
-        "Welcome", "What's New", "Update", "Permissions",
-    ]
-
-    static func isExcludedTitle(_ title: String) -> Bool {
-        let lowered = title.lowercased()
-        return Self.excludedTitleFragments.contains { lowered.contains($0.lowercased()) }
-    }
 
     /// Whether the window is already at (or within a point of) the frame the
     /// maximization would give it. Repeating the placement on an app that
