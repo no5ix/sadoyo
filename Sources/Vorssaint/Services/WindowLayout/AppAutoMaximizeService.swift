@@ -39,7 +39,6 @@ final class AppAutoMaximizeService: ObservableObject {
     private struct PendingPlacement {
         let token: Int
         let bundleID: String
-        var attempt: Int
     }
 
     private var nextToken = 0
@@ -111,7 +110,7 @@ final class AppAutoMaximizeService: ObservableObject {
         let pid = app.processIdentifier
         cancel(pid: pid)
         nextToken += 1
-        pending[pid] = PendingPlacement(token: nextToken, bundleID: app.bundleIdentifier ?? "", attempt: 0)
+        pending[pid] = PendingPlacement(token: nextToken, bundleID: app.bundleIdentifier ?? "")
         schedule(pid: pid, attempt: 0)
     }
 
@@ -132,7 +131,11 @@ final class AppAutoMaximizeService: ObservableObject {
     }
 
     private func attemptPlacement(pid: pid_t, attempt: Int) {
-        guard let placement = pending[pid], placement.attempt == attempt else { return }
+        // The pending entry is the schedule's own: cancel(pid:) removes it and
+        // cancels the work item, so a stale item can never arrive here. The
+        // attempt number is carried by the call, not stored: storing it and
+        // comparing it is what made every retry after the first silently drop.
+        guard pending[pid] != nil else { return }
         guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else {
             cancel(pid: pid)
             return
@@ -144,7 +147,7 @@ final class AppAutoMaximizeService: ObservableObject {
             schedule(pid: pid, attempt: attempt + 1)
             return
         }
-        guard !AppAutoMaximizeSupport.alwaysExcludedBundleIDs.contains(placement.bundleID) else {
+        guard !AppAutoMaximizeSupport.alwaysExcludedBundleIDs.contains(app.bundleIdentifier ?? "") else {
             cancel(pid: pid)
             return
         }
@@ -194,18 +197,12 @@ final class AppAutoMaximizeService: ObservableObject {
                       !seen.contains(windowID) else { continue }
                 seen.insert(windowID)
                 guard let frame = Self.frame(of: window) else { continue }
-                let title = Self.stringAttribute(window, kAXTitleAttribute) ?? ""
-                // A window with no subrole is a standard window in every toolkit
-                // that reports one; a dialog, a sheet, a help window and a
-                // floating panel all report a subrole.
-                let standard = Self.stringAttribute(window, kAXSubroleAttribute) == nil
-                guard !AppAutoMaximizeSupport.isExcludedTitle(title),
-                      AppAutoMaximizeSupport.isMaximizableWindow(
+                guard AppAutoMaximizeSupport.isMaximizableWindow(
                           frame: frame,
                           isMinimized: Self.boolAttribute(window, kAXMinimizedAttribute),
                           isFullscreen: Self.boolAttribute(window, "AXFullScreen"),
-                          isStandard: standard,
-                          title: title
+                          isStandard: AppAutoMaximizeSupport.isStandardSubrole(
+                              Self.stringAttribute(window, kAXSubroleAttribute))
                       ) else { continue }
                 return AppAutoMaximizeSupport.CandidateWindow(identifier: windowID, frame: frame)
             }

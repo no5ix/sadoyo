@@ -215,38 +215,45 @@ enum TrackpadGestureFeatureTests {
         suite.expect(!AppAutoMaximizeSupport.defaultBundleIDs.contains { $0.contains(" ") },
                      "the seeded list is bundle identifiers, not display names")
 
+        // The subrole rule is the one that decided whether the feature could
+        // ever fire: standard windows report AXStandardWindow, and requiring a
+        // missing subrole rejected every window on the Mac.
+        suite.expect(AppAutoMaximizeSupport.isStandardSubrole(nil),
+                     "a window with no subrole is standard")
+        suite.expect(AppAutoMaximizeSupport.isStandardSubrole("AXStandardWindow"),
+                     "the subrole every standard window reports is standard")
+        suite.expect(!AppAutoMaximizeSupport.isStandardSubrole("AXDialog"),
+                     "a dialog is not the app's window")
+        suite.expect(!AppAutoMaximizeSupport.isStandardSubrole("AXSystemDialog"),
+                     "a system dialog is not the app's window")
+        suite.expect(!AppAutoMaximizeSupport.isStandardSubrole("AXFloatingWindow"),
+                     "a floating panel is not the app's window")
+        suite.expect(!AppAutoMaximizeSupport.isStandardSubrole("AXHelpWindow"),
+                     "a help window is not the app's window")
+
         let good = CGRect(x: 100, y: 100, width: 1200, height: 800)
         suite.expect(AppAutoMaximizeSupport.isMaximizableWindow(frame: good, isMinimized: false,
-                                                                isFullscreen: false, isStandard: true,
-                                                                title: "untitled.txt"),
+                                                                isFullscreen: false, isStandard: true),
                      "a real document window is placed")
         suite.expect(!AppAutoMaximizeSupport.isMaximizableWindow(frame: good, isMinimized: true,
-                                                                 isFullscreen: false, isStandard: true,
-                                                                 title: "untitled.txt"),
+                                                                 isFullscreen: false, isStandard: true),
                      "a minimized window is never resized")
         suite.expect(!AppAutoMaximizeSupport.isMaximizableWindow(frame: good, isMinimized: false,
-                                                                 isFullscreen: true, isStandard: true,
-                                                                 title: "untitled.txt"),
+                                                                 isFullscreen: true, isStandard: true),
                      "a full screen window needs nothing")
         suite.expect(!AppAutoMaximizeSupport.isMaximizableWindow(frame: good, isMinimized: false,
-                                                                 isFullscreen: false, isStandard: false,
-                                                                 title: "untitled.txt"),
+                                                                 isFullscreen: false, isStandard: false),
                      "a panel, sheet, help window or HUD is left alone")
         suite.expect(!AppAutoMaximizeSupport.isMaximizableWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 180),
                                                                  isMinimized: false, isFullscreen: false,
-                                                                 isStandard: true, title: "Mini Player"),
+                                                                 isStandard: true),
                      "a splash-sized window is not the app's window")
-        suite.expect(!AppAutoMaximizeSupport.isMaximizableWindow(frame: good, isMinimized: false,
-                                                                 isFullscreen: false, isStandard: true,
-                                                                 title: "   "),
-                     "a window with no title is not the app's window")
-
-        suite.expect(AppAutoMaximizeSupport.isExcludedTitle("Preferences"),
-                     "the settings window is not the document window")
-        suite.expect(AppAutoMaximizeSupport.isExcludedTitle("Privacy Notice"),
-                     "the first-run notice is not the document window")
-        suite.expect(!AppAutoMaximizeSupport.isExcludedTitle("Release Notes.md"),
-                     "a document whose name mentions notes is a document")
+        // The title is not consulted: the original maximized whatever window the
+        // application had, and a title guard only ever rejected the windows it
+        // was meant to place.
+        suite.expect(AppAutoMaximizeSupport.isMaximizableWindow(frame: good, isMinimized: false,
+                                                                isFullscreen: false, isStandard: true),
+                     "a window is judged by its frame and subrole, not its title")
 
         suite.expect(AppAutoMaximizeSupport.isAlreadyMaximized(window: good, target: good),
                      "an already full window is left alone")
