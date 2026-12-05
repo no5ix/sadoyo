@@ -256,6 +256,10 @@ if (( TEST )); then
     TEST_SOURCES=(
         Sources/Vorssaint/Services/Trackpad/TrackpadGestureSupport.swift
         Sources/Vorssaint/Core/TrackpadGestureStrings.swift
+        Sources/Vorssaint/Services/Audio/SpotifyAdMuterSupport.swift
+        Sources/Vorssaint/Core/SpotifyAdMuterStrings.swift
+        Sources/Vorssaint/Services/VimKeyboard/VimKeyboardSupport.swift
+        Sources/Vorssaint/Core/VimKeyboardStrings.swift
         Sources/Vorssaint/Services/WindowLayout/AppAutoMaximizeSupport.swift
         Sources/Vorssaint/Core/AppAutoMaximizeStrings.swift
         Sources/Vorssaint/Services/Media/MediaSupport.swift

@@ -1173,6 +1173,8 @@ extension AppFeature {
         case .soundOutputSwitcher: return s.soundOutputSwitcherTitle
         case .audioPriority: return hub.titleAudioPriority
         case .trackpadGestures: return hub.titleTrackpadGestures
+        case .spotifyAdMuter: return hub.titleSpotifyAdMuter
+        case .vimKeyboard: return hub.titleVimKeyboard
         case .micMute: return s.micMuteName
         case .musicBlock: return hub.titleMusicBlock
         case .keepAwake: return s.keepAwakeTitle
@@ -1245,6 +1247,8 @@ extension AppFeature {
         case .mouseButtonShortcuts: return FeatureStrings.mouseButtons(L10n.shared.language).hubDescription
         case .middleClick: return hub.descMiddleClick
         case .trackpadGestures: return hub.descTrackpadGestures
+        case .spotifyAdMuter: return hub.descSpotifyAdMuter
+        case .vimKeyboard: return hub.descVimKeyboard
         case .keyboardDebounce: return hub.descKeyboardDebounce
         case .inputSourceMemory:
             return FeatureStrings.inputSourceMemory(L10n.shared.language).caption

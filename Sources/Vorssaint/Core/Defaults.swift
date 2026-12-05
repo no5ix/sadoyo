@@ -1001,6 +1001,22 @@ enum DefaultsKey {
     static let appAutoMaximizeEnabled = "appAutoMaximizeEnabled"
     static let appAutoMaximizeApps = "appAutoMaximizeApps"  // [bundle id]
 
+    // Vim-like global keyboard: the hotkey layer, and the separate, off-by-default
+    // HID remap that makes Caps Lock the movement key.
+    static let vimKeyboardEnabled = "vimKeyboardEnabled"
+    static let vimKeyboardModifierRemapEnabled = "vimKeyboardModifierRemapEnabled"
+    /// Crash-recovery marker: true while the HID remap is believed to be up. A
+    /// process that died with the mapping applied clears it on the next launch.
+    static let vimKeyboardRemapApplied = "vimKeyboardRemapApplied"
+
+    // Spotify advertisement muting.
+    static let spotifyAdMuterEnabled = "spotifyAdMuterEnabled"
+    static let spotifyAdMuterThaiRuleEnabled = "spotifyAdMuterThaiRuleEnabled"
+    static let spotifyAdMuterKnownAds = "spotifyAdMuterKnownAds"  // Data: [SpotifyAdRecord] JSON
+    /// The volume to give back after a mute that outlived the Spotify session.
+    static let spotifyAdMuterPendingRestore = "spotifyAdMuterPendingRestore"  // Double
+    static let spotifyAdMuterLearnShortcut = "spotifyAdMuterLearnShortcut"
+
     // Dev-build only: force the "update available" UI for local testing.
     static let simulateUpdate = "simulateUpdate"
     static let simulateBetaUI = "simulateBetaUI"
@@ -1340,6 +1356,14 @@ enum Defaults {
         DefaultsKey.trackpadGesturesQuitAppEnabled: false,
         DefaultsKey.appAutoMaximizeEnabled: false,
         DefaultsKey.appAutoMaximizeApps: AppAutoMaximizeSupport.defaultBundleIDs,
+        DefaultsKey.vimKeyboardEnabled: false,
+        DefaultsKey.vimKeyboardModifierRemapEnabled: false,
+        DefaultsKey.vimKeyboardRemapApplied: false,
+        DefaultsKey.spotifyAdMuterEnabled: false,
+        DefaultsKey.spotifyAdMuterThaiRuleEnabled: true,
+        DefaultsKey.spotifyAdMuterKnownAds: Data(),
+        DefaultsKey.spotifyAdMuterLearnShortcut: GlobalShortcut(keyCode: Int64(kVK_ANSI_A),
+                                                                modifiers: [.command, .option, .control, .shift]).storageValue,
         DefaultsKey.previewSize: "normal",
         DefaultsKey.switcherPreviewSize: "normal",
         DefaultsKey.autoCheckUpdates: true,

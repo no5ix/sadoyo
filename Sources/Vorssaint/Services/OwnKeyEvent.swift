@@ -15,6 +15,7 @@ import Darwin
 enum OwnKeyEvent {
     static let quitProtectionMarker: Int64 = 0x5652535341494E54 // "VRSSAINT"
     static let textSnippetMarker: Int64 = 0x564F5253 // "VORS"
+    static let vimKeyboardMarker: Int64 = 0x564B4244 // "VKB D"
 
     private static let ownProcessID = Int64(getpid())
 
@@ -22,6 +23,7 @@ enum OwnKeyEvent {
         sourceProcessID == ownProcessID
             || userData == quitProtectionMarker
             || userData == textSnippetMarker
+            || userData == vimKeyboardMarker
     }
 
     static func isPosted(_ event: CGEvent) -> Bool {

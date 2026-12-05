@@ -8,7 +8,7 @@ import Foundation
 /// below and the unit tests can reason about pages without pulling UI in.
 enum SettingsPage: Hashable {
     case general, features, energy, monitor
-    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot, inputSourceMemory, trackpadGestures
+    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot, inputSourceMemory, trackpadGestures, vimKeyboard
     case shortcuts, advanced, about, releaseNotes, support
 }
 
@@ -20,6 +20,7 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case mixer
     case audioPriority
     case musicBlocking
+    case spotifyAdMuter
     case keepAwake
     case brightness
     case extraBrightness
@@ -62,7 +63,7 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     var page: SettingsPage {
         switch self {
         case .panelConfiguration, .mixer, .audioPriority, .musicBlocking,
-             .soundOutputSwitcher:
+             .spotifyAdMuter, .soundOutputSwitcher:
             return .general
         case .keepAwake, .brightness, .extraBrightness, .bluetoothSleep: return .energy
         case .scrollDirection, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .mouseAcceleration, .mouseNavigation, .mouseButtonShortcuts,
@@ -319,6 +320,7 @@ extension AppFeature {
         // stream, so splitting their settings across the Mouse page would
         // invite a state where two of them run from two places.
         case .trackpadGestures: return FeatureSettingsDestination(.trackpadGestures)
+        case .vimKeyboard: return FeatureSettingsDestination(.vimKeyboard)
         // Its own page: one switch, its words, and the count of what it learned.
         case .inputSourceMemory: return FeatureSettingsDestination(.inputSourceMemory)
         case .textSnippets: return FeatureSettingsDestination(.textSnippets)
@@ -346,6 +348,8 @@ extension AppFeature {
             return FeatureSettingsDestination(.quickTools, sectionAnchor: .micMute)
         case .musicBlock:
             return FeatureSettingsDestination(.general, sectionAnchor: .musicBlocking)
+        case .spotifyAdMuter:
+            return FeatureSettingsDestination(.general, sectionAnchor: .spotifyAdMuter)
 
         case .keepAwake:
             return FeatureSettingsDestination(.energy, sectionAnchor: .keepAwake)
@@ -436,6 +440,7 @@ enum FeatureVisibilitySupport {
         case .inputSourceMemory: return [.inputSourceMemory]
         case .superKey: return [.superKey]
         case .trackpadGestures: return [.trackpadGestures]
+        case .vimKeyboard: return [.vimKeyboard]
         case .textSnippets: return [.textSnippets]
         case .screenshot: return [.screenshot, .screenRecorder, .screenOCR, .colorPicker]
         case .notch: return [.notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories, .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch, .notchSplash, .notchMascot]

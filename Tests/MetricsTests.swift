@@ -221,6 +221,12 @@ struct MetricsTests {
             ("trackpad-gestures", {
                 TrackpadGestureFeatureTests.run(suite)
             }),
+            ("spotify-ad-muter", {
+                SpotifyAdMuterTests.run(suite)
+            }),
+            ("vim-keyboard", {
+                VimKeyboardTests.run(suite)
+            }),
             ("launcher", { QuickLauncherContract.run(suite) }),
             ("dock-autohide", {
                 DockPreviewPositionTests.run(suite)

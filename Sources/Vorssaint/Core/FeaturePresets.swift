@@ -96,7 +96,7 @@ extension AppFeature {
              .trackpadGestures,
              .dockPreview, .dockClick, .shelf:
             return .mouse
-        case .keyboardDebounce, .finderCutPaste, .finderRename, .quitWindowProtection, .musicBlock:
+        case .keyboardDebounce, .finderCutPaste, .finderRename, .quitWindowProtection, .musicBlock, .vimKeyboard:
             return .keyboard
         // The switcher's tap also takes clicks and scrolls, and the Super key
         // stamps its modifiers on mouse presses from a second tap.
@@ -123,6 +123,9 @@ extension AppFeature {
                 UserDefaults.standard.data(forKey: DefaultsKey.radialMenuProfiles))
                 ? .mouse : .idle
         case .notchNotifications, .notchGestures, .notchTimer, .notchQueue, .notchDownloads: return .idle
+        // The mute reads Now Playing through a watched adapter process and moves
+        // Spotify's own volume only when the playing track actually changes.
+        case .spotifyAdMuter: return .idle
         // It reads only while something is being watched, and stops on its own.
         case .notchWatch: return .idle
         // A blink every few seconds and a visit every few minutes, both

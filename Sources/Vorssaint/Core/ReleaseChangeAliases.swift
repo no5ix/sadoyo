@@ -109,6 +109,10 @@ enum ReleaseChangeAliases {
         case .micMute: return ["mute microphone", "mic mute", "microphone mute", "muting the microphone"]
         case .musicBlock: return ["music app blocker", "replacement for music", "music launch blocking",
             "music from opening", "unwanted music launches"]
+        case .spotifyAdMuter: return ["spotify ad muter", "spotify ads", "mute spotify ads", "spotify advertisement",
+            "thai ad mute", "spotify ad mute"]
+        case .vimKeyboard: return ["vim keyboard", "vim-like keyboard", "caps lock movement", "global vim hotkeys",
+            "vi keyboard", "keyboard vim bindings"]
         case .keepAwake: return ["keep awake", "closed lid mode", "keep going with lid closed", "keep-awake"]
         case .brightness: return [.exact("Displays"), "display brightness", "brightness keys",
             "brightness shortcuts", "control displays", "display controls", "extra dimming", "closed-lid dimming",
