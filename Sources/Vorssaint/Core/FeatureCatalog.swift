@@ -20,7 +20,7 @@ enum AppFeature: String, CaseIterable {
          mouseClickDebounce, keyboardDebounce, textSnippets, superKey, quitWindowProtection, inputSourceMemory, trackpadGestures, vimKeyboard
     // Clipboard and files
     case clipboardHistory, pastePlain, finderCutPaste, finderRename, shelf, urlCleaner,
-         diskImageInstaller, selectionToolbar
+         diskImageInstaller, selectionToolbar, xClipboardHistory
     // Sound
     case mixer, soundOutputSwitcher, audioPriority, micMute, musicBlock, spotifyAdMuter
     // Energy and display
@@ -107,7 +107,7 @@ extension AppFeature {
              .keyboardDebounce, .textSnippets, .superKey, .quitWindowProtection, .mouseClickDebounce, .inputSourceMemory, .trackpadGestures, .vimKeyboard:
             return .mouseKeyboard
         case .clipboardHistory, .pastePlain, .finderCutPaste, .finderRename, .shelf, .urlCleaner,
-             .diskImageInstaller, .selectionToolbar:
+             .diskImageInstaller, .selectionToolbar, .xClipboardHistory:
             return .clipboardFiles
         case .mixer, .soundOutputSwitcher, .audioPriority, .micMute, .musicBlock, .spotifyAdMuter:
             return .sound
@@ -159,6 +159,7 @@ extension AppFeature {
         case .mouseClickDebounce: return "cursorarrow.click"
         case .quitWindowProtection: return "shield.lefthalf.filled"
         case .clipboardHistory: return "doc.on.clipboard"
+        case .xClipboardHistory: return "list.clipboard"
         case .selectionToolbar: return "square.dashed"
         case .pastePlain: return "doc.plaintext"
         case .finderCutPaste: return "scissors"
@@ -290,6 +291,7 @@ extension AppFeature {
         case .notch: return [DefaultsKey.notchEnabled]
         case .radialMenu: return [DefaultsKey.radialMenuEnabled]
         case .clipboardHistory: return [DefaultsKey.clipboardHistoryEnabled]
+        case .xClipboardHistory: return [DefaultsKey.xClipboardHistoryEnabled]
         case .selectionToolbar: return [DefaultsKey.selectionToolbarEnabled]
         case .pastePlain: return [DefaultsKey.pastePlainEnabled]
         case .finderCutPaste: return [DefaultsKey.finderCutPasteEnabled,
@@ -379,7 +381,7 @@ extension AppFeature {
         case .inputSourceMemory:
             return []
         case .scrollInverter, .scrollHorizontal, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .mouseNavigation, .mouseButtonShortcuts, .middleClick,
-             .trackpadGestures, .selectionToolbar,
+             .trackpadGestures, .selectionToolbar, .xClipboardHistory,
              .keyboardDebounce, .textSnippets, .superKey, .mouseClickDebounce,
              .dockClick, .windowMaximizer, .windowLayout,
              .autoQuit, .quitWindowProtection, .cleaningMode, .pastePlain, .radialMenu,
@@ -525,7 +527,7 @@ extension AppFeature {
             return true
         case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .diskImageInstaller, .audioPriority,
              .wallpaper, .killProcess, .portManager, .fanControl, .notchMascot, .spacesOrder, .quitApps,
-             .notchSplash, .inputSourceMemory, .trackpadGestures, .spotifyAdMuter, .vimKeyboard, .selectionToolbar:
+             .notchSplash, .inputSourceMemory, .trackpadGestures, .spotifyAdMuter, .vimKeyboard, .selectionToolbar, .xClipboardHistory:
             return false
         }
     }

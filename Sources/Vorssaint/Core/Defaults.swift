@@ -1016,6 +1016,11 @@ enum DefaultsKey {
     static let selectionToolbarAIModel = "selectionToolbarAIModel"
     static let selectionToolbarAIAPIKey = "selectionToolbarAIAPIKey"
 
+    // X Clipboard History: a clipboard history of its own, separate from the one
+    // above, with its own week of text and images and its own open shortcut.
+    static let xClipboardHistoryEnabled = "xClipboardHistoryEnabled"
+    static let xClipboardHistoryShortcut = "xClipboardHistoryShortcut"
+
     // Spotify advertisement muting.
     static let spotifyAdMuterEnabled = "spotifyAdMuterEnabled"
     static let spotifyAdMuterThaiRuleEnabled = "spotifyAdMuterThaiRuleEnabled"
@@ -1370,6 +1375,9 @@ enum Defaults {
         DefaultsKey.selectionToolbarAIEndpoint: SelectionToolbarDefaults.defaultEndpoint,
         DefaultsKey.selectionToolbarAIModel: SelectionToolbarDefaults.defaultModel,
         DefaultsKey.selectionToolbarAIAPIKey: "",
+        DefaultsKey.xClipboardHistoryEnabled: false,
+        DefaultsKey.xClipboardHistoryShortcut: GlobalShortcut(keyCode: Int64(kVK_ANSI_V),
+                                                              modifiers: [.command, .option, .shift]).storageValue,
         DefaultsKey.spotifyAdMuterEnabled: false,
         DefaultsKey.spotifyAdMuterThaiRuleEnabled: true,
         DefaultsKey.spotifyAdMuterKnownAds: Data(),

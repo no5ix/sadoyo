@@ -115,6 +115,8 @@ enum ReleaseChangeAliases {
             "vi keyboard", "keyboard vim bindings"]
         case .selectionToolbar: return ["selection toolbar", "text selection toolbar", "floating selection bar",
             "selection actions", "select and act", "selection popup"]
+        case .xClipboardHistory: return ["x clipboard history", "second clipboard history", "extra clipboard history",
+            "clipboard history separate", "clipboard week", "independent clipboard history"]
         case .keepAwake: return ["keep awake", "closed lid mode", "keep going with lid closed", "keep-awake"]
         case .brightness: return [.exact("Displays"), "display brightness", "brightness keys",
             "brightness shortcuts", "control displays", "display controls", "extra dimming", "closed-lid dimming",

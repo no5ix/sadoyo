@@ -132,6 +132,9 @@ extension AppFeature {
         // drawn by Core Animation, with one timer waiting for the next visit.
         case .notchMascot: return .periodic
         case .notchAccessories: return .periodic
+        // Polls the pasteboard's change count while the feature runs, and reads
+        // a copy off the main thread only when it changed.
+        case .xClipboardHistory: return .periodic
         // Log changes arrive as file events; a timer keeps countdowns and
         // limits current while the section is on. The Splash dashboard reads
         // its server on the interval chosen on its page, and only while a

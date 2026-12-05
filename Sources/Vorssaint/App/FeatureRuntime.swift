@@ -267,6 +267,7 @@ final class FeatureRuntime: ObservableObject {
         .trackpadGestures: { TrackpadGestureService.shared.syncWithPreferences() },
         .vimKeyboard: { VimKeyboardService.shared.syncWithPreferences() },
         .selectionToolbar: { SelectionToolbarService.shared.syncWithPreferences() },
+        .xClipboardHistory: { XClipboardHistoryService.shared.syncWithPreferences() },
         .mouseClickDebounce: { MouseClickDebounceService.shared.syncWithPreferences() },
         .keyboardDebounce: { KeyboardDebounceService.shared.syncWithPreferences() },
         .inputSourceMemory: { InputSourceMemoryService.shared.syncWithPreferences() },

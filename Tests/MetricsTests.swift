@@ -230,6 +230,9 @@ struct MetricsTests {
             ("selection-toolbar", {
                 SelectionToolbarTests.run(suite)
             }),
+            ("x-clipboard-history", {
+                XClipboardHistoryTests.run(suite)
+            }),
             ("launcher", { QuickLauncherContract.run(suite) }),
             ("dock-autohide", {
                 DockPreviewPositionTests.run(suite)
