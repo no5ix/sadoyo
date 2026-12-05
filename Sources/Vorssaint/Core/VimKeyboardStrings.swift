@@ -74,7 +74,7 @@ extension VimKeyboardStrings {
         enable: "Vim Klavyesini Etkinleştir",
         footer: "Caps Lock hareket tuşu olur: bir okla birlikte basıldığında bir kelime atlar, bir harfle birlikte basıldığında metni düzenler ve imleci fare olmadan belgede gezdirir. Tuşa tek başına basıldığında Caps Lock olarak çalışmaya devam eder ve bir parola alanı odakta iken hiçbir şey yazılmaz. Erişilebilirlik izni gerektirir.",
         modifierRemap: "Sol taraftaki düzenleyicileri değiştir",
-        modifierRemapFooter: "Varsayılan olarak kapalı. Caps Lock tuşunu Control yapar ve sol Command, sol Shift ile sol Option tuşlarını yer değiştirir; bu, bu Mac'teki her uygulamada ve siz temizleyene dek geçerlidir. Klavye düzeniniz, giriş kaynağınız ve Sistem Ayarları tuşların yaptıklarıyla uyuşmaz, o yüzden ancak bilerek açın. Bu tuşlar zaten başka bir şey tarafından eşlenmişse çalışmayı reddeder.",
+        modifierRemapFooter: "Varsayılan olarak kapalı. Caps Lock tuşunu Control yapar ve sol Command, sol Shift ile sol Option tuşlarını yer değiştirir; bu, bu Mac’teki her uygulamada ve siz temizleyene dek geçerlidir. Klavye düzeniniz, giriş kaynağınız ve Sistem Ayarları tuşların yaptıklarıyla uyuşmaz, o yüzden ancak bilerek açın. Bu tuşlar zaten başka bir şey tarafından eşlenmişse çalışmayı reddeder.",
         remapConflict: "Caps Lock veya sol düzenleyicilerden biri zaten başka bir özellik veya Sistem Ayarları tarafından eşlenmiş, bu yüzden değişim uygulanmadı.",
         escape: "Eski tuşlara dön",
         escapeFooter: "Control Option Command Shift U, bu özellik kapatıldıktan sonra bile, düzenleyici değişimini her uygulamada temizler.",
@@ -142,27 +142,27 @@ extension VimKeyboardStrings {
     static let fr = VimKeyboardStrings(
         section: "Clavier Vim",
         enable: "Activer le clavier Vim",
-        footer: "La touche Verr Maj devient la touche de déplacement : avec une flèche elle saute un mot, avec une lettre elle édite le texte, et elle déplace le curseur dans le document sans la souris. Seule, elle reste la touche Verr Maj, et rien n'est tapé pendant qu'un champ de mot de passe est actif. Nécessite l'accessibilité.",
+        footer: "La touche Verr Maj devient la touche de déplacement : avec une flèche elle saute un mot, avec une lettre elle édite le texte, et elle déplace le curseur dans le document sans la souris. Seule, elle reste la touche Verr Maj, et rien n’est tapé pendant qu’un champ de mot de passe est actif. Nécessite l’accessibilité.",
         modifierRemap: "Permuter les modificateurs de gauche",
-        modifierRemapFooter: "Désactivé par défaut. Il transforme Verr Maj en Control et fait tourner Command, Shift et Option de gauche, dans toutes les apps de ce Mac et jusqu'à ce que vous l'annuliez. Votre disposition clavier, la source de saisie et les Réglages système ne correspondront plus à ce que font les touches, alors activez-le en connaissance de cause. Il refuse de fonctionner lorsque quelque chose mappe déjà ces touches.",
-        remapConflict: "Verr Maj ou l'un des modificateurs de gauche est déjà mappé par une autre fonction ou par les Réglages système, donc la permutation n'a pas été appliquée.",
-        escape: "Rendre les touches d'origine",
+        modifierRemapFooter: "Désactivé par défaut. Il transforme Verr Maj en Control et fait tourner Command, Shift et Option de gauche, dans toutes les apps de ce Mac et jusqu’à ce que vous l’annuliez. Votre disposition clavier, la source de saisie et les Réglages système ne correspondront plus à ce que font les touches, alors activez-le en connaissance de cause. Il refuse de fonctionner lorsque quelque chose mappe déjà ces touches.",
+        remapConflict: "Verr Maj ou l’un des modificateurs de gauche est déjà mappé par une autre fonction ou par les Réglages système, donc la permutation n’a pas été appliquée.",
+        escape: "Rendre les touches d’origine",
         escapeFooter: "Control Option Command Shift U annule la permutation des modificateurs dans toutes les apps, même après avoir désactivé cette fonction.",
-        accessibilityPrompt: "Le clavier Vim a besoin de l'accessibilité pour lire la touche de déplacement et envoyer les modifications.",
-        openAccessibility: "Ouvrir les réglages d'accessibilité",
+        accessibilityPrompt: "Le clavier Vim a besoin de l’accessibilité pour lire la touche de déplacement et envoyer les modifications.",
+        openAccessibility: "Ouvrir les réglages d’accessibilité",
         retry: "Vérifier à nouveau"
     )
 
     static let it = VimKeyboardStrings(
         section: "Tastiera Vim",
         enable: "Attiva la tastiera Vim",
-        footer: "Il Blocco Maiuscole diventa il tasto di spostamento: con una freccia salta una parola, con una lettera modifica il testo e porta il cursore nel documento senza mouse. Se lo premi da solo resta il Blocco Maiuscole, e con un campo password attivo non viene scritto nulla. Richiede l'accessibilità.",
+        footer: "Il Blocco Maiuscole diventa il tasto di spostamento: con una freccia salta una parola, con una lettera modifica il testo e porta il cursore nel documento senza mouse. Se lo premi da solo resta il Blocco Maiuscole, e con un campo password attivo non viene scritto nulla. Richiede l’accessibilità.",
         modifierRemap: "Scambia i modificatori di sinistra",
-        modifierRemapFooter: "Spento per impostazione predefinita. Trasforma il Blocco Maiuscole in Control e ruota Command, Shift e Option di sinistra, in ogni app di questo Mac e finché non lo annulli. Il layout della tastiera, il sorgente di input e le Impostazioni di Sistema non saranno d'accordo con ciò che i tasti fanno, quindi attivalo solo consapevolmente. Rifiuta di funzionare quando qualcosa mappa già questi tasti.",
-        remapConflict: "Il Blocco Maiuscole o uno dei modificatori di sinistra è già mappato da un'altra funzione o dalle Impostazioni di Sistema, quindi lo scambio non è stato applicato.",
+        modifierRemapFooter: "Spento per impostazione predefinita. Trasforma il Blocco Maiuscole in Control e ruota Command, Shift e Option di sinistra, in ogni app di questo Mac e finché non lo annulli. Il layout della tastiera, il sorgente di input e le Impostazioni di Sistema non saranno d’accordo con ciò che i tasti fanno, quindi attivalo solo consapevolmente. Rifiuta di funzionare quando qualcosa mappa già questi tasti.",
+        remapConflict: "Il Blocco Maiuscole o uno dei modificatori di sinistra è già mappato da un’altra funzione o dalle Impostazioni di Sistema, quindi lo scambio non è stato applicato.",
         escape: "Ripristina i tasti originali",
         escapeFooter: "Control Option Command Shift U annulla lo scambio dei modificatori in ogni app, anche dopo aver spento questa funzione.",
-        accessibilityPrompt: "La tastiera Vim ha bisogno dell'accessibilità per leggere il tasto di spostamento e inviare le modifiche.",
+        accessibilityPrompt: "La tastiera Vim ha bisogno dell’accessibilità per leggere il tasto di spostamento e inviare le modifiche.",
         openAccessibility: "Apri le impostazioni di accessibilità",
         retry: "Controlla di nuovo"
     )

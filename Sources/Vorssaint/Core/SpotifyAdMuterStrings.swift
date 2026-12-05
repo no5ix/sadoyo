@@ -43,9 +43,9 @@ extension SpotifyAdMuterStrings {
     static let enUS = SpotifyAdMuterStrings(
         section: "Spotify Ad Muter",
         enable: "Mute Spotify advertisements",
-        footer: "A track whose name, artist or album carries Thai text, or one you have taught it, is faded to silence and faded back when the music resumes. Spotify's own volume is moved, and it is never launched just to be asked a question.",
+        footer: "A track whose name, artist or album carries Thai text, or one you have taught it, is faded to silence and faded back when the music resumes. Spotify’s own volume is moved, and it is never launched just to be asked a question.",
         thaiRule: "Mute tracks with Thai text",
-        thaiRuleCaption: "The original's one language rule: any track whose name, artist or album contains a Thai character is muted. On by default.",
+        thaiRuleCaption: "The original’s one language rule: any track whose name, artist or album contains a Thai character is muted. On by default.",
         learnCaption: "Teach shortcut: press it while an advertisement plays to remember and mute it.",
         automationPrompt: "Spotify needs permission to change its own volume. Grant it so advertisements can be muted.",
         notPlaying: "Spotify is not playing.",
@@ -69,11 +69,11 @@ extension SpotifyAdMuterStrings {
     static let tr = SpotifyAdMuterStrings(
         section: "Spotify Reklam Sessize Alma",
         enable: "Spotify reklamlarını sessize al",
-        footer: "Adı, sanatçısı veya albümü Tayca metin taşıyan, ya da öğrettiğiniz bir parça sessizliğe getirilir ve müzik devam edince geri gelir. Spotify'nin kendi sesi değiştirilir ve ona soru sormak için asla yalnızca açılmaz.",
+        footer: "Adı, sanatçısı veya albümü Tayca metin taşıyan, ya da öğrettiğiniz bir parça sessizliğe getirilir ve müzik devam edince geri gelir. Spotify’nin kendi sesi değiştirilir ve ona soru sormak için asla yalnızca açılmaz.",
         thaiRule: "Tayca metin içeren parçaları sessize al",
         thaiRuleCaption: "Orijinalin tek dil kuralı: adı, sanatçısı veya albümü Tayca karakter içeren her parça sessize alınır.Varsayılan olarak açık.",
         learnCaption: "Öğretme kısayolu: bir reklam çalarken basın ki onu hatırlasın ve sessize alsın.",
-        automationPrompt: "Spotify'nin kendi sesini değiştirmesi için izin gerekir. Reklamların sessize alınabilmesi için izin verin.",
+        automationPrompt: "Spotify’nin kendi sesini değiştirmesi için izin gerekir. Reklamların sessize alınabilmesi için izin verin.",
         notPlaying: "Spotify çalmıyor.",
         learned: "Reklam öğrenildi.",
         alreadyKnown: "Reklam zaten biliniyor."
@@ -134,10 +134,10 @@ extension SpotifyAdMuterStrings {
     static let fr = SpotifyAdMuterStrings(
         section: "Silencieux des pubs Spotify",
         enable: "Couper le son des pubs Spotify",
-        footer: "Un morceau dont le nom, l'artiste ou l'album porte du texte thaï, ou que vous lui avez appris, est mis en sourdine puis revient quand la musique reprend. Le volume de Spotify lui-même est bougé, et il n'est jamais ouvert rien que pour lui poser une question.",
+        footer: "Un morceau dont le nom, l’artiste ou l’album porte du texte thaï, ou que vous lui avez appris, est mis en sourdine puis revient quand la musique reprend. Le volume de Spotify lui-même est bougé, et il n’est jamais ouvert rien que pour lui poser une question.",
         thaiRule: "Couper le son des morceaux avec du texte thaï",
-        thaiRuleCaption: "L'unique règle de langue de l'original : tout morceau dont le nom, l'artiste ou l'album contient un caractère thaï est mis en sourdine. Activé par défaut.",
-        learnCaption: "Raccourci d'apprentissage : appuyez dessus pendant qu'une pub passe pour la retenir et la couper.",
+        thaiRuleCaption: "L’unique règle de langue de l’original : tout morceau dont le nom, l’artiste ou l’album contient un caractère thaï est mis en sourdine. Activé par défaut.",
+        learnCaption: "Raccourci d’apprentissage : appuyez dessus pendant qu’une pub passe pour la retenir et la couper.",
         automationPrompt: "Spotify a besoin de la permission de changer son propre volume. Accordez-la pour que les pubs puissent être coupées.",
         notPlaying: "Spotify ne lit rien.",
         learned: "Pub apprise.",
@@ -149,7 +149,7 @@ extension SpotifyAdMuterStrings {
         enable: "Silenzia gli annunci di Spotify",
         footer: "Un brano il cui nome, artista o album porta testo in tailandese, o uno che gli hai insegnato, viene portato al silenzio e torna quando la musica riprende. Si muove il volume di Spotify stesso, e non viene mai aperto solo per fargli una domanda.",
         thaiRule: "Silenzia i brani con testo in tailandese",
-        thaiRuleCaption: "L'unica regola di lingua dell'originale: ogni brano il cui nome, artista o album contiene un carattere tailandese viene silenziato. Attivata per impostazione predefinita.",
+        thaiRuleCaption: "L’unica regola di lingua dell’originale: ogni brano il cui nome, artista o album contiene un carattere tailandese viene silenziato. Attivata per impostazione predefinita.",
         learnCaption: "Scorciatoia di apprendimento: premila mentre passa un annuncio per ricorderlo e silenziarlo.",
         automationPrompt: "Spotify ha bisogno del permesso per cambiare il proprio volume. Concedilo così gli annunci possono essere silenziati.",
         notPlaying: "Spotify non sta riproducendo nulla.",
@@ -189,10 +189,10 @@ extension SpotifyAdMuterStrings {
         footer: "Доріжка, в назві, у виконавці або в альбомі якої є тайський текст, або та, що ви навчили, заглушається й знову грає, коли музика продовжується. Змінюється гучність самого Spotify, і його ніколи не відкривають лише заради питання.",
         thaiRule: "Заглушати доріжки з тайським текстом",
         thaiRuleCaption: "Єдине мовне правило оригіналу: будь-яка доріжка, в назві, у виконавці або в альбомі якої є тайський символ, заглушається. Увімкнено за замовчуванням.",
-        learnCaption: "Сполучення для навчання: натисніть його під час реклами, щоб запам'ятати й заглушити її.",
+        learnCaption: "Сполучення для навчання: натисніть його під час реклами, щоб запам’ятати й заглушити її.",
         automationPrompt: "Spotify потрібен дозвіл змінювати власну гучність. Давайте його, щоб рекламу можна було заглушати.",
         notPlaying: "Spotify зараз не відтворює.",
-        learned: "Рекламу запам'ятано.",
+        learned: "Рекламу запам’ятано.",
         alreadyKnown: "Реклама вже відома."
     )
 

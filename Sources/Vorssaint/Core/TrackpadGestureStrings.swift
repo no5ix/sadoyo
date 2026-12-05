@@ -43,7 +43,7 @@ extension TrackpadGestureStrings {
     static let enUS = TrackpadGestureStrings(
         section: "Trackpad Gestures",
         enable: "Enable Trackpad Gestures",
-        footer: "The three gestures are read from one place, so they never compete, and you switch each one on yourself. They are macOS's own gestures: System Settings decides under Trackpad when a double tap and when a circle are reported, and Vorssaint answers what the system recognized. Needs Accessibility permission.",
+        footer: "The three gestures are read from one place, so they never compete, and you switch each one on yourself. They are macOS’s own gestures: System Settings decides under Trackpad when a double tap and when a circle are reported, and Vorssaint answers what the system recognized. Needs Accessibility permission.",
         middleClick: "Two-finger double tap middle-clicks",
         middleClickCaption: "A middle click where the pointer is, near the screen edges too. In a code editor the same gesture clicks and opens the definition, because there a middle click pastes.",
         closeWindow: "Clockwise circle closes the window",
@@ -69,7 +69,7 @@ extension TrackpadGestureStrings {
     static let tr = TrackpadGestureStrings(
         section: "Trackpad Hareketleri",
         enable: "Trackpad hareketlerini etkinleştir",
-        footer: "Üç hareket tek yerden okunur, bu yüzden birbirini engellemez ve her birini siz açarsınız. Hareketler macOS'un kendisine aittir: Sistem Ayarları, Trackpad altında çift dokunuşun ve dairenin ne zaman bildirileceğine karar verir, Vorssaint de sistemin tanıdıklarına yanıt verir. Erişilebilirlik izni gerektirir.",
+        footer: "Üç hareket tek yerden okunur, bu yüzden birbirini engellemez ve her birini siz açarsınız. Hareketler macOS’un kendisine aittir: Sistem Ayarları, Trackpad altında çift dokunuşun ve dairenin ne zaman bildirileceğine karar verir, Vorssaint de sistemin tanıdıklarına yanıt verir. Erişilebilirlik izni gerektirir.",
         middleClick: "İki parmakla çift dokunuş orta tuşa basar",
         middleClickCaption: "İmlecin olduğu yerde orta tuş tıklaması, ekran kenarlarında da. Bir kod düzenleyicide aynı hareket tıklar ve tanıma atlar, çünkü orada orta tuş yapıştırır.",
         closeWindow: "Saat yönünde daire pencereyi kapatır",
@@ -134,25 +134,25 @@ extension TrackpadGestureStrings {
     static let fr = TrackpadGestureStrings(
         section: "Gestes du trackpad",
         enable: "Activer les gestes du trackpad",
-        footer: "Les trois gestes sont lus au même endroit, ils ne se gênent donc jamais, et chacun s'active séparément. Ce sont les gestes de macOS : les Réglages système décident, dans Trackpad, quand signaler un double appui et quand signaler un cercle, et Vorssaint répond à ce que le système reconnaît. Nécessite l'accessibilité.",
-        middleClick: "Double appui à deux doigts : clic du milieu",
-        middleClickCaption: "Un clic du milieu là où est le pointeur, même près du bord de l'écran. Dans un éditeur de code, le même geste clique et ouvre la définition, car là le clic du milieu colle.",
+        footer: "Les trois gestes sont lus au même endroit, ils ne se gênent donc jamais, et chacun s’active séparément. Ce sont les gestes de macOS : les Réglages système décident, dans Trackpad, quand signaler un double appui et quand signaler un cercle, et Vorssaint répond à ce que le système reconnaît. Nécessite l’accessibilité.",
+        middleClick: "Double appui à deux doigts : clic du milieu",
+        middleClickCaption: "Un clic du milieu là où est le pointeur, même près du bord de l’écran. Dans un éditeur de code, le même geste clique et ouvre la définition, car là le clic du milieu colle.",
         closeWindow: "Le cercle horaire ferme la fenêtre",
-        quitApp: "Le cercle anti-horaire quitte l'app",
-        accessibilityPrompt: "Les gestes du trackpad ont besoin de l'accessibilité pour lire le flux de gestes.",
-        openAccessibility: "Ouvrir les réglages d'accessibilité",
+        quitApp: "Le cercle anti-horaire quitte l’app",
+        accessibilityPrompt: "Les gestes du trackpad ont besoin de l’accessibilité pour lire le flux de gestes.",
+        openAccessibility: "Ouvrir les réglages d’accessibilité",
         retry: "Vérifier à nouveau"
     )
 
     static let it = TrackpadGestureStrings(
         section: "Gesti del trackpad",
         enable: "Attiva i gesti del trackpad",
-        footer: "I tre gesti sono letti nello stesso punto, così non si disturbano a vicenda, e ognuno lo attivi tu. Sono gesti di macOS: le Impostazioni di Sistema decidono, in Trackpad, quando segnalare un doppio tocco e quando un cerchio, e Vorssaint risponde a ciò che il sistema riconosce. Richiede l'accessibilità.",
+        footer: "I tre gesti sono letti nello stesso punto, così non si disturbano a vicenda, e ognuno lo attivi tu. Sono gesti di macOS: le Impostazioni di Sistema decidono, in Trackpad, quando segnalare un doppio tocco e quando un cerchio, e Vorssaint risponde a ciò che il sistema riconosce. Richiede l’accessibilità.",
         middleClick: "Doppio tocco a due dita: tasto centrale",
         middleClickCaption: "Un clic del tasto centrale dove si trova il puntatore, anche vicino ai bordi. In un editor di codice lo stesso gesto fa clic e apre la definizione, perché lì il tasto centrale incolla.",
         closeWindow: "Il cerchio in senso orario chiude la finestra",
-        quitApp: "Il cerchio in senso antiorario chiude l'app",
-        accessibilityPrompt: "I gesti del trackpad hanno bisogno dell'accessibilità per leggere il flusso dei gesti.",
+        quitApp: "Il cerchio in senso antiorario chiude l’app",
+        accessibilityPrompt: "I gesti del trackpad hanno bisogno dell’accessibilità per leggere il flusso dei gesti.",
         openAccessibility: "Apri le impostazioni di accessibilità",
         retry: "Controlla di nuovo"
     )

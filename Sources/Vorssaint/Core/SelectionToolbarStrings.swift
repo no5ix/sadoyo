@@ -166,24 +166,24 @@ extension SelectionToolbarStrings {
     static let fr = SelectionToolbarStrings(
         section: "Barre de sélection",
         enable: "Afficher une barre après la sélection de texte",
-        footer: "Faites glisser pour sélectionner un texte et une petite barre apparaît près du pointeur avec Copier, Couper, Ouvrir le lien, la recherche web et les actions IA. Elle ne touche jamais votre presse-papiers tant que vous n'appuyez pas sur un bouton, et le rend ensuite. Nécessite l'accessibilité.",
+        footer: "Faites glisser pour sélectionner un texte et une petite barre apparaît près du pointeur avec Copier, Couper, Ouvrir le lien, la recherche web et les actions IA. Elle ne touche jamais votre presse-papiers tant que vous n’appuyez pas sur un bouton, et le rend ensuite. Nécessite l’accessibilité.",
         showActions: "Afficher les actions de sélection",
         copy: "Copier",
         cut: "Couper",
         openLink: "Ouvrir le lien",
         closeResult: "Fermer",
         copyResult: "Copier le résultat",
-        aiEndpoint: "Point d'accès IA",
+        aiEndpoint: "Point d’accès IA",
         aiModel: "Modèle IA",
         aiAPIKey: "Clé API IA",
-        aiFooter: "Les actions IA envoient la sélection à un point d'accès de chat completions compatible OpenAI. Le défaut est un serveur local ; une clé n'est requise que par les fournisseurs qui l'exigent.",
-        accessibilityPrompt: "La barre de sélection a besoin de l'accessibilité pour observer les glissements de sélection."
+        aiFooter: "Les actions IA envoient la sélection à un point d’accès de chat completions compatible OpenAI. Le défaut est un serveur local ; une clé n’est requise que par les fournisseurs qui l’exigent.",
+        accessibilityPrompt: "La barre de sélection a besoin de l’accessibilité pour observer les glissements de sélection."
     )
 
     static let it = SelectionToolbarStrings(
         section: "Barra di selezione",
         enable: "Mostra una barra dopo la selezione del testo",
-        footer: "Trascina per selezionare il testo e appare una piccola barra vicino al puntatore con Copia, Taglia, Apri link, ricerca web e azioni IA. Non tocca mai gli appunti finché non premi un pulsante, e li rimette dopo. Richiede l'accessibilità.",
+        footer: "Trascina per selezionare il testo e appare una piccola barra vicino al puntatore con Copia, Taglia, Apri link, ricerca web e azioni IA. Non tocca mai gli appunti finché non premi un pulsante, e li rimette dopo. Richiede l’accessibilità.",
         showActions: "Mostra azioni di selezione",
         copy: "Copia",
         cut: "Taglia",
@@ -194,7 +194,7 @@ extension SelectionToolbarStrings {
         aiModel: "Modello IA",
         aiAPIKey: "Chiave API IA",
         aiFooter: "Le azioni IA inviano la selezione a un punto di accesso di chat completions compatibile con OpenAI. Il predefinito è un server locale; una chiave è necessaria solo ai provider che la richiedono.",
-        accessibilityPrompt: "La barra di selezione ha bisogno dell'accessibilità per osservare i trascinamenti di selezione."
+        accessibilityPrompt: "La barra di selezione ha bisogno dell’accessibilità per osservare i trascinamenti di selezione."
     )
 
     static let ja = SelectionToolbarStrings(
@@ -234,7 +234,7 @@ extension SelectionToolbarStrings {
     static let uk = SelectionToolbarStrings(
         section: "Панель виділення",
         enable: "Показувати панель після виділення тексту",
-        footer: "Перетягніть, щоб виділити текст, і поруч із курсором з'явиться невелика панель з копіюванням, вирізанням, відкриттям посилання, пошуком в інтернеті та діями ШІ. Вона не торкається буфера обміну, доки ви не натиснете кнопку, і потім повертає його. Потрібен дозвіл на спеціальні можливості.",
+        footer: "Перетягніть, щоб виділити текст, і поруч із курсором з’явиться невелика панель з копіюванням, вирізанням, відкриттям посилання, пошуком в інтернеті та діями ШІ. Вона не торкається буфера обміну, доки ви не натиснете кнопку, і потім повертає його. Потрібен дозвіл на спеціальні можливості.",
         showActions: "Показати дії з виділенням",
         copy: "Копіювати",
         cut: "Вирізати",
