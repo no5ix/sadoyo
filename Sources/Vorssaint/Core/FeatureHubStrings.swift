@@ -133,7 +133,7 @@ struct FeatureHubStrings {
     let onboardingOtherPermissionsCaption: String
     // Uninstalling the Dynamic Island while extensions of it are installed
     let notchUninstallTitle: String
-    let notchUninstallMessageFormat: String   // "…: %@. …", the installed extensions' names
+    let notchUninstallMessageFormat: String   // "…: %@. …", the installed extensions’ names
     let notchUninstallWithExtensions: String
     let notchUninstallKeepExtensions: String
     // Installed features never turned on, offered for uninstalling together
@@ -1261,13 +1261,13 @@ extension FeatureHubStrings {
         descMouseNavigation: "Les boutons latéraux vont en arrière et en avant",
         descMiddleClick: "Le clic à trois doigts devient un clic du milieu",
         titleTrackpadGestures: "Gestes du trackpad",
-        descTrackpadGestures: "Double appui et cercles à deux doigts : clic du milieu, fermeture de fenêtre, sortie de l'app",
+        descTrackpadGestures: "Double appui et cercles à deux doigts : clic du milieu, fermeture de fenêtre, sortie de l’app",
         titleVimKeyboard: "Clavier Vim",
         descVimKeyboard: "Déplacement, sélection et suppression avec les touches Ctrl, Verrouillage majuscule en touche de déplacement",
         titleXClipboardHistory: "Historique du presse-papiers X",
         descXClipboardHistory: "Recherchez, épinglez et collez le texte et les images copiés",
         titleSelectionToolbar: "Barre de sélection",
-        descSelectionToolbar: "Agissez sur le texte sélectionné : copie, recherche et IA",
+        descSelectionToolbar: "Agissez sur le texte sélectionné : copie, recherche et IA",
         titleSpotifyAdMuter: "Coupe-publicité Spotify",
         descSpotifyAdMuter: "Couper le son des publicités Spotify et faire revenir la musique progressivement",
         descKeyboardDebounce: "Ignore les doubles frappes accidentelles",
@@ -1391,7 +1391,7 @@ extension FeatureHubStrings {
         descMouseNavigation: "I tasti laterali vanno indietro e avanti",
         descMiddleClick: "Il clic a tre dita funge da clic centrale",
         titleTrackpadGestures: "Gesti del trackpad",
-        descTrackpadGestures: "Doppio tocco e cerchi a due dita: tasto centrale, chiudere la finestra, chiudere l'app",
+        descTrackpadGestures: "Doppio tocco e cerchi a due dita: tasto centrale, chiudere la finestra, chiudere l’app",
         titleVimKeyboard: "Tastiera Vim",
         descVimKeyboard: "Spostati, seleziona ed elimina con i tasti Ctrl, Bloc Maiusc come tasto di spostamento",
         titleXClipboardHistory: "Cronologia degli appunti X",

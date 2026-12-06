@@ -3,10 +3,10 @@
 
 import Foundation
 
-/// The words of the X clipboard history: the Settings page, the panel's
+/// The words of the X clipboard history: the Settings page, the panel’s
 /// controls, and the few notices that explain a refusal.
 ///
-/// The panel's own labels are part of this set because they are the words the
+/// The panel’s own labels are part of this set because they are the words the
 /// user reads while copying, and a panel that answers in English in a German
 /// interface is a panel nobody trusts. The two scope labels are the filter chips
 /// and the card kind at once: `textEntry` and `imageEntry` say "Text" and
@@ -43,7 +43,7 @@ struct XClipboardStrings {
     let permissionFooter: String
     let storageFooter: String
 
-    // The panel's remaining controls. Named apart from the list above because
+    // The panel’s remaining controls. Named apart from the list above because
     // the page never shows them: a card menu, a preview, and the line that says
     // why a paste did not happen.
     let previewAction: String
@@ -86,7 +86,7 @@ extension FeatureStrings {
 
 extension XClipboardStrings {
     static let enUS = XClipboardStrings(
-        title: "Clipboard History",
+        title: "X Clipboard History",
         subtitle: "A week of copies, on this Mac only.",
         enable: "Turn on the clipboard history",
         footer: "Every copy is kept on this Mac in day folders, for seven days. Text is stored byte for byte, pictures as PNG files with a small thumbnail. Nothing leaves the machine, and only your account can read the store. The panel does not take the front app, so a paste lands where your typing was.",
@@ -112,7 +112,7 @@ extension XClipboardStrings {
         pinAction: "Pin",
         unpinAction: "Unpin",
         permissionFooter: "Paste is refused without Accessibility permission: the app cannot send ⌘V. Copy, pin, delete and search work without it.",
-        storageFooter: "The history lives in the app's own Application Support folder, created so only your account can read it. It is never written inside a source checkout.",
+        storageFooter: "The history lives in the app’s own Application Support folder, created so only your account can read it. It is never written inside a source checkout.",
         previewAction: "Preview",
         pasteAllSelectedAction: "Paste All Selected",
         selectAction: "Select",
@@ -129,7 +129,7 @@ extension XClipboardStrings {
         pasteBlockedNotice: "A paste is already running. Press the history shortcut again to stop it.")
 
     static let ptBR = XClipboardStrings(
-        title: "Histórico da área de transferência",
+        title: "X Histórico da área de transferência",
         subtitle: "Uma semana de cópias, somente neste Mac.",
         enable: "Ativar o histórico da área de transferência",
         footer: "Cada cópia fica neste Mac em pastas por dia, por sete dias. O texto é gravado byte a byte, e as imagens como arquivos PNG com uma miniatura pequena. Nada sai da máquina, e só a sua conta pode ler o arquivo. O painel não toma o app da frente, então a colagem vai para onde você estava digitando.",
@@ -172,10 +172,10 @@ extension XClipboardStrings {
         pasteBlockedNotice: "Já existe uma colagem em andamento. Pressione o atalho do histórico de novo para pará-la.")
 
     static let tr = XClipboardStrings(
-        title: "Pano Geçmişi",
-        subtitle: "Bir hafta boyunca kopyalar, yalnızca bu Mac'te.",
+        title: "X Pano Geçmişi",
+        subtitle: "Bir hafta boyunca kopyalar, yalnızca bu Mac’te.",
         enable: "Pano geçmişini aç",
-        footer: "Her kopya bu Mac'te gün klasörlerinde yedi gün saklanır. Metin bayt bayt, resimler küçük bir küçültme resmiyle PNG dosyası olarak tutulur. Makineden hiçbir şey çıkmaz, dosyayı yalnızca hesabınız okuyabilir. Panel öndeki uygulamayı elinden almaz, bu yüzden yapıştırma yazdığınız yere gider.",
+        footer: "Her kopya bu Mac’te gün klasörlerinde yedi gün saklanır. Metin bayt bayt, resimler küçük bir küçültme resmiyle PNG dosyası olarak tutulur. Makineden hiçbir şey çıkmaz, dosyayı yalnızca hesabınız okuyabilir. Panel öndeki uygulamayı elinden almaz, bu yüzden yapıştırma yazdığınız yere gider.",
         runningFooter: "Pano saniyede on kez izlenir. Metin kopyalandığı gibi, uzunluk sınırı olmadan saklanır.",
         offFooter: "Kapalı. Hiçbir kopya kaydedilmez, kayıtlı geçmiş diskte kalır ve kısayol boşalır.",
         accessibility: "Yapıştırma, Erişilebilirlik izni ister: uygulama ⌘V tuşunu öndeki uygulamaya gönderebilmeli.",
@@ -206,7 +206,7 @@ extension XClipboardStrings {
         emptyState: "Henüz kayıtlı kopya yok",
         matchCount: "%d eşleşme",
         previewUnavailable: "Ön izleme yok",
-        previewTruncated: "… ön izleme kesildi, kalanı için Ön izleme'yi açın",
+        previewTruncated: "… ön izleme kesildi, kalanı için Ön izleme’yi açın",
         closePreview: "Ön izlemeyi kapat",
         copiedNotice: "Kopyalandı. İstediğiniz uygulamada ⌘V basın.",
         clearedNotice: "Kayıtlı geçmiş temizlendi.",
@@ -215,7 +215,7 @@ extension XClipboardStrings {
         pasteBlockedNotice: "Bir yapıştırma zaten sürüyor. Durdurmak için geçmiş kısayoluna yeniden basın.")
 
     static let ru = XClipboardStrings(
-        title: "История буфера обмена",
+        title: "X История буфера обмена",
         subtitle: "Неделя копий, только на этом Mac.",
         enable: "Включить историю буфера обмена",
         footer: "Каждая копия хранится на этом Mac в папках по дням, семь дней. Текст сохраняется байт в байт, картинки файлами PNG с маленькой миниатюрой. Ничего не уходит с машины, и файл читает только ваша учётная запись. Панель не забирает переднее приложение, поэтому вставка попадает туда, где вы печатали.",
@@ -258,7 +258,7 @@ extension XClipboardStrings {
         pasteBlockedNotice: "Вставка уже выполняется. Нажмите горячую клавишу истории ещё раз, чтобы остановить её.")
 
     static let es = XClipboardStrings(
-        title: "Historial del portapapeles",
+        title: "X Historial del portapapeles",
         subtitle: "Una semana de copias, solo en este Mac.",
         enable: "Activar el historial del portapapeles",
         footer: "Cada copia se guarda en este Mac en carpetas por día, durante siete días. El texto se guarda byte a byte y las imágenes como archivos PNG con una miniatura pequeña. Nada sale de la máquina y solo tu cuenta puede leer el archivo. El panel no le quita la app frontal a nadie, así que el pegado va a donde estabas escribiendo.",
@@ -301,7 +301,7 @@ extension XClipboardStrings {
         pasteBlockedNotice: "Ya hay un pegado en curso. Pulsa otra vez el atajo del historial para detenerlo.")
 
     static let sk = XClipboardStrings(
-        title: "História schránky",
+        title: "X História schránky",
         subtitle: "Týždeň kópií, len na tomto Macu.",
         enable: "Zapnúť históriu schránky",
         footer: "Každá kópia sa drží na tomto Maci v priečinkoch podľa dní, sedem dní. Text sa ukladá bajt po bajte, obrázky ako súbory PNG s malou miniatúrou. Z počítača nič neodchádza a súbor číta len váš účet. Panel nepreberá prednú aplikáciu, takže vloženie putuje tam, kde ste písali.",
@@ -344,7 +344,7 @@ extension XClipboardStrings {
         pasteBlockedNotice: "Vkladanie už prebieha. Zastavíte ho opätovným stlačením skratky histórie.")
 
     static let de = XClipboardStrings(
-        title: "Zwischenablage-Verlauf",
+        title: "X Zwischenablage-Verlauf",
         subtitle: "Eine Woche Kopien, nur auf diesem Mac.",
         enable: "Zwischenablage-Verlauf einschalten",
         footer: "Jede Kopie bleibt auf diesem Mac, in Tagesordnern, sieben Tage lang. Text wird Byte für Byte gespeichert, Bilder als PNG-Dateien mit kleinem Vorschaubild. Verlässt nichts den Rechner, und nur Ihr Konto kann die Datei lesen. Das Fenster nimmt die vordere App nicht weg, also landet das Einfügen dort, wo Sie geschrieben haben.",
@@ -387,16 +387,16 @@ extension XClipboardStrings {
         pasteBlockedNotice: "Ein Einfügen läuft schon. Drücken Sie den Verlaufs-Kurzbefehl noch einmal, um es zu stoppen.")
 
     static let fr = XClipboardStrings(
-        title: "Historique du presse-papiers",
+        title: "X Historique du presse-papiers",
         subtitle: "Une semaine de copies, sur ce Mac uniquement.",
-        enable: "Activer l'historique du presse-papiers",
-        footer: "Chaque copie reste sur ce Mac dans des dossiers par jour, pendant sept jours. Le texte est gardé octet par octet, les images en fichier PNG avec une petite vignette. Rien ne quitte la machine, et seul votre compte peut lire le fichier. Le panneau ne prend pas l'application de devant, alors la colle va là où vous écriviez.",
-        runningFooter: "Le presse-papiers est surveillé dix fois par seconde. Le texte est gardé tel qu'il a été copié, sans limite de longueur.",
-        offFooter: "Arrêté. Aucune copie n'est enregistrée, l'historique gardé reste sur le disque, et le raccourci est libre.",
-        accessibility: "Coller demande l'autorisation d'accessibilité, pour que l'app envoie ⌘V à l'application de devant.",
-        openAccessibility: "Ouvrir les réglages d'accessibilité",
-        hotkeyTitle: "Ouvrir l'historique",
-        hotkeyFooter: "Une combinaison globale ouvre le panneau, Control S par défaut. Toute combinaison demande un modificateur, donc aucune touche simple n'est prise à une autre app.",
+        enable: "Activer l’historique du presse-papiers",
+        footer: "Chaque copie reste sur ce Mac dans des dossiers par jour, pendant sept jours. Le texte est gardé octet par octet, les images en fichier PNG avec une petite vignette. Rien ne quitte la machine, et seul votre compte peut lire le fichier. Le panneau ne prend pas l’application de devant, alors la colle va là où vous écriviez.",
+        runningFooter: "Le presse-papiers est surveillé dix fois par seconde. Le texte est gardé tel qu’il a été copié, sans limite de longueur.",
+        offFooter: "Arrêté. Aucune copie n’est enregistrée, l’historique gardé reste sur le disque, et le raccourci est libre.",
+        accessibility: "Coller demande l’autorisation d’accessibilité, pour que l’app envoie ⌘V à l’application de devant.",
+        openAccessibility: "Ouvrir les réglages d’accessibilité",
+        hotkeyTitle: "Ouvrir l’historique",
+        hotkeyFooter: "Une combinaison globale ouvre le panneau, Control S par défaut. Toute combinaison demande un modificateur, donc aucune touche simple n’est prise à une autre app.",
         retentionTitle: "Garder les copies pendant",
         retentionFooter: "La journée est coupée à midi local, alors une copie faite en pleine nuit appartient au jour où elle a été faite. Les copies épinglées vivent dans leur propre dossier et ne partent jamais avec un jour ancien.",
         countLabel: "%d copies enregistrées",
@@ -404,7 +404,7 @@ extension XClipboardStrings {
         clearAllConfirm: "Tout effacer supprime chaque copie enregistrée, les épinglées et les fichiers image avec elles. Cela ne peut pas être annulé.",
         pinnedTitle: "Épinglées",
         searchPlaceholder: "Chercher les copies ici",
-        pasteHint: "Tab : recherche, filtres, liste. Flèches : déplacer. Entrée ou Espace : coller. Échap : fermer.",
+        pasteHint: "Tab : recherche, filtres, liste. Flèches : déplacer. Entrée ou Espace : coller. Échap : fermer.",
         imageEntry: "Images",
         textEntry: "Texte",
         copyAction: "Copier",
@@ -412,34 +412,34 @@ extension XClipboardStrings {
         deleteAction: "Supprimer",
         pinAction: "Épingler",
         unpinAction: "Détacher",
-        permissionFooter: "Sans l'autorisation d'accessibilité, coller est refusé : l'app ne peut pas envoyer ⌘V. Copier, épingler, supprimer et chercher fonctionnent sans elle.",
-        storageFooter: "L'historique vit dans le propre dossier Application Support de l'app, créé pour que seul votre compte puisse le lire. Il n'est jamais écrit dans une copie de dépôt.",
+        permissionFooter: "Sans l’autorisation d’accessibilité, coller est refusé : l’app ne peut pas envoyer ⌘V. Copier, épingler, supprimer et chercher fonctionnent sans elle.",
+        storageFooter: "L’historique vit dans le propre dossier Application Support de l’app, créé pour que seul votre compte puisse le lire. Il n’est jamais écrit dans une copie de dépôt.",
         previewAction: "Aperçu",
         pasteAllSelectedAction: "Coller tout le sélectionné",
         selectAction: "Sélectionner",
         loadMoreAction: "Charger plus",
-        emptyState: "Aucune copie enregistrée pour l'instant",
+        emptyState: "Aucune copie enregistrée pour l’instant",
         matchCount: "%d correspondances",
         previewUnavailable: "Aperçu indisponible",
         previewTruncated: "… aperçu coupé, ouvrez Aperçu pour la suite",
-        closePreview: "Fermer l'aperçu",
-        copiedNotice: "Copié. Appuyez sur ⌘V dans l'app voulue.",
-        clearedNotice: "L'historique enregistré a été effacé.",
-        storeNotice: "Le fichier de l'historique n'a pas pu être écrit, donc rien n'a changé.",
-        secureInputNotice: "La colle est retenue pendant la saisie sécurisée : un champ de mot de passe a le focus.",
-        pasteBlockedNotice: "Une colle est déjà en cours. Appuyez de nouveau sur le raccourci de l'historique pour l'arrêter.")
+        closePreview: "Fermer l’aperçu",
+        copiedNotice: "Copié. Appuyez sur ⌘V dans l’app voulue.",
+        clearedNotice: "L’historique enregistré a été effacé.",
+        storeNotice: "Le fichier de l’historique n’a pas pu être écrit, donc rien n’a changé.",
+        secureInputNotice: "La colle est retenue pendant la saisie sécurisée : un champ de mot de passe a le focus.",
+        pasteBlockedNotice: "Une colle est déjà en cours. Appuyez de nouveau sur le raccourci de l’historique pour l’arrêter.")
 
     static let it = XClipboardStrings(
-        title: "Cronologia degli appunti",
+        title: "X Cronologia degli appunti",
         subtitle: "Una settimana di copie, solo su questo Mac.",
         enable: "Attiva la cronologia degli appunti",
-        footer: "Ogni copia resta su questo Mac in cartelle per giorno, per sette giorni. Il testo è salvato byte per byte, le immagini come file PNG con una piccola miniatura. Nulla esce dalla macchina e solo il tuo account può leggere il file. Il pannello non porta via l'app davanti, quindi l'incollaggio va dove stavi scrivendo.",
+        footer: "Ogni copia resta su questo Mac in cartelle per giorno, per sette giorni. Il testo è salvato byte per byte, le immagini come file PNG con una piccola miniatura. Nulla esce dalla macchina e solo il tuo account può leggere il file. Il pannello non porta via l’app davanti, quindi l’incollaggio va dove stavi scrivendo.",
         runningFooter: "Gli appunti vengono osservati dieci volte al secondo. Il testo è salvato esattamente come è stato copiato, senza limite di lunghezza.",
         offFooter: "Spento. Nessuna copia viene registrata, la cronologia salvata resta su disco e la scorciatoia è libera.",
-        accessibility: "Incollare chiede il permesso di Accessibilità, così l'app può inviare ⌘V all'app davanti.",
+        accessibility: "Incollare chiede il permesso di Accessibilità, così l’app può inviare ⌘V all’app davanti.",
         openAccessibility: "Apri le impostazioni di Accessibilità",
         hotkeyTitle: "Apri la cronologia",
-        hotkeyFooter: "Una combinazione globale apre il pannello, Control S come predefinita. Ogni combinazione chiede un modificatore, quindi nessun tasto semplice viene tolto a un'altra app.",
+        hotkeyFooter: "Una combinazione globale apre il pannello, Control S come predefinita. Ogni combinazione chiede un modificatore, quindi nessun tasto semplice viene tolto a un’altra app.",
         retentionTitle: "Conserva le copie per",
         retentionFooter: "Il giorno viene tagliato a mezzogiorno locale, quindi una copia fatta nelle ore piccole appartiene al giorno in cui è stata fatta. Le copie fissate vivono in una cartella propria e non vengono mai cancellate con un giorno vecchio.",
         countLabel: "%d copie salvate",
@@ -455,8 +455,8 @@ extension XClipboardStrings {
         deleteAction: "Elimina",
         pinAction: "Fissa",
         unpinAction: "Togli fissaggio",
-        permissionFooter: "Senza il permesso di Accessibilità l'incollaggio è rifiutato: l'app non può inviare ⌘V. Copiare, fissare, eliminare e cercare funzionano senza.",
-        storageFooter: "La cronologia sta nella cartella Application Support dell'app, creata così che solo il tuo account possa leggerla. Non viene mai scritta dentro una copia del codice.",
+        permissionFooter: "Senza il permesso di Accessibilità l’incollaggio è rifiutato: l’app non può inviare ⌘V. Copiare, fissare, eliminare e cercare funzionano senza.",
+        storageFooter: "La cronologia sta nella cartella Application Support dell’app, creata così che solo il tuo account possa leggerla. Non viene mai scritta dentro una copia del codice.",
         previewAction: "Anteprima",
         pasteAllSelectedAction: "Incolla tutte le selezionate",
         selectAction: "Seleziona",
@@ -466,14 +466,14 @@ extension XClipboardStrings {
         previewUnavailable: "Anteprima non disponibile",
         previewTruncated: "… anteprima tagliata, apri Anteprima per il resto",
         closePreview: "Chiudi anteprima",
-        copiedNotice: "Copiato. Premi ⌘V nell'app che vuoi.",
+        copiedNotice: "Copiato. Premi ⌘V nell’app che vuoi.",
         clearedNotice: "La cronologia salvata è stata cancellata.",
         storeNotice: "Il file della cronologia non è stato scritto, quindi non è cambiato nulla.",
-        secureInputNotice: "L'incollaggio è trattenuto mentre l'immissione sicura è attiva: un campo password ha il focus.",
+        secureInputNotice: "L’incollaggio è trattenuto mentre l’immissione sicura è attiva: un campo password ha il focus.",
         pasteBlockedNotice: "Un incollaggio è già in corso. Premi di nuovo la scorciatoia della cronologia per fermarlo.")
 
     static let ja = XClipboardStrings(
-        title: "クリップボードの履歴",
+        title: "X クリップボードの履歴",
         subtitle: "一週間分のコピーをこの Mac だけで保存します。",
         enable: "クリップボードの履歴をオンにする",
         footer: "コピーはすべてこの Mac 上の日付別フォルダーに 7 日間保存されます。テキストはバイト単位でそのまま、画像はサムネイル付きの PNG ファイルで保存します。機器から何も外に出ず、保存された内容を読めるのはこのアカウントだけです。パネルは前面のアプリを奪わないので、貼り付けは入力していた場所に届きます。",
@@ -516,7 +516,7 @@ extension XClipboardStrings {
         pasteBlockedNotice: "貼り付けがすでに動いています。履歴のショートカットキーをもう一度押して止めてください。")
 
     static let ko = XClipboardStrings(
-        title: "클립보드 기록",
+        title: "X 클립보드 기록",
         subtitle: "한 주간의 복사본을 이 맥에서만 보관합니다.",
         enable: "클립보드 기록 켜기",
         footer: "모든 복사본은 이 맥에서 날짜별 폴더에 7일 동안 보관됩니다. 텍스트는 바이트 그대로, 그림은 작은 미리보기 그림과 함께 PNG 파일로 저장됩니다. 기기 밖으로 나가는 것은 없고, 저장된 파일을 읽을 수 있는 것은 이 계정뿐입니다. 패널이 앞의 앱을 빼앗지 않으므로, 붙여넣기는 입력하던 곳으로 갑니다.",
@@ -559,7 +559,7 @@ extension XClipboardStrings {
         pasteBlockedNotice: "붙여넣기가 이미 진행 중입니다. 기록 단축키를 다시 눌러 멈추세요.")
 
     static let uk = XClipboardStrings(
-        title: "Історія буфера обміну",
+        title: "X Історія буфера обміну",
         subtitle: "Тиждень копій, лише на цьому Mac.",
         enable: "Увімкнути історію буфера обміну",
         footer: "Кожна копия зберігається на цьому Mac у папках за днями, сім днів. Текст записується байт у байт, зображення файлами PNG з малою мініатюрою. З машини нічого не виходить, і файл читає лише ваш обліковий запис. Панель не забирає передню програму, тому вставка потрапляє туди, де ви друкували.",
@@ -602,7 +602,7 @@ extension XClipboardStrings {
         pasteBlockedNotice: "Вставка вже йде. Натисніть гарячу клавішу історії ще раз, щоб зупинити її.")
 
     static let zhHans = XClipboardStrings(
-        title: "剪贴板历史",
+        title: "X 剪贴板历史",
         subtitle: "在本机保存一周的拷贝记录。",
         enable: "开启剪贴板历史",
         footer: "每次拷贝都按日期文件夹保存在本机，保留七天。文字逐字节保存，图片存为 PNG 文件并带小缩略图。内容不会离开这台电脑，只有你的账户能读取存储。面板不会夺过前台应用，所以粘贴会落到你正在输入的地方。",
@@ -645,7 +645,7 @@ extension XClipboardStrings {
         pasteBlockedNotice: "已有粘贴在进行。再按一次历史快捷键即可停止。")
 
     static let zhTW = XClipboardStrings(
-        title: "剪貼簿歷史",
+        title: "X 剪貼簿歷史",
         subtitle: "在本機保存一週的複製記錄。",
         enable: "開啟剪貼簿歷史",
         footer: "每次複製都依日期資料夾保存在本機，保存七天。文字逐位元組保存，圖片存成 PNG 檔案並附小縮圖。內容不會離開這台電腦，只有你的帳號能讀取儲存。面板不會搶走前景應用程式，所以貼上會落到你正在輸入的地方。",
@@ -688,7 +688,7 @@ extension XClipboardStrings {
         pasteBlockedNotice: "已有貼上在進行。再按一次歷史快速鍵即可停止。")
 
     static let zhHK = XClipboardStrings(
-        title: "剪貼簿歷史",
+        title: "X 剪貼簿歷史",
         subtitle: "喺呢部電腦保存一週嘅複製記錄。",
         enable: "開啟剪貼簿歷史",
         footer: "每次複製都按日期文件夾保存喺呢部電腦，保存七日。文字逐位元組保存，圖片存做 PNG 檔案並附小縮圖。內容唔會離開呢部電腦，只有你嘅帳戶可以讀取儲存。面板唔會搶走前景應用程式，所以貼上會落去你輸入緊嘅地方。",

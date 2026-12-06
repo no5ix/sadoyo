@@ -13,7 +13,7 @@ import Foundation
 /// make a button whose destination you can no longer read.
 ///
 /// The API key is never part of any of this. The key is typed by the user at
-/// runtime and stored in this app's preferences, in the provider's own entry;
+/// runtime and stored in this app’s preferences, in the provider’s own entry;
 /// no string here quotes a key, and no log line, error, notification or test
 /// carries one either.
 struct SelectionToolbarStrings {
@@ -116,7 +116,7 @@ extension SelectionToolbarStrings {
         providerEndpoint: "Server URL",
         providerModel: "Model",
         providerAPIKey: "API key",
-        providerKeyFooter: "Type the key here. It is stored in this app's preferences on this Mac, inside the entry for this provider. It is never written to a log, a file, an error, a notification or a test, and it is sent only to the server address above.",
+        providerKeyFooter: "Type the key here. It is stored in this app’s preferences on this Mac, inside the entry for this provider. It is never written to a log, a file, an error, a notification or a test, and it is sent only to the server address above.",
         providerTimeout: "Timeout",
         addProvider: "Add provider",
         removeProvider: "Remove",
@@ -216,7 +216,7 @@ extension SelectionToolbarStrings {
         providerEndpoint: "Sunucu adresi",
         providerModel: "Model",
         providerAPIKey: "API anahtarı",
-        providerKeyFooter: "Anahtarı buraya yazın. Bu Mac'te uygulamanın tercihlerinde, bu sağlayıcının kaydının içinde saklanır. Günlüğe, dosyaya, hataya, bildirime veya teste hiç yazılmaz; yalnızca yukarıdaki sunucu adresine gönderilir.",
+        providerKeyFooter: "Anahtarı buraya yazın. Bu Mac’te uygulamanın tercihlerinde, bu sağlayıcının kaydının içinde saklanır. Günlüğe, dosyaya, hataya, bildirime veya teste hiç yazılmaz; yalnızca yukarıdaki sunucu adresine gönderilir.",
         providerTimeout: "Zaman aşımı",
         addProvider: "Sağlayıcı ekle",
         removeProvider: "Kaldır",
@@ -441,14 +441,14 @@ extension SelectionToolbarStrings {
 
     static let fr = SelectionToolbarStrings(
         title: "Barre de sélection",
-        subtitle: "Une petite barre d'actions au-dessus du texte sélectionné.",
+        subtitle: "Une petite barre d’actions au-dessus du texte sélectionné.",
         enable: "Activer la barre de sélection",
-        footer: "Sélectionnez du texte en glissant et une barre apparaît au pointeur avec Copier, Couper, Ouvrir le lien, IA et recherche web. Elle a besoin de l'accessibilité pour voir un glissement fait dans une autre application.",
+        footer: "Sélectionnez du texte en glissant et une barre apparaît au pointeur avec Copier, Couper, Ouvrir le lien, IA et recherche web. Elle a besoin de l’accessibilité pour voir un glissement fait dans une autre application.",
         runningFooter: "En marche. La détection du glissement de la souris est active, et la barre apparaît au pointeur.",
         offFooter: "Arrêtée. Aucune détection de souris, aucune détection de clavier, aucune fenêtre sur votre texte.",
-        accessibility: "La barre de sélection a besoin de l'accessibilité pour voir le glissement de la souris et envoyer la frappe de copie.",
-        openAccessibility: "Ouvrir les réglages d'accessibilité",
-        dragThresholdFooter: "Un glissement doit parcourir au moins 4 points avant que la barre apparaisse, pour qu'un simple clic ne soit jamais lu comme une sélection.",
+        accessibility: "La barre de sélection a besoin de l’accessibilité pour voir le glissement de la souris et envoyer la frappe de copie.",
+        openAccessibility: "Ouvrir les réglages d’accessibilité",
+        dragThresholdFooter: "Un glissement doit parcourir au moins 4 points avant que la barre apparaisse, pour qu’un simple clic ne soit jamais lu comme une sélection.",
         compactTitle: "Afficher les actions de sélection",
         copy: "Copier",
         cut: "Couper",
@@ -459,44 +459,44 @@ extension SelectionToolbarStrings {
         actionsTitle: "Boutons",
         replaceModeTitle: "Mode remplacement",
         replaceModeEnable: "Activer le remplacement par Ctrl+V",
-        replaceModeFooter: "Ctrl+V lit le champ entier avec Cmd+A et Cmd+C, interroge toutes les consignes d'un coup, et colle la réponse choisie sur le champ avec Cmd+A et Cmd+V. Il écrit sur votre texte, il commence donc désactivé.",
+        replaceModeFooter: "Ctrl+V lit le champ entier avec Cmd+A et Cmd+C, interroge toutes les consignes d’un coup, et colle la réponse choisie sur le champ avec Cmd+A et Cmd+V. Il écrit sur votre texte, il commence donc désactivé.",
         providersTitle: "Fournisseurs IA",
         providerEnable: "Activé",
         providerName: "Nom",
         providerEndpoint: "Adresse du serveur",
         providerModel: "Modèle",
-        providerAPIKey: "Clé d'API",
-        providerKeyFooter: "Écrivez la clé ici. Elle est enregistrée dans les réglages de cette application sur ce Mac, dans l'entrée de ce fournisseur. Elle ne va jamais dans un journal, un fichier, une erreur, une notification ni un test, et elle n'est envoyée qu'à l'adresse du serveur ci-dessus.",
-        providerTimeout: "Délai d'attente",
+        providerAPIKey: "Clé d’API",
+        providerKeyFooter: "Écrivez la clé ici. Elle est enregistrée dans les réglages de cette application sur ce Mac, dans l’entrée de ce fournisseur. Elle ne va jamais dans un journal, un fichier, une erreur, une notification ni un test, et elle n’est envoyée qu’à l’adresse du serveur ci-dessus.",
+        providerTimeout: "Délai d’attente",
         addProvider: "Ajouter un fournisseur",
         removeProvider: "Retirer",
         testProvider: "Tester",
         testRunning: "Test en cours, attente de la réponse.",
         testSucceeded: "Le fournisseur a répondu.",
-        testFailed: "Le fournisseur n'a pas répondu.",
+        testFailed: "Le fournisseur n’a pas répondu.",
         timeoutTitle: "Délai de la requête",
-        timeoutFooter: "Les secondes d'attente pour ce fournisseur, de 5 à 300. La requête est annulée quand le panneau se ferme, quand la fonction est désactivée et quand une requête plus récente démarre.",
+        timeoutFooter: "Les secondes d’attente pour ce fournisseur, de 5 à 300. La requête est annulée quand le panneau se ferme, quand la fonction est désactivée et quand une requête plus récente démarre.",
         modelTitle: "Modèle",
-        modelFooter: "Votre sélection ne va qu'à l'adresse du serveur et au modèle listés ici.",
-        panelFooter: "La barre est une fenêtre flottante. Elle n'active pas cette application, ne prend pas le clavier, et se masque quand le focus part.",
+        modelFooter: "Votre sélection ne va qu’à l’adresse du serveur et au modèle listés ici.",
+        panelFooter: "La barre est une fenêtre flottante. Elle n’active pas cette application, ne prend pas le clavier, et se masque quand le focus part.",
         loadingText: "En cours.",
-        emptyResultText: "Aucun texte n'est revenu.",
+        emptyResultText: "Aucun texte n’est revenu.",
         cancelAction: "Fermer",
         retryAction: "Réessayer",
         clipboardRestoreFooter: "Le presse-papiers a été restauré.",
-        noSelectionText: "Rien n'était sélectionné, rien n'a donc été lu.",
-        privacyFooter: "Un texte marqué comme secret par une application n'est jamais lu. Un texte qui ressemble à un identifiant n'est jamais envoyé à un serveur hors de ce Mac.",
-        secureInputFooter: "Pendant la saisie sécurisée, dans un champ de mot de passe ou une fenêtre de connexion, la barre reste absente : macOS écarte les frappes synthétiques dont cette fonction a besoin."
+        noSelectionText: "Rien n’était sélectionné, rien n’a donc été lu.",
+        privacyFooter: "Un texte marqué comme secret par une application n’est jamais lu. Un texte qui ressemble à un identifiant n’est jamais envoyé à un serveur hors de ce Mac.",
+        secureInputFooter: "Pendant la saisie sécurisée, dans un champ de mot de passe ou une fenêtre de connexion, la barre reste absente : macOS écarte les frappes synthétiques dont cette fonction a besoin."
     )
 
     static let it = SelectionToolbarStrings(
         title: "Barra di selezione",
         subtitle: "Una piccola barra di azioni sopra il testo selezionato.",
         enable: "Attiva la barra di selezione",
-        footer: "Trascina per selezionare il testo e una barra appare sotto il puntatore con Copia, Taglia, Apri link, IA e ricerca web. Le serve l'accessibilità per vedere un trascinamento fatto in un'altra app.",
+        footer: "Trascina per selezionare il testo e una barra appare sotto il puntatore con Copia, Taglia, Apri link, IA e ricerca web. Le serve l’accessibilità per vedere un trascinamento fatto in un’altra app.",
         runningFooter: "In esecuzione. Il rilevamento del trascinamento del mouse è attivo e la barra appare sotto il puntatore.",
         offFooter: "Spenta. Nessun rilevamento del mouse, nessun rilevamento della tastiera, nessuna finestra sul tuo testo.",
-        accessibility: "La barra di selezione ha bisogno dell'accessibilità per vedere il trascinamento del mouse e inviare la pressione di copia.",
+        accessibility: "La barra di selezione ha bisogno dell’accessibilità per vedere il trascinamento del mouse e inviare la pressione di copia.",
         openAccessibility: "Apri le impostazioni di accessibilità",
         dragThresholdFooter: "Un trascinamento deve percorrere almeno 4 punti prima che la barra appaia, così un clic semplice non è mai letto come selezione.",
         compactTitle: "Mostra le azioni di selezione",
@@ -516,7 +516,7 @@ extension SelectionToolbarStrings {
         providerEndpoint: "Indirizzo del server",
         providerModel: "Modello",
         providerAPIKey: "Chiave API",
-        providerKeyFooter: "Scrivi la chiave qui. Viene salvata nelle impostazioni di questa app su questo Mac, nella voce di questo fornitore. Non finisce mai in un log, un file, un errore, una notifica o un test, e viene inviata solo all'indirizzo del server qui sopra.",
+        providerKeyFooter: "Scrivi la chiave qui. Viene salvata nelle impostazioni di questa app su questo Mac, nella voce di questo fornitore. Non finisce mai in un log, un file, un errore, una notifica o un test, e viene inviata solo all’indirizzo del server qui sopra.",
         providerTimeout: "Tempo limite",
         addProvider: "Aggiungi fornitore",
         removeProvider: "Rimuovi",
@@ -527,16 +527,16 @@ extension SelectionToolbarStrings {
         timeoutTitle: "Attesa della richiesta",
         timeoutFooter: "I secondi di attesa per questo fornitore, da 5 a 300. La richiesta viene annullata quando il pannello si chiude, quando la funzione è spenta e quando inizia una richiesta più recente.",
         modelTitle: "Modello",
-        modelFooter: "La tua selezione va solo all'indirizzo del server e al modello elencati qui.",
+        modelFooter: "La tua selezione va solo all’indirizzo del server e al modello elencati qui.",
         panelFooter: "La barra è una finestra mobile. Non attiva questa app, non prende la tastiera e si nasconde quando il focus si sposta.",
         loadingText: "Lavoro.",
         emptyResultText: "Nessun testo è tornato.",
         cancelAction: "Chiudi",
         retryAction: "Riprova",
         clipboardRestoreFooter: "Gli appunti sono stati ripristinati.",
-        noSelectionText: "Non c'era nulla di selezionato, quindi non è stato letto nulla.",
-        privacyFooter: "Il testo che un'app segna come segreto non viene mai letto. Un testo che sembra una credenziale non viene mai inviato a un server fuori da questo Mac.",
-        secureInputFooter: "Finché l'immissione sicura è attiva, in un campo password o in una finestra di accesso, la barra non appare: macOS scarta le pressioni sintetiche di cui questa funzione ha bisogno."
+        noSelectionText: "Non c’era nulla di selezionato, quindi non è stato letto nulla.",
+        privacyFooter: "Il testo che un’app segna come segreto non viene mai letto. Un testo che sembra una credenziale non viene mai inviato a un server fuori da questo Mac.",
+        secureInputFooter: "Finché l’immissione sicura è attiva, in un campo password o in una finestra di accesso, la barra non appare: macOS scarta le pressioni sintetiche di cui questa funzione ha bisogno."
     )
 
     static let ja = SelectionToolbarStrings(
@@ -643,12 +643,12 @@ extension SelectionToolbarStrings {
         title: "Панель виділення",
         subtitle: "Маленька панель дій над виділеним текстом.",
         enable: "Увімкнути панель виділення",
-        footer: "Виділіть текст перетягуванням, і біля курсора з'явиться панель з Копіювати, Вирізати, Відкрити посилання, ШІ та вебпошук. Щоб бачити перетягування в іншому застосунку, потрібен Universal Access.",
-        runningFooter: "Працює. Відстеження перетягування миші ввімкнене, панель з'являється біля курсора.",
+        footer: "Виділіть текст перетягуванням, і біля курсора з’явиться панель з Копіювати, Вирізати, Відкрити посилання, ШІ та вебпошук. Щоб бачити перетягування в іншому застосунку, потрібен Universal Access.",
+        runningFooter: "Працює. Відстеження перетягування миші ввімкнене, панель з’являється біля курсора.",
         offFooter: "Вимкнено. Ні миші, ні клавіатури не відстежуємо, вікна над вашим текстом немає.",
         accessibility: "Панелі виділення потрібен Universal Access, щоб бачити перетягування миші й надіслати натискання копіювання.",
         openAccessibility: "Відкрити налаштування Universal Access",
-        dragThresholdFooter: "Перетягування має пройти щонайменше 4 крапки, щоб панель з'явилася: звичайний клік не вважається виділенням.",
+        dragThresholdFooter: "Перетягування має пройти щонайменше 4 крапки, щоб панель з’явилася: звичайний клік не вважається виділенням.",
         compactTitle: "Показати дії з виділенням",
         copy: "Копіювати",
         cut: "Вирізати",
@@ -686,7 +686,7 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "Буфер обміну відновлено.",
         noSelectionText: "Виділення не було, тому нічого не прочитано.",
         privacyFooter: "Текст, який застосунок позначив як секрет, не читається. Текст, схожий на облікові дані, не надсилається на сервер поза цим Mac.",
-        secureInputFooter: "Поки ввімкнений захищений ввід, у полі пароля або у вікні входу, панель не з'являється: macOS відкидає синтетичні натискання, потрібні цій функції."
+        secureInputFooter: "Поки ввімкнений захищений ввід, у полі пароля або у вікні входу, панель не з’являється: macOS відкидає синтетичні натискання, потрібні цій функції."
     )
 
     static let zhHans = SelectionToolbarStrings(

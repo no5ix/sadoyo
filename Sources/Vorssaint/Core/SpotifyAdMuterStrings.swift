@@ -30,7 +30,7 @@ struct SpotifyAdMuterStrings {
     let accessibilityFooter: String
     let resetAction: String
     /// The title of the notice that a taught advertisement was stored. The body
-    /// is the remembered item's own metadata, which is never translated.
+    /// is the remembered item’s own metadata, which is never translated.
     let learnedTitle: String
 }
 
@@ -60,7 +60,7 @@ extension SpotifyAdMuterStrings {
     static let enUS = SpotifyAdMuterStrings(
         title: "Spotify Ad Muter",
         subtitle: "Fades Spotify out when an advertisement starts, and back in when it ends.",
-        footer: "Sadoyo asks Spotify four times a second what is playing, and takes its volume to silence in 0.6 s when an advertisement is recognized and back in 0.8 s when it ends. The volume restored is the one Spotify had, never the device's, and a reading of zero never replaces it. Nothing is written while the player is not Spotify.",
+        footer: "Sadoyo asks Spotify four times a second what is playing, and takes its volume to silence in 0.6 s when an advertisement is recognized and back in 0.8 s when it ends. The volume restored is the one Spotify had, never the device’s, and a reading of zero never replaces it. Nothing is written while the player is not Spotify.",
         enable: "Turn on the Spotify ad muter",
         thaiRuleTitle: "Treat Thai text as an advertisement",
         thaiRuleFooter: "The rule the original ships: any Thai character in the name, the artist or the album of the playing item is taken for an advertisement. Switch it off if you listen to music sung in Thai.",
@@ -101,12 +101,12 @@ extension SpotifyAdMuterStrings {
 
     static let tr = SpotifyAdMuterStrings(
         title: "Spotify Reklam Sessizleştirici",
-        subtitle: "Reklam başlayınca Spotify'un sesini kısar, bitince geri getirir.",
-        footer: "Sadoyo, Spotify'a saniyede dört kez ne çaldığını sorar; bir reklamı tanıyınca sesi 0,6 saniyede sessizliğe indirir ve bitince 0,8 saniyede geri getirir. Geri dönen ses Spotify'un kendi sesidir, cihazın sesi değil; sıfır okuması bu sesi asla değiştirmez. Çalar Spotify değilken hiçbir şey yazılmaz.",
+        subtitle: "Reklam başlayınca Spotify’un sesini kısar, bitince geri getirir.",
+        footer: "Sadoyo, Spotify’a saniyede dört kez ne çaldığını sorar; bir reklamı tanıyınca sesi 0,6 saniyede sessizliğe indirir ve bitince 0,8 saniyede geri getirir. Geri dönen ses Spotify’un kendi sesidir, cihazın sesi değil; sıfır okuması bu sesi asla değiştirmez. Çalar Spotify değilken hiçbir şey yazılmaz.",
         enable: "Spotify reklam sessizleştiriciyi etkinleştir",
         thaiRuleTitle: "Tai yazısını reklam say",
         thaiRuleFooter: "Orijinalin getirdiği kural: çalan öğenin adında, sanatçısında ya da albümünde bir Tai karakteri varsa reklam sayılır. Tai dilinde şarkı dinliyorsanız kapatın.",
-        knownAdsTitle: "Sadoyo'ya öğrettiğiniz reklamlar",
+        knownAdsTitle: "Sadoyo’ya öğrettiğiniz reklamlar",
         knownAdsFooter: "Bir reklam çalarken Control Option Command Shift A tuşuna basın; Sadoyo o öğeyi hatırlar: bir daha göründüğünde adı üzerinden susturulur. Öğrenilen öğenin her alanının eşleşmesi gerekir; boş bir alan her şeyle eşleşir.",
         knownAdsAdd: "Çalanı hatırla",
         knownAdsRemove: "Kaldır",
@@ -206,21 +206,21 @@ extension SpotifyAdMuterStrings {
 
     static let fr = SpotifyAdMuterStrings(
         title: "Coupe-publicité Spotify",
-        subtitle: "Baisse le son de Spotify au début d'une publicité et le rend à la fin.",
-        footer: "Sadoyo demande à Spotify quatre fois par seconde ce qui joue, et mène son volume au silence en 0,6 s quand une publicité est reconnue, puis le rend en 0,8 s quand elle finit. Le volume rendu est celui de Spotify, jamais celui de l'appareil, et une lecture à zéro ne le remplace jamais. Rien n'est écrit tant le lecteur n'est pas Spotify.",
+        subtitle: "Baisse le son de Spotify au début d’une publicité et le rend à la fin.",
+        footer: "Sadoyo demande à Spotify quatre fois par seconde ce qui joue, et mène son volume au silence en 0,6 s quand une publicité est reconnue, puis le rend en 0,8 s quand elle finit. Le volume rendu est celui de Spotify, jamais celui de l’appareil, et une lecture à zéro ne le remplace jamais. Rien n’est écrit tant le lecteur n’est pas Spotify.",
         enable: "Activer le coupe-publicité Spotify",
         thaiRuleTitle: "Prendre le texte thaï pour une publicité",
-        thaiRuleFooter: "La règle d'origine : tout caractère thaï dans le titre, l'artiste ou l'album de l'élément en cours est pris pour une publicité. Désactivez-la si vous écoutez de la musique en thaï.",
+        thaiRuleFooter: "La règle d’origine : tout caractère thaï dans le titre, l’artiste ou l’album de l’élément en cours est pris pour une publicité. Désactivez-la si vous écoutez de la musique en thaï.",
         knownAdsTitle: "Publicités apprises à Sadoyo",
-        knownAdsFooter: "Appuyez sur Control Option Command Shift A pendant une publicité et Sadoyo retient cet élément : à sa prochaine apparition, il sera coupé par son nom. Chaque champ de l'élément retenu doit correspondre, et un champ vide correspond à tout.",
+        knownAdsFooter: "Appuyez sur Control Option Command Shift A pendant une publicité et Sadoyo retient cet élément : à sa prochaine apparition, il sera coupé par son nom. Chaque champ de l’élément retenu doit correspondre, et un champ vide correspond à tout.",
         knownAdsAdd: "Retenir ce qui joue",
         knownAdsRemove: "Retirer",
-        knownAdsEmpty: "Rien n'est retenu pour l'instant. Lancez une publicité, appuyez sur Control Option Command Shift A, et la prochaine se taira avant que vous l'entendiez.",
-        knownAdsCount: "Publicités retenues : %d",
-        notRunningFooter: "Arrêté. Spotify garde le volume où vous l'avez laissé, et la touche d'apprentissage n'est pas enregistrée.",
+        knownAdsEmpty: "Rien n’est retenu pour l’instant. Lancez une publicité, appuyez sur Control Option Command Shift A, et la prochaine se taira avant que vous l’entendiez.",
+        knownAdsCount: "Publicités retenues : %d",
+        notRunningFooter: "Arrêté. Spotify garde le volume où vous l’avez laissé, et la touche d’apprentissage n’est pas enregistrée.",
         runningFooter: "Surveille Spotify maintenant. Une publicité reconnue disparaît en 0,6 s et votre volume revient en 0,8 s.",
-        unavailableFooter: "Spotify n'est pas ouvert, il n'y a rien à couper. Sadoyo n'écrit aucun volume et ne touche aucun périphérique de sortie.",
-        accessibilityFooter: "La touche qui retient une publicité a besoin de l'accessibilité. Le volume passe par Core Audio et ne demande pas de permission propre.",
+        unavailableFooter: "Spotify n’est pas ouvert, il n’y a rien à couper. Sadoyo n’écrit aucun volume et ne touche aucun périphérique de sortie.",
+        accessibilityFooter: "La touche qui retient une publicité a besoin de l’accessibilité. Le volume passe par Core Audio et ne demande pas de permission propre.",
         resetAction: "Tout oublier",
         learnedTitle: "Publicité retenue"
     )
@@ -231,17 +231,17 @@ extension SpotifyAdMuterStrings {
         footer: "Sadoyo chiede a Spotify quattro volte al secondo cosa sta suonando, e porta il volume al silenzio in 0,6 s quando riconosce un annuncio e lo riporta in 0,8 s quando finisce. Il volume che torna è quello di Spotify, mai quello del dispositivo, e una lettura a zero non lo sostituisce mai. Mentre il player non è Spotify non viene scritto nulla.",
         enable: "Attiva il silenziatore annunci Spotify",
         thaiRuleTitle: "Tratta il testo thai come annuncio",
-        thaiRuleFooter: "La regola dell'originale: qualsiasi carattere thai nel titolo, nell'artista o nell'album dell'elemento in riproduzione è preso per annuncio. Disattivala se ascolti musica in thai.",
+        thaiRuleFooter: "La regola dell’originale: qualsiasi carattere thai nel titolo, nell’artista o nell’album dell’elemento in riproduzione è preso per annuncio. Disattivala se ascolti musica in thai.",
         knownAdsTitle: "Annunci che hai insegnato a Sadoyo",
-        knownAdsFooter: "Premi Control Option Command Shift A mentre un annuncio è in riproduzione e Sadoyo lo ricorda: alla prossima comparsa verrà silenziato per nome. Ogni campo dell'elemento memorizzato deve corrispondere, e un campo vuoto corrisponde a tutto.",
+        knownAdsFooter: "Premi Control Option Command Shift A mentre un annuncio è in riproduzione e Sadoyo lo ricorda: alla prossima comparsa verrà silenziato per nome. Ogni campo dell’elemento memorizzato deve corrispondere, e un campo vuoto corrisponde a tutto.",
         knownAdsAdd: "Ricorda ciò che suona",
         knownAdsRemove: "Rimuovi",
-        knownAdsEmpty: "Non c'è ancora nulla di memorizzato. Avvia un annuncio, premi Control Option Command Shift A, e il prossimo si zittisce prima che tu lo senta.",
+        knownAdsEmpty: "Non c’è ancora nulla di memorizzato. Avvia un annuncio, premi Control Option Command Shift A, e il prossimo si zittisce prima che tu lo senta.",
         knownAdsCount: "Annunci memorizzati: %d",
-        notRunningFooter: "Spento. Spotify resta al volume in cui l'hai lasciato e il tasto di memorizzazione non è registrato.",
+        notRunningFooter: "Spento. Spotify resta al volume in cui l’hai lasciato e il tasto di memorizzazione non è registrato.",
         runningFooter: "Ora osserva Spotify. Un annuncio riconosciuto sparisce in 0,6 s e il tuo volume torna in 0,8 s.",
-        unavailableFooter: "Spotify non è aperto, non c'è nulla da silenziare. Sadoyo non scrive alcun volume e non tocca nessun dispositivo di uscita.",
-        accessibilityFooter: "Il tasto che memorizza un annuncio ha bisogno dell'accessibilità. Il volume passa da Core Audio e non chiede permessi propri.",
+        unavailableFooter: "Spotify non è aperto, non c’è nulla da silenziare. Sadoyo non scrive alcun volume e non tocca nessun dispositivo di uscita.",
+        accessibilityFooter: "Il tasto che memorizza un annuncio ha bisogno dell’accessibilità. Il volume passa da Core Audio e non chiede permessi propri.",
         resetAction: "Dimentica tutto",
         learnedTitle: "Annuncio memorizzato"
     )
@@ -296,17 +296,17 @@ extension SpotifyAdMuterStrings {
         thaiRuleTitle: "Вважати тайський текст рекламою",
         thaiRuleFooter: "Правило оригіналу: будь-який тайський знак у назві, виконавці чи альбомі поточного елемента вважається рекламою. Вимкніть, якщо слухаєте музику тайською.",
         knownAdsTitle: "Реклама, яку ви показали Sadoyo",
-        knownAdsFooter: "На тлі реклами натисніть Control Option Command Shift A, і Sadoyo запам'ятає цей елемент: наступного разу він буде заглушений за назвою. Кожне поле запам'ятованого елемента має збігтися, а порожнє поле збігається з чим завгодно.",
-        knownAdsAdd: "Запам'ятати поточний",
+        knownAdsFooter: "На тлі реклами натисніть Control Option Command Shift A, і Sadoyo запам’ятає цей елемент: наступного разу він буде заглушений за назвою. Кожне поле запам’ятованого елемента має збігтися, а порожнє поле збігається з чим завгодно.",
+        knownAdsAdd: "Запам’ятати поточний",
         knownAdsRemove: "Вилучити",
-        knownAdsEmpty: "Поки що нічого не запам'ятано. Увімкніть рекламу, натисніть Control Option Command Shift A, і наступна така сама стихне, перш ніж ви її почуєте.",
-        knownAdsCount: "Запам'ятовано реклами: %d",
-        notRunningFooter: "Вимкнено. Spotify лишається з тією гучністю, на якій ви його залишили, клавіша запам'ятовування не зареєстрована.",
+        knownAdsEmpty: "Поки що нічого не запам’ятано. Увімкніть рекламу, натисніть Control Option Command Shift A, і наступна така сама стихне, перш ніж ви її почуєте.",
+        knownAdsCount: "Запам’ятовано реклами: %d",
+        notRunningFooter: "Вимкнено. Spotify лишається з тією гучністю, на якій ви його залишили, клавіша запам’ятовування не зареєстрована.",
         runningFooter: "Зараз стежить за Spotify. Розпізнана реклама стихає за 0,6 с, ваша гучність повертається за 0,8 с.",
         unavailableFooter: "Spotify не запущено, заглушати нічого. Sadoyo не записує жодної гучності й не чіпає жодного пристрою виведення.",
-        accessibilityFooter: "Клавіші запам'ятовування реклами потрібен дозвіл на спеціальні можливості. Гучність іде через Core Audio і власного дозволу не питає.",
+        accessibilityFooter: "Клавіші запам’ятовування реклами потрібен дозвіл на спеціальні можливості. Гучність іде через Core Audio і власного дозволу не питає.",
         resetAction: "Забути все",
-        learnedTitle: "Рекламу запам'ятовано"
+        learnedTitle: "Рекламу запам’ятовано"
     )
 
     static let zhHans = SpotifyAdMuterStrings(
