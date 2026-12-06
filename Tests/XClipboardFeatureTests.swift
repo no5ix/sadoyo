@@ -51,6 +51,40 @@ enum XClipboardFeatureTests {
                         gitEntryAt: { _ in false }),
                      "a store root outside any repository is allowed")
 
+        // The day index is named by one function, because the two sides used to
+        // name it independently and disagreed: the writer created
+        // `<root>/<dateKey>/<dateKey>-history.json` inside the day folder, and the
+        // reader opened `<root>/<dateKey>-history.json` one level above it. Every
+        // capture reached the disk and the panel listed an empty history.
+        let historyRoot = URL(fileURLWithPath: "/home/Library/Application Support/Sadoyo/x-clipboard-history")
+        let dayIndex = XClipboardStore.dayHistoryURL(root: historyRoot, dateKey: "2026-01-02")
+        suite.expect(dayIndex.deletingLastPathComponent().path
+                        == historyRoot.appendingPathComponent("2026-01-02", isDirectory: true).path
+                        && dayIndex.lastPathComponent == XClipboardSupport.historyFileName(dateKey: "2026-01-02"),
+                     "a day's index is the file inside its own day folder, where it is written")
+        suite.expect(dayIndex.deletingLastPathComponent().path != historyRoot.path,
+                     "the index is not read from the store root")
+
+        // The file a capture leaves behind is the file a fresh store reads back.
+        func survivesTheDisk(_ records: [XClipboardRecord]) -> Bool {
+            let sandbox = FileManager.default.temporaryDirectory
+                .appendingPathComponent("x-clipboard-layout-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: sandbox) }
+            let url = XClipboardStore.dayHistoryURL(root: sandbox, dateKey: "2026-01-02")
+            guard let data = XClipboardStore.encodeRecords(records),
+                  (try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                            withIntermediateDirectories: true)) != nil,
+                  (try? data.write(to: url)) != nil,
+                  let onDisk = FileManager.default.contents(atPath: url.path)
+            else { return false }
+            return XClipboardStore.decodeRecords(onDisk) == records
+        }
+        suite.expect(survivesTheDisk([
+            XClipboardRecord(kind: .text, timestamp: Date(timeIntervalSince1970: 2_000), text: "alpha"),
+            XClipboardRecord(kind: .image, timestamp: Date(timeIntervalSince1970: 1_000),
+                             imageFile: "2026-01-02/2026-01-02-images/x.png"),
+        ]), "an index at the reader's path round trips through the disk, text and image alike")
+
         // Capture: a byte-for-byte duplicate of the newest text is not stored
         // twice; an empty payload is not stored at all; an encoded picture in
         // the text flavour is not text.

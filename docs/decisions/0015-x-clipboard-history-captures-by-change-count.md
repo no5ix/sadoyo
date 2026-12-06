@@ -26,7 +26,12 @@
     refuses to sit inside a repository.** `isStoreRootAllowed` walks every
     parent of the store root and rejects a root with a `.git` ancestor.
     Retention deletes day directories at or before the cutoff day, and a
-    directory whose name is not a date is never deleted.
+    directory whose name is not a date is never deleted. One day's index file is
+    named by one function, `XClipboardStore.dayHistoryURL`, and the writer and
+    the reader both go through it: when they named it independently they
+    disagreed, the writer nested the index inside the day folder while the
+    reader opened `<root>/<dateKey>-history.json` one level above it, so every
+    capture reached the disk and the panel listed "No copies stored yet".
   - **Paste is a chain with a cancel token.** A single paste and a
     sequential multi-paste run as timed steps (0.15 s / 0.35 s / 0.6 s, and
     0.15 s / 0.4 s per item in a chain). The chain is cancellable, so Escape,

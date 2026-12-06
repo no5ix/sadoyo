@@ -348,8 +348,8 @@ final class XClipboardStore {
         if let cached = dayCache[dateKey] { return cached }
         let records: [XClipboardRecord]
         if let root = rootURL,
-           let data = FileManager.default.contents(atPath: root
-               .appendingPathComponent(XClipboardSupport.historyFileName(dateKey: dateKey)).path) {
+           let data = FileManager.default.contents(
+               atPath: Self.dayHistoryURL(root: root, dateKey: dateKey).path) {
             records = Self.decodeRecords(data) ?? []
         } else {
             records = []
@@ -363,9 +363,8 @@ final class XClipboardStore {
     private func writeDayRecords(_ dateKey: String, _ records: [XClipboardRecord]) -> Bool {
         let sorted = XClipboardSupport.sortedNewestFirst(records)
         guard let root = rootURL, let data = Self.encodeRecords(sorted) else { return false }
-        let directory = root.appendingPathComponent(dateKey, isDirectory: true)
-        guard Self.writeDirectory(directory) else { return false }
-        let url = directory.appendingPathComponent(XClipboardSupport.historyFileName(dateKey: dateKey))
+        let url = Self.dayHistoryURL(root: root, dateKey: dateKey)
+        guard Self.writeDirectory(url.deletingLastPathComponent()) else { return false }
         guard PrivateFileStore.write(data, to: url) else { return false }
         dayCache[dateKey] = sorted
         trimDayCache()
@@ -425,6 +424,19 @@ final class XClipboardStore {
         for dateKey in dayCache.keys.sorted(by: >).dropFirst(Self.dayCacheLimit) {
             dayCache.removeValue(forKey: dateKey)
         }
+    }
+
+    /// One day's index file: `<root>/<dateKey>/<dateKey>-history.json`.
+    ///
+    /// The reader and the writer name it through this one function. They used to
+    /// name it independently, and they disagreed: the writer created the file
+    /// inside the day folder and the reader opened `<root>/<dateKey>-history.json`
+    /// one level above it. A capture therefore reached the disk, and the panel
+    /// and the Settings count read an empty history, because the file the reader
+    /// asked for never existed.
+    static func dayHistoryURL(root: URL, dateKey: String) -> URL {
+        root.appendingPathComponent(dateKey, isDirectory: true)
+            .appendingPathComponent(XClipboardSupport.historyFileName(dateKey: dateKey))
     }
 
     private static func pinnedHistoryURL(_ root: URL) -> URL? {
