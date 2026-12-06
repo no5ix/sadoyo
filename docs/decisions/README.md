@@ -46,3 +46,6 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0011. A capture preview's row sits at the top of the island, beside a camera where there is one
 - 0012. The compact island grows to fit a name
 - 0013. The page the island draws is the page it is sized for
+- 0014. The Vim keyboard shares one global key mapping table with Super Key
+- 0015. X Clipboard History captures by change count, and never stops to paste
+- 0016. The selection toolbar reads a selection by borrowing the pasteboard and giving it back

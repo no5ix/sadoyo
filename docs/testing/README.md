@@ -63,5 +63,8 @@ Depending on the change, consider:
 - Settings backup/restore and migration.
 - Per-application input source memory, and what only a live session can show:
   [testing per-application input source memory](input-source-memory.md).
+- The features ported from the su-x Hammerspoon configuration, with the live record
+  of what a real Mac showed and what stayed unverified:
+  [testing the features ported from su-x](sux-port-features.md).
 
 Do not run destructive permission resets or alter user data merely to make a test pass. Use a controlled test account or clearly documented test setup when appropriate.

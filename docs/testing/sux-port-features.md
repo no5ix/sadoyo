@@ -1,0 +1,124 @@
+# Testing the Features Ported from su-x
+
+This covers the six capabilities brought over from the Hammerspoon configuration
+in `sux-mac`: unified trackpad gestures, per-application automatic maximization,
+the global Vim keyboard, Spotify advertisement muting, X Clipboard History, and
+the floating selection toolbar.
+
+## What the automated suite proves
+
+- `./build.sh --test-suite=trackpad-gestures` runs `Tests/TrackpadGestureFeatureTests.swift`
+  over `TrackpadGestureSupport`: the one gesture gate, the rotation tolerance, the
+  dead zone, the shared middle click, and the F12 editor behaviour. It cannot
+  prove that a finger on real glass produces the event; only a hand can.
+- `./build.sh --test-suite=window-layout` covers the per-application maximizer:
+  the bundle-identifier allowlist, the decision to maximize, and the window
+  resolver's fallbacks.
+- `./build.sh --test-suite=vim-keyboard` runs `Tests/VimKeyboardFeatureTests.swift`
+  over the 43 actions, their default chords, the keycap labels, the storage
+  round-trip and the fallback when a stored value is unusable, the conflict rules
+  (a binding that needs a modifier, a reserved chord, an action already owned),
+  the mapping table's ownership helpers, the refusal of a foreign table, and the
+  macro plan.
+- `./build.sh --test-suite=x-clipboard` runs `Tests/XClipboardFeatureTests.swift`
+  over capture (empty text, a duplicate of the newest entry), image detection by
+  base64 magic, the retention cut (inclusive of the cutoff day, a directory that
+  is not a date is never swept), the store root's refusal of a path under a
+  `.git` ancestor, the grid's clamped focus, search as a plain case-insensitive
+  substring, paging, and the paste plans.
+- `./build.sh --test-suite=selection-toolbar` covers the pill geometry and
+  timings, provider JSON round-trip with its clamps (at most six providers, a
+  timeout inside 5-300 s), endpoint building, captured-text sanitising and its
+  cap, link detection, web search sources, and the four prompts.
+- `--test-suite=features`, `localization`, `harness`, and `app-identity` cover the
+  catalog (86 features, the pinned declaration order), presets, release aliases,
+  the hub entries, and a non-empty localized field in all fifteen languages.
+
+## Live macOS record, 2026-12-06
+
+- Branch `wt/copy-sux-mac-fn`, commits `2eb3951d`, `f90fc7f7`, `4d5a4feb`.
+- Bundle under test: `build/stage.noindex/Sadoyo (Developer).app`, whose
+  `CFBundleIdentifier` is `com.sadoyo.app.dev`, running as
+  `.../Contents/MacOS/SadoyoDeveloper`. The Release bundle
+  `build/stage/Sadoyo.app` (`com.sadoyo.app`) was built separately.
+- Machine: MacBook Pro with Apple M4 Max (arm64), macOS 27.2.1, one built-in
+  display at 1728x1117 points at 2.0x, one Space, no full-screen application.
+- Permissions: Accessibility is granted to the Developer bundle, which is what
+  let keystrokes, the clipboard panel, and the toolbar run. Automation consent
+  for Apple Events from the driving shell was not granted (every AppleScript
+  against TextEdit timed out at `-1712`), so text state was read from
+  screenshots rather than from the scripting selection API.
+- `./build/SadoyoDeveloper --selftest` printed `SELFTEST OK` and exited 0.
+- Global Vim keyboard, driven by Peekaboo 4.5.0 keystrokes into TextEdit
+  (`/tmp/vimtest.txt`, three lines, first line "alpha beta gamma"):
+  1. caret sent to the document start, then `Control+,` (line start) and
+     `Control+Shift+.` (select to line end): the whole first line was
+     highlighted (`/tmp/v1.png/keep-0001.png`).
+  2. caret sent to the document start, then `Control+O` (word right) and
+     `Control+Shift+,` (select to line start): exactly `alpha` was highlighted
+     (`/tmp/v2.png/keep-0001.png`).
+  So a Carbon hotkey, a `CGEvent` posted at the HID tap, and a motion with a
+  selection modifier all reached the focused application. Not exercised: the
+  `Control+Option+Command+Shift+U` escape chord and the modifier remap, because
+  both write a system-wide HID property that outlives the process.
+- X Clipboard History: `Control+S` opened the panel over TextEdit. Three
+  `pbcopy` writes were captured inside the 0.1 s poll and appeared as new cards
+  with timestamps, above the older entries, with the day chips, the Text and
+  Images chips, the search field, `Clear All`, `Reload`, the footer key hints,
+  and the matching-item count all rendered (`/tmp/c1.png/keep-0001.png`,
+  `/tmp/c2.png/keep-0001.png`). Escape closed it.
+- Panel naming: the header read "Clipboard History", the same words as the
+  existing Clipboard History feature, so the two panels were indistinguishable.
+  The header, hub, and settings title are now "X Clipboard History" in all
+  fifteen locales.
+
+## Not verified live
+
+- Persistence of the X Clipboard store. During the pass no `x-clipboard-history`
+  directory and no `*-history.json` file appeared under
+  `~/Library/Application Support/`, so the on-disk store, the day folders, the
+  pin folder, and the retention sweep are unproven on a real Mac; the panel
+  served the session's items. Pinned entries, search on Enter, paste by click,
+  the sequential chain, and its cancel path were not exercised.
+- The selection toolbar: the drag that reveals the pill, Copy, Open Link, the web
+  search sources, replace mode, and any AI provider call. A provider call needs a
+  reachable OpenAI-compatible endpoint supplied by the user.
+- Spotify advertisement muting against a real advertisement, the fade shape, the
+  restore, and the "learn this track" path. Detection of a playing track was not
+  observed on screen.
+- Per-application automatic maximization on a real window, Cleaning Mode
+  suppression, the Settings pages reached by clicking (the app's panels are
+  borderless floating windows that the Accessibility and window APIs used by
+  Peekaboo refuse: `reason=layer != 0`, `accessibilityIncomplete`), and physical
+  trackpad gestures, which no API can inject.
+- The pass was cut short: the macOS GUI session was locked partway through, after
+  which screen capture and synthetic input were refused ("Screen capture is
+  unavailable while the macOS GUI session is locked").
+
+## Environment notes found while testing
+
+- Running the Release app and the Developer app at the same time means one of them
+  loses a global hotkey registration, because a Carbon chord is registered
+  system-wide once. A live pass needs a single instance: the Release app was quit
+  for the pass and relaunched afterwards.
+- The existing Clipboard History feature defaults its hotkey to
+  `Control+Option+Command+V` and was off on this machine
+  (`featureAvailable.clipboardHistory = 0`, `clipboardHistoryEnabled = 0`), so the
+  new feature's default `Control+S` does not collide with it.
+
+## Known limitations, stated plainly
+
+- Only the dead-zone gate of the original trackpad configuration is ported: the
+  edge-swipe and hot-corner actions are not implemented.
+- The automatic maximizer's seed list contains only bundle identifiers verified on
+  this machine, so an unlisted application must be added by the user.
+- The selection toolbar does not port the original's browser/Doubao workflow, the
+  webview translation and follow-up chat, per-message pin and copy, the synthetic
+  copy deadline, the replacement hotkeys, the eight-card cap, the WeChat probe, or
+  the `local_ai_settings.lua` import.
+- Spotify now-playing metadata comes from private MediaRemote symbols. A macOS
+  update can stop answering, and the service then sees "no now playing" and mutes
+  nothing: it never invents a track, and never mutes a track with empty metadata.
+- The Vim keyboard's keystrokes are suppressed while secure input is held (a
+  password field), which is the intended boundary and is why a keystroke can look
+  dead inside a login dialog.
