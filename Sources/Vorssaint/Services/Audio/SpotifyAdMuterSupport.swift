@@ -98,6 +98,44 @@ enum SpotifyAdMuterSupport {
         return knownAds.contains { $0.matches(track) }
     }
 
+    // MARK: - The episode
+
+    /// What one poll decided about the player's volume.
+    ///
+    /// These five answers are the whole state machine, so they are written and
+    /// tested here, without a player: a mute that never ends is the same class
+    /// of defect as a mute that never starts, and both are silence a listener
+    /// cannot explain.
+    enum PollAction: Equatable {
+        /// Not an advertisement, and nothing is silenced: write nothing.
+        case idle
+        /// An advertisement, and the player is audible: fade it to silence.
+        case mute
+        /// The listener moved the volume during a mute. Their value wins, as
+        /// the original's rule says, and this feature stops writing.
+        case listenerTookControl
+        /// The advertisement ended while the player was silenced: put back the
+        /// volume the listener had. This is the transition the page promises
+        /// ("the volume you had is back in 0.8 s"), and without it the
+        /// silence outlives the advertisement, because every later poll reads
+        /// the zero this mute wrote.
+        case adEnded
+        /// Still an advertisement, and already silenced: write nothing.
+        case stayMuted
+    }
+
+    /// The decision of one poll.
+    ///
+    /// `isAudible` is the player's own volume above its audible floor, the
+    /// `SpotifyAppVolume.audibleFloor` the caller compares. During a mute that
+    /// is the only evidence of the listener taking the volume back: this feature
+    /// wrote the silence, so anything heard above the floor came from them.
+    static func pollAction(muted: Bool, isAudible: Bool, isAdvertisement: Bool) -> PollAction {
+        guard muted else { return isAdvertisement ? .mute : .idle }
+        if isAudible { return .listenerTookControl }
+        return isAdvertisement ? .stayMuted : .adEnded
+    }
+
     // MARK: - Volume and fades
 
     /// Every write is a whole percent clamped into range, as in the original.
@@ -162,6 +200,15 @@ enum SpotifyAdMuterSupport {
     /// long enough that the question costs nothing on an idle Mac, short
     /// enough that an ad is muted before a listener has heard a line of it.
     static let pollInterval: TimeInterval = 0.8
+
+    /// How long one read of the playing item is allowed to take. It is wider
+    /// than the poll on purpose: MediaRemote answers asynchronously, and its
+    /// first answer after launch crosses a connection that is not warm. A
+    /// budget tighter than the poll interval answers "no player" on every tick
+    /// of a slow player, and a muter that never sees a track mutes nothing.
+    /// The caller runs one read at a time, so a late answer is used a tick
+    /// later, never dropped, and never queued behind the reads that follow it.
+    static let readBudget: TimeInterval = 1.5
 
     /// A fade belongs to the episode that started it. A fade outliving its
     /// episode (Spotify quit, the feature switched off, the ad over) is the

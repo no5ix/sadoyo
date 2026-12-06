@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import Foundation
 import SwiftUI
 
 /// The page for Spotify advertisement muting: the switch, the language rule,
@@ -74,7 +75,10 @@ struct SpotifyAdMuterSettings: View {
                     service.learnCurrentTrack()
                 }
                 .disabled(!enabled || service.nowPlaying == nil)
-                Text("\(service.knownAds.count) \u{2022} \(text.knownAdsCount)")
+                // The localized field is a format string with one integer, as
+                // the localization suite pins it: it is filled in, never shown
+                // with its specifier in the page.
+                Text(String(format: text.knownAdsCount, service.knownAds.count))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

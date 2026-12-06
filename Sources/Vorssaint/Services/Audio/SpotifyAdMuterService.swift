@@ -21,6 +21,11 @@ import Foundation
 ///   reading of zero never replaces it. The original saved what it read, so a
 ///   poll that caught Spotify already silent left Spotify silent for the rest of
 ///   the session.
+/// * A mute is an **episode**, not a state the feature lives in. When the
+///   advertisement ends the saved volume is written back over the original's
+///   0.8 s, because every poll after the mute reads the zero the mute wrote:
+///   a machine that only ever looks for the next advertisement leaves the
+///   listener in silence they cannot switch off.
 /// * Every fade belongs to the episode that started it. When the ad ends, the
 ///   feature switches off, Cleaning Mode runs, or Spotify quits mid-fade, the
 ///   episode is over and its remaining steps do not run. That is how a fade
@@ -51,9 +56,10 @@ final class SpotifyAdMuterService: ObservableObject {
     private var terminateObserver: Any?
     private var observers: [Any] = []
 
-    /// Muting state, on the main thread only: the poll, the fade steps, the
-    /// launch and terminate observers and the learn key all run there, so no
-    /// fade can interleave with an episode change.
+    /// Muting state, on the main thread only: the poll, the poll's answer (the
+    /// reader hands it over rather than running the machine on its own queue),
+    /// the fade steps, the launch and terminate observers and the learn key all
+    /// run there, so no fade can interleave with an episode change.
     private var episode = 0
     private var muted = false
     /// The volume to return to, captured before the first write of an episode.
@@ -64,6 +70,10 @@ final class SpotifyAdMuterService: ObservableObject {
     /// Polls are asynchronous, so a late answer must not act on state that has
     /// moved on.
     private var pollGeneration = 0
+    /// One read of the playing item at a time. The read answers on its own
+    /// schedule, so a tick that fired while an answer was still outstanding
+    /// would only grow a queue of answers the state has outgrown.
+    private var pollInFlight = false
     /// The item last taught, so pressing the learn key twice on the same track
     /// does not report a second success.
     private var lastLearned: SpotifyAdRecord?
@@ -139,6 +149,11 @@ final class SpotifyAdMuterService: ObservableObject {
         restoreVolume = nil
         lastAudible = nil
         pollGeneration += 1
+        // An answer outstanding when the feature stops belongs to a dead poll.
+        // The read delivers exactly once, so the flag is cleared here rather
+        // than left to an answer that is now ignored: leaving it set would stop
+        // the feature polling for good when it starts again.
+        pollInFlight = false
         isMuted = false
         nowPlaying = nil
         isRunning = false
@@ -171,21 +186,33 @@ final class SpotifyAdMuterService: ObservableObject {
     // MARK: - Poll
 
     private func poll() {
-        guard isRunning, SessionActivity.shared.isActive else { return }
+        guard isRunning, SessionActivity.shared.isActive, !pollInFlight else { return }
+        pollInFlight = true
         pollGeneration += 1
         let generation = pollGeneration
         // The feature is about one application: while it runs nothing is asked
         // of the system at all.
         guard let pid = SpotifyAppVolume
             .processIDs(bundledAs: SpotifyAdMuterSupport.spotifyBundleIDs).first else {
+            pollInFlight = false
             if muted { restoreVolumeNow() }
             nowPlaying = nil
             return
         }
         SpotifyNowPlayingReader.read { [weak self] playing in
-            // A slow answer belongs to a poll the state has outgrown.
-            guard let self, self.pollGeneration == generation, self.isRunning else { return }
-            self.settle(playing, pid: pid)
+            // The answer lands on the reader's own queue. The state machine,
+            // the fades and the published state are the main thread's, so the
+            // answer is handed over rather than acted on where it arrives:
+            // acting on it off-main races the poll that follows and the
+            // generation check that guards it, and a poll whose answer is lost
+            // is a poll that mutes nothing.
+            DispatchQueue.main.async {
+                // A slow answer belongs to a poll the state has outgrown.
+                guard let self, self.pollInFlight, self.pollGeneration == generation,
+                      self.isRunning else { return }
+                self.pollInFlight = false
+                self.settle(playing, pid: pid)
+            }
         }
     }
 
@@ -206,28 +233,38 @@ final class SpotifyAdMuterService: ObservableObject {
         }
         if observed > 0 { lastAudible = max(lastAudible ?? 0, observed) }
 
-        if muted {
+        let isAdvertisement = SpotifyAdMuterSupport.isAdvertisement(
+            track: playing.track,
+            knownAds: knownAds,
+            thaiRuleEnabled: thaiRuleEnabled)
+        switch SpotifyAdMuterSupport.pollAction(muted: muted,
+                                                isAudible: observed > SpotifyAppVolume.audibleFloor,
+                                                isAdvertisement: isAdvertisement) {
+        case .idle, .stayMuted:
+            return
+        case .listenerTookControl:
             // The listener raised the volume during the ad. Their value wins,
             // as the original's rule says, and this feature stops writing.
-            guard observed > 0 else { return }
             restoreVolume = SpotifyAdMuterSupport.restorableVolume(observed: observed,
                                                                    lastAudible: lastAudible)
             episode += 1
             muted = false
             isMuted = false
-            return
+        case .mute:
+            restoreVolume = SpotifyAdMuterSupport.restorableVolume(observed: observed,
+                                                                   lastAudible: lastAudible)
+            muted = true
+            isMuted = true
+            episode += 1
+            fade(to: 0, from: observed, duration: SpotifyAdMuterSupport.fadeOutDuration,
+                 episode: episode, pid: pid)
+        case .adEnded:
+            // The page promises the listener their volume back when the
+            // advertisement ends. Every poll after the mute reads the zero the
+            // mute wrote, so a machine that only ever looks for the next ad
+            // leaves Spotify silent for the rest of the session.
+            restoreVolumeNow()
         }
-
-        guard SpotifyAdMuterSupport.isAdvertisement(track: playing.track,
-                                                    knownAds: knownAds,
-                                                    thaiRuleEnabled: thaiRuleEnabled) else { return }
-        restoreVolume = SpotifyAdMuterSupport.restorableVolume(observed: observed,
-                                                              lastAudible: lastAudible)
-        muted = true
-        isMuted = true
-        episode += 1
-        fade(to: 0, from: observed, duration: SpotifyAdMuterSupport.fadeOutDuration,
-             episode: episode, pid: pid)
     }
 
     // MARK: - Fades

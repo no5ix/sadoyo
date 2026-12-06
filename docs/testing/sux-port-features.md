@@ -21,6 +21,12 @@ the floating selection toolbar.
   (a binding that needs a modifier, a reserved chord, an action already owned),
   the mapping table's ownership helpers, the refusal of a foreign table, and the
   macro plan.
+- The same file covers the Spotify advertisement muter: the Thai rule over each
+  of the three metadata fields, the refusal of empty metadata, the exact-field
+  known-ad store, the volume rules (a zero reading never becomes the volume
+  restored, a write is a whole percent), the fade plans, and the five answers of
+  a mute episode — including the answer that hands the volume back when the
+  advertisement ends.
 - `./build.sh --test-suite=x-clipboard` runs `Tests/XClipboardFeatureTests.swift`
   over capture (empty text, a duplicate of the newest entry), image detection by
   base64 magic, the retention cut (inclusive of the cutoff day, a directory that
@@ -72,6 +78,20 @@ the floating selection toolbar.
   existing Clipboard History feature, so the two panels were indistinguishable.
   The header, hub, and settings title are now "X Clipboard History" in all
   fifteen locales.
+- Spotify advertisement muter, reported live on this machine the same day, after
+  that pass: with the feature and the Thai rule switched on and the page reading
+  "Watching Spotify now", a Thai-language track was not muted. The page's
+  "Remember what is playing" button stayed grey, which is the reader answering
+  "no player", so the muter never saw the track and the rules were never
+  reached. The same page printed `0 · Remembered ads: %d`: the count field is a
+  format string and the page showed it unfilled. Three defects in that path are
+  fixed here. The read delivered its answer on its own private queue and drove
+  the main-thread state machine from there, racing the poll that follows it and
+  the generation check that guards it. Its 0.5 s budget was tighter than the
+  0.8 s poll, so a player that answers slowly was answered "no player" on every
+  tick. And a mute had no transition out of it: every poll after the mute reads
+  the zero the mute wrote, so the silence outlived the advertisement. The page's
+  count is now filled in.
 
 ## Not verified live
 
@@ -86,7 +106,11 @@ the floating selection toolbar.
   reachable OpenAI-compatible endpoint supplied by the user.
 - Spotify advertisement muting against a real advertisement, the fade shape, the
   restore, and the "learn this track" path. Detection of a playing track was not
-  observed on screen.
+  observed on screen, and none of the three fixes above has been re-verified
+  against a real advertisement: the report that exposed them predates them, and
+  no Spotify advertisement was played after the change. Not re-verified against a real advertisement: no
+  Spotify advertisement was played after the fix, and the live record below
+  predates it.
 - Per-application automatic maximization on a real window, Cleaning Mode
   suppression, the Settings pages reached by clicking (the app's panels are
   borderless floating windows that the Accessibility and window APIs used by
@@ -120,6 +144,9 @@ the floating selection toolbar.
 - Spotify now-playing metadata comes from private MediaRemote symbols. A macOS
   update can stop answering, and the service then sees "no now playing" and mutes
   nothing: it never invents a track, and never mutes a track with empty metadata.
+  One read is in flight at a time and its budget (1.5 s) is wider than the poll
+  (0.8 s), so a slow answer is used a tick later instead of being thrown away and
+  instead of piling up behind the reads that follow it.
 - The Vim keyboard's keystrokes are suppressed while secure input is held (a
   password field), which is the intended boundary and is why a keystroke can look
   dead inside a login dialog.

@@ -43,36 +43,82 @@ enum SpotifyNowPlayingReader {
     private static let handle = dlopen(
         "/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY)
 
-    /// The queue the service answers on, and the queue the poll is assembled
-    /// on. Two queues on purpose: assembling waits for the three answers, and
-    /// a service that answers on the queue that is waiting for it is a
-    /// deadlock, not a slow read.
+    /// The queue the service answers on.
+    ///
+    /// Nothing on this queue blocks and nothing on it runs the muter: the three
+    /// answers are collected as they arrive and the result is handed to the main
+    /// thread. A queue that blocks while the service waits on it is a deadlock,
+    /// and a queue that runs the state machine off-main races the poll that
+    /// follows, which is how a read gets thrown away and the muter ends up
+    /// seeing no track at all.
     private static let answers = DispatchQueue(label: "com.vorssaint.spotify-ad-muter.now-playing.answers")
-    private static let assembly = DispatchQueue(label: "com.vorssaint.spotify-ad-muter.now-playing.assembly")
 
     private static func function<T>(_ name: String, as type: T.Type) -> T? {
         guard let handle, let symbol = dlsym(handle, name) else { return nil }
         return unsafeBitCast(symbol, to: T.self)
     }
 
-    /// Reads the playing item. `completion` runs exactly once, on
-    /// `SpotifyNowPlayingReader.answers`, within `timeout`; no answer inside
-    /// the timeout is reported as no player. A poll that never returns would
-    /// freeze the muter, and silence is not worth that risk.
-    static func read(timeout: TimeInterval = 0.5, completion: @escaping (Playing?) -> Void) {
+    /// The three answers of one read, and the once-only delivery.
+    ///
+    /// The service answers on `answers` and the timeout fires on the same
+    /// queue, so the first of "all three answered" and "out of budget" wins and
+    /// the other is ignored: `completion` runs exactly once, and a read that
+    /// never answers cannot leave the muter waiting for it.
+    private final class ReadState {
+        private let lock = NSLock()
+        private var info: [String: Any] = [:]
+        private var pid: Int = 0
+        private var isPlaying: Bool?
+        private var delivered = false
+
+        func noteInfo(_ reply: AnyObject?) {
+            lock.withLock {
+                if let dictionary = reply as? [String: Any] { info = dictionary }
+            }
+        }
+
+        func notePID(_ reply: AnyObject?) {
+            lock.withLock { pid = (reply as? NSNumber)?.intValue ?? 0 }
+        }
+
+        func noteIsPlaying(_ reply: AnyObject?) {
+            lock.withLock { isPlaying = (reply as? NSNumber)?.boolValue }
+        }
+
+        /// True for the caller that wins the delivery, false for the one that
+        /// arrives after it.
+        func claim() -> Bool {
+            lock.withLock {
+                guard !delivered else { return false }
+                delivered = true
+                return true
+            }
+        }
+
+        /// The three answers as one value, taken under the lock, so the fields
+        /// written on the answers queue are read as they were at the delivery.
+        func snapshot() -> (info: [String: Any], pid: Int, isPlaying: Bool?) {
+            lock.withLock { (info, pid, isPlaying) }
+        }
+    }
+
+    /// Reads the playing item. `completion` runs exactly once, on the main
+    /// thread, within `timeout` of the call; a read that has not answered by
+    /// then is reported as no player. A poll that never returns, and a slow
+    /// answer thrown away, both leave a listener who never hears a mute.
+    static func read(timeout: TimeInterval = SpotifyAdMuterSupport.readBudget,
+                     completion: @escaping (Playing?) -> Void) {
         guard handle != nil else {
-            answers.async { completion(nil) }
+            DispatchQueue.main.async { completion(nil) }
             return
         }
+        let state = ReadState()
         let group = DispatchGroup()
-        var info: [String: Any] = [:]
-        var pid: Int = 0
-        var isPlaying: Bool?
 
         group.enter()
         if let getInfo = function("MRMediaRemoteGetNowPlayingInfo", as: InfoFunction.self) {
             getInfo(answers) { reply in
-                if let dictionary = reply as? [String: Any] { info = dictionary }
+                state.noteInfo(reply)
                 group.leave()
             }
         } else { group.leave() }
@@ -80,7 +126,7 @@ enum SpotifyNowPlayingReader {
         group.enter()
         if let getPID = function("MRMediaRemoteGetNowPlayingApplicationPID", as: PIDFunction.self) {
             getPID(answers) { reply in
-                pid = (reply as? NSNumber)?.intValue ?? 0
+                state.notePID(reply)
                 group.leave()
             }
         } else { group.leave() }
@@ -89,37 +135,47 @@ enum SpotifyNowPlayingReader {
         if let getPlaying = function("MRMediaRemoteGetNowPlayingApplicationIsPlaying",
                                      as: IsPlayingFunction.self) {
             getPlaying(answers) { reply in
-                isPlaying = (reply as? NSNumber)?.boolValue
+                state.noteIsPlaying(reply)
                 group.leave()
             }
         } else { group.leave() }
 
-        assembly.async {
-            let answered = group.wait(timeout: .now() + max(0, timeout)) == .success
-            answers.async {
-                guard answered else { completion(nil); return }
-                // A player that is not running is no player at all: the system
-                // keeps the last item of a quit application, and muting on a
-                // stale item silences the next song the user starts.
-                guard pid > 0,
-                      let application = NSRunningApplication(processIdentifier: pid_t(pid)),
-                      !application.isTerminated else { completion(nil); return }
-                let title = string(info["kMRMediaRemoteNowPlayingInfoTitle"])
-                let artist = string(info["kMRMediaRemoteNowPlayingInfoArtist"])
-                let album = string(info["kMRMediaRemoteNowPlayingInfoAlbum"])
-                // No metadata at all is not a track: a player opened with
-                // nothing loaded, a player mid-handshake, and a stream with no
-                // tags all land here.
-                guard title != nil || artist != nil || album != nil else { completion(nil); return }
-                completion(Playing(
-                    name: title ?? "",
-                    artist: artist ?? "",
-                    album: album ?? "",
-                    playerBundleID: application.bundleIdentifier,
-                    isPlaying: isPlaying
-                        ?? ((info["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? Double).map { $0 > 0 } ?? false)))
-            }
+        func deliver() {
+            guard state.claim() else { return }
+            let snapshot = state.snapshot()
+            DispatchQueue.main.async { completion(SpotifyNowPlayingReader.playing(from: snapshot)) }
         }
+
+        // No queue is blocked for the answers: the group says when they are in,
+        // the timer says when the budget is out, and the loser does nothing.
+        group.notify(queue: answers) { deliver() }
+        answers.asyncAfter(deadline: .now() + max(0, timeout)) { deliver() }
+    }
+
+    /// The answer the caller gets from what the service reported.
+    ///
+    /// A player that is not running is no player at all: the system keeps the
+    /// last item of a quit application, and muting on a stale item silences the
+    /// next song the user starts. No metadata at all is not a track either — a
+    /// player opened with nothing loaded, a player mid-handshake, and a stream
+    /// with no tags all land there — and the rules refuse an empty track.
+    private static func playing(from snapshot: (info: [String: Any], pid: Int, isPlaying: Bool?))
+        -> Playing? {
+        guard snapshot.pid > 0,
+              let application = NSRunningApplication(processIdentifier: pid_t(snapshot.pid)),
+              !application.isTerminated else { return nil }
+        let title = string(snapshot.info["kMRMediaRemoteNowPlayingInfoTitle"])
+        let artist = string(snapshot.info["kMRMediaRemoteNowPlayingInfoArtist"])
+        let album = string(snapshot.info["kMRMediaRemoteNowPlayingInfoAlbum"])
+        guard title != nil || artist != nil || album != nil else { return nil }
+        return Playing(
+            name: title ?? "",
+            artist: artist ?? "",
+            album: album ?? "",
+            playerBundleID: application.bundleIdentifier,
+            isPlaying: snapshot.isPlaying
+                ?? ((snapshot.info["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? Double)
+                    .map { $0 > 0 } ?? false))
     }
 
     /// Metadata is compared exactly, as the original compares it, so only

@@ -207,6 +207,12 @@ enum VimKeyboardFeatureTests {
         }
 
         suite.expect(SpotifyAdMuterSupport.pollInterval == 0.8, "the player is asked every 0.8 seconds")
+        // A read whose budget is tighter than the poll answers "no player" on
+        // every tick of a slow player, and a muter that never sees a track
+        // mutes nothing: the page reads as watching, and the learn key's button
+        // stays grey while Spotify plays.
+        suite.expect(SpotifyAdMuterSupport.readBudget > SpotifyAdMuterSupport.pollInterval,
+                     "a slow answer outlives the tick that asked for it")
         suite.expect(SpotifyAdMuterSupport.fadeOutDuration == 0.6
                         && SpotifyAdMuterSupport.fadeInDuration == 0.8,
                      "the fades are the original's: quick out, gentler in")
@@ -225,6 +231,14 @@ enum VimKeyboardFeatureTests {
                                                            knownAds: [],
                                                            thaiRuleEnabled: true),
                      "the language rule reads the track name")
+        suite.expect(SpotifyAdMuterSupport.isAdvertisement(track: track("Song", "เพลง", ""),
+                                                           knownAds: [],
+                                                           thaiRuleEnabled: true),
+                     "the language rule reads the artist")
+        suite.expect(SpotifyAdMuterSupport.isAdvertisement(track: track("Song", "Artist", "เพลง"),
+                                                           knownAds: [],
+                                                           thaiRuleEnabled: true),
+                     "the language rule reads the album")
         suite.expect(!SpotifyAdMuterSupport.isAdvertisement(track: track("เพลง", "Artist"),
                                                             knownAds: [],
                                                             thaiRuleEnabled: false),
@@ -267,6 +281,32 @@ enum VimKeyboardFeatureTests {
         suite.expect(steps.last == 0, "a fade to silence ends at silence")
         suite.expect(steps == steps.sorted(by: >), "a fade out goes down, in order")
 
+        // The episode. A mute is an episode, not a state the feature lives in:
+        // every poll after the mute reads the zero the mute wrote, so a machine
+        // that only ever looks for the next advertisement leaves Spotify silent
+        // for the rest of the session, which is the same class of defect as a
+        // mute that never starts.
+        suite.expect(SpotifyAdMuterSupport.pollAction(muted: false, isAudible: true,
+                                                      isAdvertisement: true) == .mute,
+                     "an audible player playing an advertisement is faded to silence")
+        suite.expect(SpotifyAdMuterSupport.pollAction(muted: false, isAudible: true,
+                                                      isAdvertisement: false) == .idle,
+                     "an ordinary track is written to never at all")
+        suite.expect(SpotifyAdMuterSupport.pollAction(muted: true, isAudible: false,
+                                                      isAdvertisement: true) == .stayMuted,
+                     "an advertisement that is already silent is not faded twice")
+        suite.expect(SpotifyAdMuterSupport.pollAction(muted: true, isAudible: false,
+                                                      isAdvertisement: false) == .adEnded,
+                     "the advertisement ending hands the volume back")
+        suite.expect(SpotifyAdMuterSupport.pollAction(muted: true, isAudible: true,
+                                                      isAdvertisement: true) == .listenerTookControl,
+                     "the listener raising the volume during an ad wins")
+        suite.expect(SpotifyAdMuterSupport.pollAction(muted: true, isAudible: true,
+                                                      isAdvertisement: false) == .listenerTookControl,
+                     "a volume the listener moved is honoured even as the ad ends")
+        suite.expect(SpotifyAdMuterSupport.pollAction(muted: false, isAudible: false,
+                                                      isAdvertisement: true) == .mute,
+                     "a player the listener left at zero is still muted on an ad")
         // The store: the learn key adds, a limit bounds it, and a removal
         // removes one record and not its neighbours.
         let store = SpotifyAdMuterSupport.adding(ad, to: [])
