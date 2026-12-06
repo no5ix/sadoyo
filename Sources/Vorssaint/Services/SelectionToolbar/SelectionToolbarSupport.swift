@@ -136,6 +136,57 @@ enum SelectionToolbarSupport {
     /// How long the Accessibility fallback gets for the app that owns the
     /// selection, on top of its own per-question timeouts.
     static let accessibilityReadTimeout: TimeInterval = 0.5
+    /// The bound on one whole capture. Every step of a capture is scheduled,
+    /// so a capture that never answers would keep its lock and refuse every
+    /// later button as busy forever; the watchdog ends it and says so. The
+    /// worst honest path — focus handed back, keystroke, three reads, an
+    /// Accessibility read, a restore — is well inside this.
+    static let captureWatchdog: TimeInterval = 4
+
+    // MARK: - The web AI handoff
+    //
+    // The spoon kept a web route next to its local model: `CHATGPT_URL`, the
+    // prompt put on the pasteboard, the page opened, Cmd+V after the browser
+    // has had time to come forward, Return after that. It is the rule this app
+    // applies when its own provider is missing or did not answer, so a user
+    // without a local server still gets an answer to the prompt they pressed.
+
+    /// The page the spoon opened: Doubao. A user who wants ChatGPT types its
+    /// address on the page, and `https://chatgpt.com/` is the address the page
+    /// offers as the other choice.
+    static let defaultWebFallbackURL = "https://www.doubao.com/chat"
+    /// The other page the rule names, offered on the page as the alternative.
+    static let chatGPTWebFallbackURL = "https://chatgpt.com/"
+    /// How long the browser gets after the address opens before the paste, and
+    /// how long after the paste before the Return. These are the spoon's two
+    /// waits, and they are long because a browser cold-starts.
+    static let webFallbackOpenDelay: TimeInterval = 5
+    static let webFallbackReturnDelay: TimeInterval = 1
+
+    /// The address to open: what the user stored, or the spoon's page when the
+    /// box is empty. Only http and https are opened, and a stored address that
+    /// is half-typed is refused rather than opened at the default: the page
+    /// keeps what the user wrote and the panel says the address is not one.
+    static func webFallbackURL(_ stored: String) -> URL? {
+        let trimmed = stored.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return URL(string: defaultWebFallbackURL) }
+        guard let url = URL(string: validEndpoint(trimmed) ?? "") else { return nil }
+        return url
+    }
+
+    /// The reasons the web handoff answers. A provider that is not configured,
+    /// an address that is not an address, and a server that did not answer,
+    /// answered with an error, or answered with something that is not a reply:
+    /// all of them are the provider failing, and the rule sends the prompt to
+    /// the web page instead. A request the user cancelled is not a failure, and
+    /// an empty selection has nothing to send, so neither hands off.
+    static func fallsBackToWeb(_ failure: Failure) -> Bool {
+        switch failure {
+        case .noProvider, .invalidEndpoint, .invalidRequest, .tooLarge,
+             .status, .invalidJSON, .noContent, .offline: return true
+        case .cancelled: return false
+        }
+    }
 
     /// The longest selection the feature will handle, in characters. A whole
     /// document picked with Cmd+A is not a selection this pill is for, and a

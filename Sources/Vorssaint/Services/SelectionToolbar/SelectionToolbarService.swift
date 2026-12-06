@@ -21,6 +21,12 @@ enum SelectionToolbarAIModel: Equatable {
     case result(answer: String, providerName: String, modelName: String, restored: Bool)
     /// A failure, in words with no endpoint detail and no credential.
     case failed(reason: String)
+    /// The prompt went to a web page instead, the rule for a provider that is
+    /// not configured or did not answer: `destination` is the page's host, and
+    /// `reason` is the provider's own failure in words. `pasted` is true once
+    /// the keystrokes that send the prompt have been posted; until then the
+    /// page is opening and the user may have to paste it themselves.
+    case handedOff(destination: String, reason: String, pasted: Bool)
 }
 
 /// The floating text-selection toolbar.
@@ -99,6 +105,9 @@ final class SelectionToolbarService: ObservableObject {
 
     /// The request the answer panel is showing, so Retry can send it again.
     private var lastRequest: (provider: SelectionToolbarSupport.Provider, prompt: String)?
+    /// The bar action the panel is answering for, so Retry can ask the same
+    /// question of the selection, the provider, and the page all over again.
+    private var lastAction: String?
     /// Whether the last capture put the user's clipboard back, for the answer
     /// panel's own line about the clipboard.
     private var lastCaptureRestored = true
@@ -151,8 +160,10 @@ final class SelectionToolbarService: ObservableObject {
         client.invalidate()
         testClient.invalidate()
         capture.stop()
+        SelectionToolbarWebHandoff.shared.cancel()
         replacement.cancel()
         lastRequest = nil
+        lastAction = nil
         pillVisible = false
         hovering = false
         content.expanded = false
@@ -399,19 +410,20 @@ final class SelectionToolbarService: ObservableObject {
             refusal = .cleaningMode
             return
         }
-        guard let placement = frames() else {
+        guard let placement = compactPillFrame() else {
             refusal = .noScreen
             return
         }
         refusal = .none
-        lastFrame = placement.compact
+        lastFrame = placement
         content.expanded = false
         content.selectedText = ""
         content.hovered = false
         hovering = false
         elapsedBeforeHover = 0
         pillVisible = true
-        pill.show(pillView(), frame: placement.compact)
+        pill.onHover = { [weak self] hovering in self?.setHovered(hovering) }
+        pill.show(pillView(), frame: placement)
         startExpiry()
     }
 
@@ -425,34 +437,32 @@ final class SelectionToolbarService: ObservableObject {
         )
     }
 
-    /// The pill's two frames, on the pointer's screen, in AppKit coordinates.
+    /// The compact pill's frame, on the pointer's screen, in AppKit coordinates.
     ///
     /// The drag is measured in a top-left space, which is how a downward drag
     /// reads as a positive distance; AppKit counts from the bottom. The pointer
     /// is converted into the top-left space whose zero is the top of the
-    /// highest screen, the pure geometry runs there, and both answers are
-    /// converted back. The bar's width is the width of the buttons the user
-    /// switched on, so the window is exactly as wide as the drawn bar.
-    private func frames() -> (compact: CGRect, expanded: CGRect, barWidth: CGFloat)? {
+    /// highest screen, the pure geometry runs there, and the answer is converted
+    /// back. Only the compact pill is computed here: the bar is grown from the
+    /// frame the pill is showing, not from a pointer that has moved onto it.
+    private func compactPillFrame() -> CGRect? {
         let pointer = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main else {
             return nil
         }
         let top = NSScreen.screens.map { $0.frame.maxY }.max() ?? screen.frame.maxY
         let pointerTopLeft = CGPoint(x: pointer.x, y: top - pointer.y)
-        let screenTopLeft = CGRect(x: screen.frame.minX,
-                                   y: top - screen.frame.maxY,
-                                   width: screen.frame.width,
-                                   height: screen.frame.height)
-        let barWidth = SelectionToolbarSupport.barWidth(groups: content.groups.map { group in
-            group.map { $0.id }
-        })
-        let compact = SelectionToolbarSupport.compactFrame(pointer: pointerTopLeft, screen: screenTopLeft)
-        let expanded = SelectionToolbarSupport.expandedFrame(compact: compact, barWidth: barWidth,
-                                                             screen: screenTopLeft)
-        return (SelectionToolbarSupport.cocoaFrame(compact, screenMaxY: top),
-                SelectionToolbarSupport.cocoaFrame(expanded, screenMaxY: top),
-                barWidth)
+        let compact = SelectionToolbarSupport.compactFrame(pointer: pointerTopLeft,
+                                                           screen: Self.topLeftSpace(screen, top: top))
+        return SelectionToolbarSupport.cocoaFrame(compact, screenMaxY: top)
+    }
+
+    /// A screen's rect in the top-left space whose zero is `top`.
+    private static func topLeftSpace(_ screen: NSScreen, top: CGFloat) -> CGRect {
+        CGRect(x: screen.frame.minX,
+               y: top - screen.frame.maxY,
+               width: screen.frame.width,
+               height: screen.frame.height)
     }
 
     private func setHovered(_ hovered: Bool) {
@@ -490,12 +500,42 @@ final class SelectionToolbarService: ObservableObject {
         startExpiry()
     }
 
-    /// Grows the window around the compact pill's centre, to the width the bar
-    /// needs, already clamped to the screen by the pure geometry.
+    /// Grows the pill into the bar of actions, in place.
+    ///
+    /// The pointer is never consulted here. The expansion fires because the
+    /// pointer is *on* the pill, so a frame recomputed from it would move the
+    /// window out from under the pointer, the hover would end on the spot, and
+    /// the bar would close in the moment it opened. The compact frame the pill
+    /// was shown at is the anchor: the bar grows around its centre and keeps its
+    /// top edge, so the pointer stays on the pill it is resting on.
+    ///
+    /// The content is rebuilt as well as the frame moved. `Content` is a value,
+    /// so setting `expanded` publishes on the service and changes nothing else:
+    /// the panel's SwiftUI tree is the one built when the pill was ordered out,
+    /// and a window that grows around a compact trigger draws a compact trigger
+    /// in a wide window, which is the pill with nowhere to go.
     private func expand() {
-        guard let placement = frames() else { return }
+        guard let frame = expandedBarFrame() else { return }
         content.expanded = true
-        pill.setFrame(placement.expanded)
+        pill.updateContent(pillView())
+        pill.setFrame(frame)
+    }
+
+    /// The bar's window frame, grown from the compact frame the pill is showing:
+    /// as wide as the buttons the user switched on, and clamped to the screen the
+    /// pill is on, in the same top-left space `compactPillFrame()` runs in.
+    private func expandedBarFrame() -> CGRect? {
+        let compact = lastFrame
+        guard compact.width > 1, compact.height > 1 else { return nil }
+        guard let screen = screenFor(point: CGPoint(x: compact.midX, y: compact.midY)) else { return nil }
+        let top = NSScreen.screens.map { $0.frame.maxY }.max() ?? screen.frame.maxY
+        let barWidth = SelectionToolbarSupport.barWidth(groups: content.groups.map { group in
+            group.map { $0.id }
+        })
+        let expanded = SelectionToolbarSupport.expandedFrame(compact: SelectionToolbarSupport.cocoaFrame(compact, screenMaxY: top),
+                                                             barWidth: barWidth,
+                                                             screen: Self.topLeftSpace(screen, top: top))
+        return SelectionToolbarSupport.cocoaFrame(expanded, screenMaxY: top)
     }
 
     private func screenFor(point: CGPoint) -> NSScreen? {
@@ -558,6 +598,7 @@ final class SelectionToolbarService: ObservableObject {
     func perform(action id: String) {
         let text = FeatureStrings.selectionToolbar(L10n.shared.language)
         hidePill()
+        lastAction = id
         guard !capture.isRunning else {
             captureNote = text.emptyResultText
             return
@@ -580,9 +621,13 @@ final class SelectionToolbarService: ObservableObject {
                 NSWorkspace.shared.open(url)
             }
         case SelectionToolbarSupport.aiMenuActionID:
-            captureSelected(keepsPasteboard: false) { [weak self] _, _ in
-                self?.showProviders()
-            }
+            // The AI button opens its own panel at once. It is the one button
+            // on the bar that does not need the selection to answer: the
+            // provider list and the prompt list are this app's own, and the
+            // text is asked for when a prompt is chosen. Gating it on the copy
+            // made a failed capture swallow the whole AI flow, so the button
+            // looked dead.
+            showProviders()
         default:
             if SelectionToolbarSupport.isWebAction(id) {
                 let sourceID = String(id.dropFirst("web.".count))
@@ -593,9 +638,17 @@ final class SelectionToolbarService: ObservableObject {
                 return
             }
             if SelectionToolbarSupport.isPromptAction(id) {
+                let text = FeatureStrings.selectionToolbar(L10n.shared.language)
                 captureSelected(keepsPasteboard: false) { [weak self] result, _ in
-                    guard let prompt = SelectionToolbarSupport.prompt(forAction: id) else { return }
-                    self?.run(prompt: prompt, text: result)
+                    guard let self,
+                          let prompt = SelectionToolbarSupport.prompt(forAction: id) else { return }
+                    self.run(prompt: prompt, text: result)
+                } onFail: { [weak self] reason in
+                    // The prompt asked for text and none came. Say it in the
+                    // panel, where the button's own surface is, rather than
+                    // writing a line on a page the pointer has already left.
+                    self?.ai = .failed(reason: Self.refusalWords(reason, text: text))
+                    self?.presentAnswerPanel()
                 }
                 return
             }
@@ -605,6 +658,14 @@ final class SelectionToolbarService: ObservableObject {
     /// The capture, with its honest outcome written to the page's line.
     private func captureSelected(keepsPasteboard: Bool,
                                  then: @escaping (String, SelectionToolbarCapture.Route) -> Void) {
+        captureSelected(keepsPasteboard: keepsPasteboard, then: then, onFail: nil)
+    }
+
+    /// The capture, with its honest outcome written to the page's line, and an
+    /// optional answer for the capture that produced nothing.
+    private func captureSelected(keepsPasteboard: Bool,
+                                 then: @escaping (String, SelectionToolbarCapture.Route) -> Void,
+                                 onFail: ((SelectionToolbarCapture.Reason) -> Void)?) {
         let text = FeatureStrings.selectionToolbar(L10n.shared.language)
         capture.run(originPID: originPID, keepsPasteboard: keepsPasteboard,
                     onText: { [weak self] result in
@@ -618,6 +679,7 @@ final class SelectionToolbarService: ObservableObject {
                     },
                     onFail: { [weak self] reason in
                         self?.captureNote = Self.refusalWords(reason, text: text)
+                        onFail?(reason)
                     })
     }
 
@@ -652,7 +714,7 @@ final class SelectionToolbarService: ObservableObject {
 
     /// Text the user asked to be copied, written by this app. The source mark
     /// is the app's own, so its clipboard history can attribute the copy.
-    private static func writeToPasteboard(_ text: String) {
+    static func writeToPasteboard(_ text: String) {
         GeneralPasteboardAccess.shared.async {
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
@@ -666,11 +728,20 @@ final class SelectionToolbarService: ObservableObject {
     private func showProviders() {
         let enabled = enabledProviders()
         guard !enabled.isEmpty else {
-            ai = .failed(reason: SelectionToolbarSupport.failureReason(.noProvider))
-            presentAnswerPanel()
+            // The rule: a provider that is not configured is not an answer. The
+            // prompt the user is reaching for is sent to the web page instead.
+            showProvidersMissing()
             return
         }
         ai = .providers(enabled)
+        presentAnswerPanel()
+    }
+
+    /// The AI panel with no provider to list. The panel is shown rather than
+    /// suppressed, so the ✨ button always has a surface, and the words on it
+    /// say what is missing.
+    private func showProvidersMissing() {
+        ai = .failed(reason: SelectionToolbarSupport.failureReason(.noProvider))
         presentAnswerPanel()
     }
 
@@ -687,19 +758,38 @@ final class SelectionToolbarService: ObservableObject {
 
     /// A prompt chosen: the request. A new request cancels the one in flight,
     /// so two answers never land on one panel.
+    ///
+    /// The text is asked for here when the panel was reached without a capture,
+    /// which is the normal path from the ✨ button: the provider list and the
+    /// prompt list need no text, so the selection is collected the moment a
+    /// prompt is pressed. The capture hands the keyboard back to the app that
+    /// owns the selection, so the panel can stay open while it asks.
     func choose(prompt id: String) {
         guard case .prompts(let provider, _) = ai,
               let prompt = SelectionToolbarSupport.prompt(id: id) else { return }
-        run(provider: provider, prompt: prompt, text: content.selectedText)
+        let text = FeatureStrings.selectionToolbar(L10n.shared.language)
+        let held = SelectionToolbarSupport.sanitizedSelectedText(content.selectedText)
+        guard held.isEmpty else {
+            run(provider: provider, prompt: prompt, text: held)
+            return
+        }
+        captureSelected(keepsPasteboard: false) { [weak self] captured, _ in
+            self?.run(provider: provider, prompt: prompt, text: captured)
+        } onFail: { [weak self] reason in
+            self?.ai = .failed(reason: Self.refusalWords(reason, text: text))
+            self?.presentAnswerPanel()
+        }
     }
 
     private func run(prompt: SelectionToolbarSupport.Prompt, text: String) {
+        let clean = SelectionToolbarSupport.sanitizedSelectedText(text)
+        let rendered = SelectionToolbarSupport.renderPrompt(template: prompt.template, text: clean)
         guard let provider = enabledProviders().first else {
-            ai = .failed(reason: SelectionToolbarSupport.failureReason(.noProvider))
-            presentAnswerPanel()
+            // No provider at all: the web page answers the prompt instead.
+            handOffToWeb(rendered: rendered, reason: .noProvider)
             return
         }
-        run(provider: provider, prompt: prompt, text: text)
+        run(provider: provider, prompt: prompt, text: clean)
     }
 
     private func run(provider: SelectionToolbarSupport.Provider,
@@ -734,7 +824,80 @@ final class SelectionToolbarService: ObservableObject {
                                   modelName: provider.model,
                                   restored: self.lastCaptureRestored)
             case .failure(let failure):
+                // The rule: a provider that is not there, is not an address,
+                // is disconnected, answered with an error, or answered with
+                // something that is not a reply does not get the last word.
+                // The prompt goes to the web page instead. A request the user
+                // cancelled is theirs, and nothing is opened for it.
+                if SelectionToolbarSupport.fallsBackToWeb(failure) {
+                    self.handOffToWeb(rendered: rendered, reason: failure)
+                    return
+                }
                 self.ai = .failed(reason: SelectionToolbarSupport.failureReason(failure))
+            }
+            self.presentAnswerPanel()
+        }
+    }
+
+    // MARK: - The web handoff
+    //
+    // The spoon kept its web route beside its local model, and used it without
+    // being asked. This app applies the same rule as the answer to a provider
+    // that is missing or failing: the same prompt, on the pasteboard, in the
+    // user's own browser, pasted and sent for them.
+
+    /// True when the handoff is switched on. It is on by default, because the
+    /// rule is the point of the AI buttons for a user with no local server.
+    private static func webFallbackEnabled() -> Bool {
+        UserDefaults.standard.object(forKey: DefaultsKey.selectionToolbarWebFallbackEnabled) as? Bool ?? true
+    }
+
+    /// The address the handoff opens, as the user typed it. Empty means the
+    /// built-in page.
+    private static func webFallbackAddress() -> String {
+        UserDefaults.standard.string(forKey: DefaultsKey.selectionToolbarWebFallbackURL) ?? ""
+    }
+
+    /// Sends the finished prompt `rendered` to the web page, because `reason`
+    /// says the provider could not.
+    ///
+    /// The privacy line is the same one the provider request carries: the page
+    /// is not this Mac, so text that reads like a credential is refused, not
+    /// sent. A handoff that is switched off, refused, or has no address to open
+    /// reports the provider's own failure, which is the true thing to say.
+    private func handOffToWeb(rendered: String, reason: SelectionToolbarSupport.Failure) {
+        let strings = FeatureStrings.selectionToolbar(L10n.shared.language)
+        let clean = SelectionToolbarSupport.sanitizedSelectedText(rendered)
+        guard !clean.isEmpty else {
+            ai = .failed(reason: SelectionToolbarSupport.failureReason(.noContent))
+            presentAnswerPanel()
+            return
+        }
+        guard Self.webFallbackEnabled() else {
+            ai = .failed(reason: SelectionToolbarSupport.failureReason(reason))
+            presentAnswerPanel()
+            return
+        }
+        guard let url = SelectionToolbarSupport.webFallbackURL(Self.webFallbackAddress()) else {
+            ai = .failed(reason: SelectionToolbarSupport.failureReason(.invalidEndpoint))
+            presentAnswerPanel()
+            return
+        }
+        if ClipboardHistorySensitiveText.looksSensitive(clean) {
+            ai = .failed(reason: strings.privacyFooter)
+            presentAnswerPanel()
+            return
+        }
+        let destination = url.host ?? url.absoluteString
+        let words = SelectionToolbarSupport.failureReason(reason)
+        // Say it is opening before it opens: the page is a browser, and a
+        // browser takes seconds. The line changes when the paste is posted.
+        ai = .handedOff(destination: destination, reason: words, pasted: false)
+        presentAnswerPanel()
+        SelectionToolbarWebHandoff.shared.open(url: url, text: clean) { [weak self] posted in
+            guard let self else { return }
+            if case .handedOff(let held, let reason, _) = self.ai, held == destination, reason == words {
+                self.ai = .handedOff(destination: held, reason: reason, pasted: posted)
             }
             self.presentAnswerPanel()
         }
@@ -776,12 +939,20 @@ final class SelectionToolbarService: ObservableObject {
 
     func closeAI() {
         client.cancel()
+        SelectionToolbarWebHandoff.shared.cancel()
         lastRequest = nil
         ai = nil
         answerPanel.dismiss()
     }
 
+    /// The panel's own “try again”: the same bar action asked over, from the
+    /// selection to the provider to the page, and the one request the panel is
+    /// showing when no bar action is behind it.
     func retry() {
+        if let id = lastAction {
+            perform(action: id)
+            return
+        }
         guard let last = lastRequest else { return }
         ai = .working(providerName: last.provider.name)
         presentAnswerPanel()
@@ -794,6 +965,10 @@ final class SelectionToolbarService: ObservableObject {
                                   modelName: last.provider.model,
                                   restored: self.lastCaptureRestored)
             case .failure(let failure):
+                if SelectionToolbarSupport.fallsBackToWeb(failure) {
+                    self.handOffToWeb(rendered: last.prompt, reason: failure)
+                    return
+                }
                 self.ai = .failed(reason: SelectionToolbarSupport.failureReason(failure))
             }
             self.presentAnswerPanel()
@@ -812,12 +987,31 @@ final class SelectionToolbarService: ObservableObject {
     /// it. The transient paste owns the snapshot, the restore and the history
     /// suppression, and the select-all goes in just before its keystroke so the
     /// field's own text is what is replaced.
+    ///
+    /// The panel is ordered out with no fade, and the app that owns the text is
+    /// put back in front, before the paste is asked for: this panel can become
+    /// key, so a window still fading out at the top of the screen is a window
+    /// the synthetic keystrokes could land in.
     func replaceWithAnswer() {
         guard case .result(let answer, _, _, _) = ai, !answer.isEmpty else { return }
         closeAI()
+        answerPanel.removeImmediately()
+        handFocusToOriginApp()
         _ = TransientPaste.shared.paste(answer, willPostShortcut: {
             SelectionToolbarKeystrokes.command(SelectionToolbarKeystrokes.selectAllKey, duration: 0.04)
         })
+    }
+
+    /// Gives the keyboard to the application that owned the selection, when this
+    /// app is the one standing in front of it. Every synthetic keystroke this
+    /// feature sends needs an app to land in, and a bar that can become key is
+    /// an app that can be in the way.
+    private func handFocusToOriginApp() {
+        let own = ProcessInfo.processInfo.processIdentifier
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        guard originPID > 0, originPID != own, front == own,
+              let app = NSRunningApplication(processIdentifier: originPID) else { return }
+        app.activate(options: [])
     }
 
     // MARK: - Replace mode, the panel side
@@ -859,7 +1053,14 @@ final class SelectionToolbarService: ObservableObject {
     }
 
     func applyReplacement() {
+        // The chooser is ordered out with no fade for the same reason the answer
+        // panel is: its keystrokes are about to go to the app underneath, and a
+        // window still fading out at the top of the screen is a window they can
+        // land in. The session itself is applied first, so it is not cancelled
+        // out from under the answer being pasted.
+        handFocusToOriginApp()
         replacement.applySelected()
+        replacementPanel.removeImmediately()
     }
 
     func closeReplacement() {
@@ -943,6 +1144,73 @@ enum SelectionToolbarRefusal: Equatable {
     case secureInput
     case cleaningMode
     case noScreen
+}
+
+/// The web half of the AI rule: open a chat page and send the prompt to it.
+///
+/// The spoon kept this route beside its local model and used it without being
+/// asked: put the whole prompt on the pasteboard, open the page in the user's
+/// own browser, and post Cmd+V and Return once the browser has come forward.
+/// The waits are the spoon's, and they are long because a browser cold-starts;
+/// a page that opens slower than the paste is the ordinary reason the automatic
+/// paste misses, which is why the prompt stays on the clipboard for the user to
+/// paste themselves.
+///
+/// Three things the spoon learned the hard way are kept here. The timers are
+/// held until the handoff ends, so a paste scheduled for a page the user has
+/// already left is not fired at whatever window is in front. A newer handoff,
+/// a closed panel, and a feature switched off all cancel the one in flight, and
+/// a cancelled handoff's keystrokes are dropped by its generation. And the
+/// prompt is the finished text: the app sends nothing to the page that the
+/// provider was not also allowed to see.
+final class SelectionToolbarWebHandoff {
+    static let shared = SelectionToolbarWebHandoff()
+
+    private var work: [DispatchWorkItem] = []
+    /// Bumped by every handoff and every cancel. A step that arrives after its
+    /// own generation is dropped, which is what stops a stale paste landing in
+    /// the user's new window.
+    private var generation = 0
+
+    /// Opens `url` with `text` on the clipboard, then posts Cmd+V and Return.
+    /// `onPaste` reports whether the paste was posted, so the panel can say
+    /// what it did and what is left for the user.
+    func open(url: URL, text: String, onPaste: @escaping (Bool) -> Void) {
+        cancel()
+        generation &+= 1
+        let started = generation
+        SelectionToolbarService.writeToPasteboard(text)
+        NSWorkspace.shared.open(url)
+        schedule(SelectionToolbarSupport.webFallbackOpenDelay, started) { [weak self] in
+            guard let self, self.generation == started else { return }
+            let posted = SelectionToolbarKeystrokes.command(SelectionToolbarKeystrokes.pasteKey, duration: 0.08)
+            onPaste(posted)
+            guard posted else { return }
+            self.schedule(SelectionToolbarSupport.webFallbackReturnDelay, started) {
+                _ = SelectionToolbarKeystrokes.plain(SelectionToolbarKeystrokes.returnKey, duration: 0.08)
+            }
+        }
+    }
+
+    /// Ends the handoff in flight and drops its keystrokes. Called when the
+    /// panel closes, when a newer handoff starts, and when the feature is torn
+    /// down.
+    func cancel() {
+        generation &+= 1
+        for item in work { item.cancel() }
+        work.removeAll()
+    }
+
+    private func schedule(_ delay: TimeInterval, _ started: Int, _ action: @escaping () -> Void) {
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.generation == started else { return }
+            action()
+        }
+        work.append(item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    private init() {}
 }
 
 /// The result of the settings page's test button.

@@ -129,10 +129,41 @@ struct SelectionToolbarAIView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         case .failed(let reason):
-            Text(reason)
-                .font(.system(size: 12))
-                .foregroundStyle(.orange)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(reason)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(text.webFallbackFooter)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        case .handedOff(let destination, let reason, let pasted):
+            // The rule answered: the provider did not, and the page did. The
+            // panel names the provider's failure, the page it opened, and what
+            // is left for the user, because a browser that opens slower than
+            // the paste leaves the prompt sitting on the clipboard.
+            VStack(alignment: .leading, spacing: 6) {
+                Text(reason)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Image(systemName: "safari")
+                    Text("\(text.webFallbackOpened) \(destination)")
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Text(pasted ? text.webFallbackSent : text.webFallbackPasteHint)
+                    .font(.system(size: 12))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(text.webFallbackFooter)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -147,6 +178,14 @@ struct SelectionToolbarAIView: View {
                 Button(text.cancelAction, action: onClose)
                     .buttonStyle(.borderless)
             case .failed:
+                Button(text.retryAction, action: onRetry)
+                Spacer(minLength: 8)
+                Button(text.cancelAction, action: onClose)
+                    .buttonStyle(.borderless)
+            case .handedOff:
+                // "Try again" asks the same question of the selection, the
+                // provider, and the page: a page that was still opening is the
+                // common reason for a second run.
                 Button(text.retryAction, action: onRetry)
                 Spacer(minLength: 8)
                 Button(text.cancelAction, action: onClose)

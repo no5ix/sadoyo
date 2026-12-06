@@ -255,5 +255,40 @@ enum SelectionToolbarFeatureTests {
                      "the chat endpoint is built on the provider's own base path")
         suite.expect(SelectionToolbarSupport.maxProviders == 6,
                      "the provider list is bounded")
+
+        // The web handoff: the answer for a provider that is not configured, or
+        // that failed, disconnected, or answered with an error.
+        suite.expect(SelectionToolbarSupport.webFallbackURL("")?.absoluteString
+                        == SelectionToolbarSupport.defaultWebFallbackURL,
+                     "an empty address box opens the page the original opened")
+        suite.expect(SelectionToolbarSupport.webFallbackURL("https://chatgpt.com/")?.host == "chatgpt.com",
+                     "the address the user typed is the address opened")
+        suite.expect(SelectionToolbarSupport.webFallbackURL("not a url") == nil,
+                     "a half-typed address is refused, never opened")
+        suite.expect(SelectionToolbarSupport.fallsBackToWeb(.noProvider)
+                        && SelectionToolbarSupport.fallsBackToWeb(.offline)
+                        && SelectionToolbarSupport.fallsBackToWeb(.status(503))
+                        && SelectionToolbarSupport.fallsBackToWeb(.invalidEndpoint)
+                        && SelectionToolbarSupport.fallsBackToWeb(.invalidJSON)
+                        && SelectionToolbarSupport.fallsBackToWeb(.noContent),
+                     "a missing provider, a disconnect and a bad answer all hand off")
+        suite.expect(!SelectionToolbarSupport.fallsBackToWeb(.cancelled),
+                     "a request the user cancelled opens no page")
+        suite.expect(SelectionToolbarSupport.webFallbackOpenDelay >= 3
+                        && SelectionToolbarSupport.webFallbackReturnDelay >= 0.5,
+                     "the browser gets seconds to come forward before the paste")
+
+        // A capture is a chain of scheduled steps, and its lock refuses every
+        // later button while it runs: the watchdog has to outlast an honest
+        // capture, and be short enough that one lost answer does not silence
+        // the bar for the rest of the session.
+        suite.expect(SelectionToolbarSupport.captureWatchdog
+                        > SelectionToolbarSupport.captureKeystrokeDelay
+                        + SelectionToolbarSupport.captureFirstReadDelay
+                        + 2 * SelectionToolbarSupport.captureRetryDelay
+                        + SelectionToolbarSupport.accessibilityReadTimeout,
+                     "the watchdog outlasts every honest step of a capture")
+        suite.expect(SelectionToolbarSupport.captureWatchdog <= 10,
+                     "a capture that never answers is given up on, not waited on")
     }
 }

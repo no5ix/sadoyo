@@ -1035,6 +1035,13 @@ enum DefaultsKey {
     /// notification, and the page says where it is stored.
     static let selectionToolbarProviders = "selectionToolbarProviders"
     static let selectionToolbarProviderTimeoutSeconds = "selectionToolbarProviderTimeoutSeconds"
+    /// The web handoff: the page the toolbar opens when no AI provider is
+    /// enabled, or a provider fails, disconnects, or answers with an error. An
+    /// empty value means the built-in address. Only an address lives here: the
+    /// prompt travels to that page through the user's own browser, and a key
+    /// for it is the browser's own business, never this app's.
+    static let selectionToolbarWebFallbackEnabled = "selectionToolbarWebFallbackEnabled"
+    static let selectionToolbarWebFallbackURL = "selectionToolbarWebFallbackURL"
 
     // Maximizing an app's first window as it launches.
     static let appAutoMaximizeEnabled = "appAutoMaximizeEnabled"
@@ -1391,6 +1398,8 @@ enum Defaults {
         DefaultsKey.selectionToolbarWebSearchEnabled: true,
         DefaultsKey.selectionToolbarReplaceModeEnabled: false,
         DefaultsKey.selectionToolbarProviderTimeoutSeconds: 120,
+        DefaultsKey.selectionToolbarWebFallbackEnabled: true,
+        DefaultsKey.selectionToolbarWebFallbackURL: SelectionToolbarSupport.defaultWebFallbackURL,
         DefaultsKey.appAutoMaximizeEnabled: false,
         DefaultsKey.appAutoMaximizeApps: AppAutoMaximizeSupport.defaultBundleIDs,
         DefaultsKey.previewSize: "normal",

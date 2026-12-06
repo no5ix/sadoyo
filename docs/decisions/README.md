@@ -50,3 +50,4 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0015. X Clipboard History captures by change count, and never stops to paste
 - 0016. The selection toolbar reads a selection by borrowing the pasteboard and giving it back
 - 0017. The Splash reading starts when Sadoyo starts
+- 0018. The selection toolbar hands a failing AI prompt to a web page

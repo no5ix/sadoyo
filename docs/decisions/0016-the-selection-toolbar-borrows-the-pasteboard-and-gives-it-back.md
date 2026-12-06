@@ -13,8 +13,8 @@
   on the way back, a panel that steals focus so the keystroke lands in the
   panel, a field selected and overwritten while the user was reading something
   else, and an AI provider key sitting in a log line.
-- Decision: The toolbar borrows the pasteboard under an ownership check, never
-  becomes key, and ships its destructive mode off.
+- Decision: The toolbar borrows the pasteboard under an ownership check, hands
+  focus back before every keystroke, and ships its destructive mode off.
   - **The copy is owned, checked, and returned.** `SelectionToolbarCapture`
     snapshots the pasteboard as `NSPasteboardItem`s plus its `changeCount` on
     `GeneralPasteboardAccess.shared`, sends Command+C, and only treats the
@@ -22,11 +22,23 @@
     every path, including `.concealed` (a copy the feature did not cause),
     `.notText`, and `.noSelection`. A pasteboard that cannot be snapshotted
     whole is not touched, because a partial restore is worse than no copy.
-  - **The panel is never key.** `SelectionToolbarPanel` extends `OverlayPanel`
-    and is nonactivating, so the frontmost application keeps focus and Command+C
-    reaches it. The bar appears 4 px of drag after the drag settles, with a
-    0.12 s show delay and a 3 s visible timeout, and it hides on pointer exit
-    and on application change.
+    One capture is bounded by `captureWatchdog`, and a capture older than that
+    watchdog is taken over rather than refused: every step of a capture is
+    scheduled, so a lost answer with no bound would silence the bar for the rest
+    of the session.
+  - **The panel is nonactivating, and key only inside this app.**
+    `SelectionToolbarPanel` extends `OverlayPanel` and is `.nonactivatingPanel`,
+    so pressing a button never activates this app, and the frontmost application
+    keeps application-level focus, its caret, and its selection. It does become
+    key: every control on these surfaces is a SwiftUI `Button`, and a SwiftUI
+    control in a window that cannot become key does not reliably report its
+    click, which is the "I pressed it and nothing happened" this record used to
+    cause. The cost is paid where it is owed — `handFocusBack` gives the keyboard
+    to the application that owns the selection before Command+C,
+    `cutInOriginApp` does it before Command+X, and the answer and replacement
+    surfaces are ordered out with no fade before a paste. The bar appears 4 px of
+    drag after the drag settles, with a 0.12 s show delay and a 3 s visible
+    timeout, and it hides on pointer exit and on application change.
   - **Replace mode ships off.** `selectionToolbarReplaceModeEnabled` defaults to
     false. Selecting the field of the application behind the panel and typing
     the AI answer over it is the one action in this feature that can destroy
@@ -51,3 +63,9 @@
   deliberate choice; a key stays in one preference. Cost: reading a selection
   is a synthetic Command+C, so an application that refuses to copy gives
   `.noSelection`, and the toolbar shows a reason rather than a fake answer.
+- Update (this branch): the AI ✨ button no longer waits on a capture — it opens
+  the provider panel at once, and the text is collected when a prompt is chosen,
+  because gating the whole AI flow on one copy made the button look dead. The
+  rule for a provider that is missing, disconnected, or answering with an error
+  is recorded in
+  [0018](0018-the-selection-toolbar-hands-a-failing-ai-prompt-to-a-web-page.md).

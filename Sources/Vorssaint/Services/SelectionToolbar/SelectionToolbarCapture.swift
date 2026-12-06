@@ -16,16 +16,30 @@ enum SelectionToolbarKeystrokes {
     static let copyKey = CGKeyCode(kVK_ANSI_C)
     static let cutKey = CGKeyCode(kVK_ANSI_X)
     static let selectAllKey = CGKeyCode(kVK_ANSI_A)
+    static let pasteKey = CGKeyCode(kVK_ANSI_V)
+    static let returnKey = CGKeyCode(kVK_Return)
 
     /// A Command key stroke of one key, released after `duration`. The spoon
     /// used 0.02 for a copy and 0.04 for a select-all, which is the difference
     /// between a field registering the chord and not.
     @discardableResult
     static func command(_ key: CGKeyCode, duration: TimeInterval = 0.02) -> Bool {
+        post(key, flags: .maskCommand, duration: duration)
+    }
+
+    /// A key stroke with no modifiers, for the Return that sends a prompt the
+    /// page has just been given.
+    @discardableResult
+    static func plain(_ key: CGKeyCode, duration: TimeInterval = 0.02) -> Bool {
+        post(key, flags: [], duration: duration)
+    }
+
+    @discardableResult
+    private static func post(_ key: CGKeyCode, flags: CGEventFlags, duration: TimeInterval) -> Bool {
         guard let down = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: true),
               let up = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: false) else { return false }
-        down.flags = .maskCommand
-        up.flags = .maskCommand
+        down.flags = flags
+        up.flags = flags
         down.post(tap: .cghidEventTap)
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0.01, duration)) {
             up.post(tap: .cghidEventTap)
@@ -91,6 +105,13 @@ final class SelectionToolbarCapture {
     private(set) var isRunning = false
     private var generation = 0
     private var work: [DispatchWorkItem] = []
+    /// When the capture in flight started, in system uptime. A capture whose
+    /// steps are all scheduled has no thread to watch it: if its answer never
+    /// arrives, its lock would refuse every later button as busy for the rest
+    /// of the session, which is what turns one lost answer into a toolbar that
+    /// does nothing. Past the watchdog the lock is stale and a new capture
+    /// takes it over.
+    private var startedAt: TimeInterval = 0
     /// True for a capture whose caller keeps the copy on the pasteboard, which
     /// is the Copy button: the user asked for that text to be copied.
     private var keepsPasteboard = false
@@ -105,24 +126,41 @@ final class SelectionToolbarCapture {
     /// whatever is in front later. `keepsPasteboard` marks the Copy button.
     func run(originPID: pid_t, keepsPasteboard: Bool,
              onText: @escaping TextHandler, onFail: @escaping FailHandler) {
-        if isRunning {
+        if isRunning, ProcessInfo.processInfo.systemUptime - startedAt < SelectionToolbarSupport.captureWatchdog {
             onFail(.busy)
             return
         }
+        if isRunning { cancel() }
         cancel()
         isRunning = true
+        startedAt = ProcessInfo.processInfo.systemUptime
         self.originPID = originPID
         self.keepsPasteboard = keepsPasteboard
         self.onText = onText
         self.onFail = onFail
         generation &+= 1
         let started = generation
+        armWatchdog(started)
 
         guard SelectionToolbarKeystrokes.canPost() else {
             finishFailure(.noKeystroke)
             return
         }
 
+        // Hand the keyboard back before the stroke is asked for. The bar is a
+        // non-activating panel, so pressing one of its buttons never activates
+        // this app and the app that owns the selection usually stays in front;
+        // when this app is the frontmost one, the stroke would otherwise be
+        // answered by this app's own window, which has nothing to copy, and the
+        // capture would report a selection that is really the user's.
+        handFocusBack(originPID, started: started) { [weak self] in
+            guard let self, self.generation == started, self.isRunning else { return }
+            self.readPasteboard(started: started)
+        }
+    }
+
+    /// The snapshot of the user's clipboard, then the stroke, then the reads.
+    private func readPasteboard(started: Int) {
         // Snapshot first, on the shared pasteboard lane: promised data can
         // block a read, and every read in the app shares that lane so two
         // features never take turns on the same pasteboard.
@@ -145,6 +183,30 @@ final class SelectionToolbarCapture {
         }
     }
 
+    /// Gives the keyboard to the app that owns the selection, and gives it the
+    /// settle the cut action uses for the same reason. Only needed when this
+    /// app is the one standing in front: otherwise the owner is already in
+    /// front and the stroke has nowhere else to go.
+    private func handFocusBack(_ pid: pid_t, started: Int, then: @escaping () -> Void) {
+        let own = ProcessInfo.processInfo.processIdentifier
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        guard pid > 0, pid != own, front == own,
+              let app = NSRunningApplication(processIdentifier: pid) else {
+            then()
+            return
+        }
+        app.activate(options: [])
+        schedule(SelectionToolbarSupport.captureKeystrokeDelay, started, then)
+    }
+
+    /// Ends a capture that outlived its own steps.
+    private func armWatchdog(_ started: Int) {
+        schedule(SelectionToolbarSupport.captureWatchdog, started) { [weak self] in
+            guard let self, self.isRunning, self.generation == started else { return }
+            self.finishFailure(.cancelled)
+        }
+    }
+
     /// Ends a capture: its pending reads are cancelled and their answers
     /// dropped. Called when the feature is switched off, the panel closes, or
     /// a session is superseded.
@@ -160,6 +222,7 @@ final class SelectionToolbarCapture {
         onText = nil
         onFail = nil
         isRunning = false
+        startedAt = 0
         keepsPasteboard = false
     }
 

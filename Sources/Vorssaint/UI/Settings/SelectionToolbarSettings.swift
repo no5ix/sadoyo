@@ -29,6 +29,9 @@ struct SelectionToolbarSettings: View {
     @AppStorage(DefaultsKey.selectionToolbarWebSearchEnabled) private var webSearchEnabled = true
     @AppStorage(DefaultsKey.selectionToolbarReplaceModeEnabled) private var replaceModeEnabled = false
     @AppStorage(DefaultsKey.selectionToolbarProviders) private var savedProviders = ""
+    @AppStorage(DefaultsKey.selectionToolbarWebFallbackEnabled) private var webFallbackEnabled = true
+    @AppStorage(DefaultsKey.selectionToolbarWebFallbackURL)
+    private var webFallbackURL = SelectionToolbarSupport.defaultWebFallbackURL
     @AppStorage(DefaultsKey.selectionToolbarProviderTimeoutSeconds)
     private var defaultTimeout = SelectionToolbarSupport.defaultTimeoutSeconds
 
@@ -91,6 +94,32 @@ struct SelectionToolbarSettings: View {
             .disabled(!enabled)
 
             providersSection
+
+            // The rule for a provider that is missing or failing: the prompt
+            // goes to a chat page in the user's own browser. Only an address
+            // is stored here. The page's own sign-in, and any key for it, are
+            // the browser's business and never this app's.
+            Section(text.webFallbackTitle) {
+                Toggle(text.webFallbackEnable, isOn: $webFallbackEnabled)
+                HStack {
+                    TextField(text.webFallbackURLTitle, text: $webFallbackURL)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 320)
+                        .disabled(!webFallbackEnabled)
+                    Button("Doubao") {
+                        webFallbackURL = SelectionToolbarSupport.defaultWebFallbackURL
+                    }
+                    .disabled(!webFallbackEnabled)
+                    Button("ChatGPT") {
+                        webFallbackURL = SelectionToolbarSupport.chatGPTWebFallbackURL
+                    }
+                    .disabled(!webFallbackEnabled)
+                }
+                Text(text.webFallbackFooter)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .disabled(!enabled)
 
             Section {
                 Toggle(text.replaceModeEnable, isOn: $replaceModeEnabled)

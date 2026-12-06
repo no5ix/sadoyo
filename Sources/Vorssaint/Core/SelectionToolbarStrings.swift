@@ -64,6 +64,19 @@ struct SelectionToolbarStrings {
     let noSelectionText: String
     let privacyFooter: String
     let secureInputFooter: String
+
+    // The web handoff: the page opened when the provider is missing or did not
+    // answer. They are `var` with the English words, because a `let` that
+    // already has a value is left out of the memberwise initialiser and the
+    // locales below have to be able to name them; a language that has not been
+    // written up keeps the English line, which says something true.
+    var webFallbackTitle: String = "Web AI fallback"
+    var webFallbackEnable: String = "Open ChatGPT or Doubao when the AI provider fails"
+    var webFallbackURLTitle: String = "Fallback address"
+    var webFallbackFooter: String = "When no AI provider is enabled, or a provider fails, disconnects, or answers with an error, the same prompt is sent to this address instead: the page opens in your browser, the prompt is put on your clipboard, and Cmd+V and Return are sent for you. Your selection goes to that website, so text that reads like a credential is never sent."
+    var webFallbackOpened: String = "Opened"
+    var webFallbackPasteHint: String = "Press Cmd+V to paste the prompt, then Return."
+    var webFallbackSent: String = "The prompt was pasted and sent."
 }
 
 extension FeatureStrings {
@@ -127,8 +140,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "Request timeout",
         timeoutFooter: "The seconds a request waits for this provider, from 5 to 300. A request is cancelled when the panel closes, when this feature is switched off, and when a newer request starts.",
         modelTitle: "Model",
-        modelFooter: "Your selection goes only to the server address and model listed here.",
-        panelFooter: "The bar is a floating window. It does not activate this app, it does not take the keyboard, and it hides when focus moves away.",
+        modelFooter: "Your selection goes to the server address and model listed here, and to the web page below when no AI provider is enabled or a provider fails.",
+        panelFooter: "The bar is a floating window. It does not activate this app, it hands the keyboard back to your text before it sends a keystroke, and it hides when focus moves away.",
         loadingText: "Working.",
         emptyResultText: "No text came back.",
         cancelAction: "Close",
@@ -177,8 +190,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "Tempo da solicitação",
         timeoutFooter: "Os segundos que uma solicitação espera deste provedor, de 5 a 300. A solicitação é cancelada quando o painel fecha, quando o recurso é desligado e quando uma solicitação mais nova começa.",
         modelTitle: "Modelo",
-        modelFooter: "Sua seleção vai apenas para o endereço de servidor e o modelo listados aqui.",
-        panelFooter: "A barra é uma janela flutuante. Ela não ativa este app, não toma o teclado e se esconde quando o foco muda.",
+        modelFooter: "O texto selecionado vai para o endereço e o modelo listados aqui, e para a página web abaixo quando nenhum provedor de IA está ativo ou um provedor falha.",
+        panelFooter: "A barra é uma janela flutuante. Ela não ativa este app, devolve o teclado ao seu texto antes de enviar uma tecla e se esconde quando o foco muda.",
         loadingText: "Trabalhando.",
         emptyResultText: "Nenhum texto voltou.",
         cancelAction: "Fechar",
@@ -186,7 +199,14 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "Seu clipboard foi restaurado.",
         noSelectionText: "Nada estava selecionado, então nada foi lido.",
         privacyFooter: "Texto que um app marca como segredo nunca é lido. Texto que parece credencial nunca é enviado a um servidor fora deste Mac.",
-        secureInputFooter: "Enquanto a entrada segura está ativa, em um campo de senha ou na tela de login, a barra fica de fora: o macOS descarta as teclas sintéticas de que este recurso precisa."
+        secureInputFooter: "Enquanto a entrada segura está ativa, em um campo de senha ou na tela de login, a barra fica de fora: o macOS descarta as teclas sintéticas de que este recurso precisa.",
+        webFallbackTitle: "Alternância para IA web",
+        webFallbackEnable: "Abrir ChatGPT ou Doubao quando o provedor de IA falhar",
+        webFallbackURLTitle: "Endereço alternativo",
+        webFallbackFooter: "Quando nenhum provedor de IA está ativo, ou quando um provedor falha, fica desconectado ou responde com um erro, o mesmo prompt é enviado para este endereço: a página abre no seu navegador, o prompt é colocado na sua área de transferência e Cmd+V e Return são enviados por você. O texto selecionado vai para esse site, então um texto que parece uma credencial nunca é enviado.",
+        webFallbackOpened: "Aberto",
+        webFallbackPasteHint: "Pressione Cmd+V para colar o prompt e depois Return.",
+        webFallbackSent: "O prompt foi colado e enviado."
     )
 
     static let tr = SelectionToolbarStrings(
@@ -227,8 +247,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "İstek süresi",
         timeoutFooter: "Bu sağlayıcının isteği bekleyeceği saniye, 5 ile 300 arası. İstek panel kapanınca, özellik kapatılınca ve daha yeni bir istek başlayınca iptal edilir.",
         modelTitle: "Model",
-        modelFooter: "Seçiminiz yalnızca burada yazılı sunucu adresine ve modele gider.",
-        panelFooter: "Çubuk yüzen bir penceredir. Uygulamayı öne getirmez, klavyeyi almaz, odak gidince gizlenir.",
+        modelFooter: "Metniniz burada listelenen adres ve modele, hiçbir yapay zekâ sağlayıcısı etkin olmadığında ya da bir sağlayıcı başarısız olduğunda aşağıdaki web sayfasına gider.",
+        panelFooter: "Çubuk yüzen bir penceredir; bu uygulamayı etkinleştirmez, bir tuş göndermeden önce klavyeyi metninize geri verir ve odak deşişince gizlenir.",
         loadingText: "Çalışıyor.",
         emptyResultText: "Metin döndü.",
         cancelAction: "Kapat",
@@ -236,7 +256,14 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "Pano eski durumuna getirildi.",
         noSelectionText: "Seçili bir şey yoktu, bu yüzden bir şey okunmadı.",
         privacyFooter: "Bir uygulamanın gizli işaretlediği metin hiç okunmaz. Kimlik bilgisi gibi görünen metin bu Mac dışındaki bir sunucuya hiç gönderilmez.",
-        secureInputFooter: "Güvenli girdi açıkken, bir parola alanında ya da oturum penceresinde, çubuk gelmez: macOS bu özelliğin gerektirdiği yapay tuşları düşürür."
+        secureInputFooter: "Güvenli girdi açıkken, bir parola alanında ya da oturum penceresinde, çubuk gelmez: macOS bu özelliğin gerektirdiği yapay tuşları düşürür.",
+        webFallbackTitle: "Web AI yedek yolu",
+        webFallbackEnable: "Yapay zekâ sağlayıcısı başarısız olduğunda ChatGPT veya Doubao aç",
+        webFallbackURLTitle: "Yedek adres",
+        webFallbackFooter: "Hiçbir yapay zekâ sağlayıcısı etkin olmadığında ya da bir sağlayıcı başarısız olduğunda, bağlantı koptuğunda veya hata döndürdüğünde aynı istek bu adrese gönderilir: sayfa tarayıcınızda açılır, istek panonuza konur ve Cmd+V ile Return sizin için gönderilir. Metniniz bu web sitesine gider; kimlik bilgisi gibi görünen metin asla gönderilmez.",
+        webFallbackOpened: "Açıldı",
+        webFallbackPasteHint: "İsteği yapıştırmak için Cmd+V, ardından Return tuşuna basın.",
+        webFallbackSent: "İstek yapıştırıldı ve gönderildi."
     )
 
     static let ru = SelectionToolbarStrings(
@@ -277,8 +304,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "Тайм-аут запроса",
         timeoutFooter: "Секунды ожидания ответа от этого провайдера, от 5 до 300. Запрос отменяется при закрытии панели, при выключении функции и при начале нового запроса.",
         modelTitle: "Модель",
-        modelFooter: "Ваше выделение уходит только на указанный адрес сервера и модель.",
-        panelFooter: "Панель это плавающее окно. Она не активирует приложение, не забирает клавиатуру и скрывается при потере фокуса.",
+        modelFooter: "Ваш текст уходит на адрес и модель, указанные здесь, и на веб-страницу ниже, когда ни один поставщик ИИ не включён или поставщик не работает.",
+        panelFooter: "Панель — это плавающее окно. Она не активирует это приложение, возвращает клавиатуру вашему тексту перед отправкой нажатия и скрывается при смене фокуса.",
         loadingText: "Обрабатываем.",
         emptyResultText: "Текст не вернулся.",
         cancelAction: "Закрыть",
@@ -286,7 +313,14 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "Буфер обмена восстановлен.",
         noSelectionText: "Выделения не было, поэтому ничего не прочитано.",
         privacyFooter: "Текст, помеченный приложением как секрет, не читается. Текст, похожий на учётные данные, не отправляется на сервер вне этого Mac.",
-        secureInputFooter: "Пока включён защищённый ввод, в поле пароля или в окне входа, панель не появляется: macOS отбрасывает синтетические нажатия, нужные этой функции."
+        secureInputFooter: "Пока включён защищённый ввод, в поле пароля или в окне входа, панель не появляется: macOS отбрасывает синтетические нажатия, нужные этой функции.",
+        webFallbackTitle: "Резервный веб-ИИ",
+        webFallbackEnable: "Открывать ChatGPT или Doubao, если поставщик ИИ не работает",
+        webFallbackURLTitle: "Запасный адрес",
+        webFallbackFooter: "Когда ни один поставщик ИИ не включён, или поставщик ошибается, отключается или отвечает ошибкой, тот же запрос отправляется на этот адрес: страница открывается в браузере, запрос помещается в буфер обмена, а Cmd+V и Return отправляются за вас. Ваш текст уходит на этот сайт, поэтому текст, похожий на учётные данные, не отправляется никогда.",
+        webFallbackOpened: "Открыто",
+        webFallbackPasteHint: "Нажмите Cmd+V, чтобы вставить запрос, затем Return.",
+        webFallbackSent: "Запрос вставлен и отправлен."
     )
 
     static let es = SelectionToolbarStrings(
@@ -327,8 +361,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "Espera de la solicitud",
         timeoutFooter: "Los segundos que una solicitud espera a este proveedor, de 5 a 300. La solicitud se cancela cuando se cierra el panel, cuando se apaga la función y cuando empieza una solicitud más nueva.",
         modelTitle: "Modelo",
-        modelFooter: "Tu selección solo va a la dirección del servidor y al modelo listados aquí.",
-        panelFooter: "La barra es una ventana flotante. No activa esta aplicación, no toma el teclado y se oculta cuando el foco se va.",
+        modelFooter: "El texto seleccionado va a la dirección y el modelo listados aquí, y a la página web de abajo cuando ningún proveedor de IA está activado o un proveedor falla.",
+        panelFooter: "La barra es una ventana flotante. No activa esta app, devuelve el teclado a tu texto antes de enviar una tecla y se oculta cuando cambia el foco.",
         loadingText: "Trabajando.",
         emptyResultText: "No volvió ningún texto.",
         cancelAction: "Cerrar",
@@ -336,7 +370,14 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "Se restauró el portapapeles.",
         noSelectionText: "No había nada seleccionado, así que no se leyó nada.",
         privacyFooter: "Nunca se lee el texto que una aplicación marca como secreto. Un texto que parece una credencial nunca se envía a un servidor fuera de este Mac.",
-        secureInputFooter: "Mientras la entrada segura está activa, en un campo de contraseña o en una ventana de inicio de sesión, la barra no aparece: macOS descarta las pulsaciones sintéticas que esta función necesita."
+        secureInputFooter: "Mientras la entrada segura está activa, en un campo de contraseña o en una ventana de inicio de sesión, la barra no aparece: macOS descarta las pulsaciones sintéticas que esta función necesita.",
+        webFallbackTitle: "Alternativa de IA web",
+        webFallbackEnable: "Abrir ChatGPT o Doubao cuando el proveedor de IA falla",
+        webFallbackURLTitle: "Dirección alternativa",
+        webFallbackFooter: "Cuando ningún proveedor de IA está activado, o un proveedor falla, se desconecta o responde con un error, el mismo prompt se envía a esta dirección: la página se abre en el navegador, el prompt se pone en el portapapeles y Cmd+V y Return se envían por ti. El texto seleccionado va a ese sitio, así que un texto que parece una credencial nunca se envía.",
+        webFallbackOpened: "Abierto",
+        webFallbackPasteHint: "Pulsa Cmd+V para pegar el prompt y luego Return.",
+        webFallbackSent: "El prompt se pegó y se envió."
     )
 
     static let sk = SelectionToolbarStrings(
@@ -377,8 +418,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "Čakanie požiadavky",
         timeoutFooter: "Sekundy, ktoré požiadavka čaká na tohto poskytovateľa, od 5 do 300. Požiadavka sa zruší, keď sa panel zavrie, keď funkciu vypnete a keď začne novšia požiadavka.",
         modelTitle: "Model",
-        modelFooter: "Váš výber ide iba na adresu servera a model uvedené tu.",
-        panelFooter: "Panel je plávajúce okno. Neaktivuje túto aplikáciu, neberie klávesnicu a pri strate fokusu sa skryje.",
+        modelFooter: "Váš text ide na adresu a model uvedený tu a na webovú stránku nižšie, keď nie je povolený žiadny AI provider alebo provider zlyhá.",
+        panelFooter: "Panel je plávajúce okno. Neaktivuje túto aplikáciu, pred odoslaním klávesu vráti klávesnicu vášmu textu a skryje sa, keď sa zmení fokus.",
         loadingText: "Pracujem.",
         emptyResultText: "Nevrátil sa žiadny text.",
         cancelAction: "Zavrieť",
@@ -386,7 +427,14 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "Schránka bola obnovená.",
         noSelectionText: "Nič nebolo vybrané, takže sa nič neprečítalo.",
         privacyFooter: "Text, ktorý aplikácia označí ako tajný, sa nikdy neprečíta. Text, ktorý vyzerá ako prihlasovací údaj, sa nikdy nepošle na server mimo tohto Macu.",
-        secureInputFooter: "Zatiaľ čo je zapnutý zabezpečený vstup, v poli s heslom alebo pri prihlásení, panel nepríde: macOS zahadzuje syntetické klávesy, ktoré táto funkcia potrebuje."
+        secureInputFooter: "Zatiaľ čo je zapnutý zabezpečený vstup, v poli s heslom alebo pri prihlásení, panel nepríde: macOS zahadzuje syntetické klávesy, ktoré táto funkcia potrebuje.",
+        webFallbackTitle: "Záloha webového AI",
+        webFallbackEnable: "Otvoriť ChatGPT alebo Doubao, keď AI provider zlyhá",
+        webFallbackURLTitle: "Záložná adresa",
+        webFallbackFooter: "Keď nie je povolený žiadny AI provider, alebo provider zlyhá, odpojí sa alebo odpovie chybou, rovnaký prompt sa pošle na túto adresu: stránka sa otvorí v prehliadači, prompt sa vloží do schránky a Cmd+V a Return sa odošlú za vás. Vybraný text ide na túto webstránku, preto sa text, ktorý vyzerá ako prihlasovacie údaje, nikdy neposiela.",
+        webFallbackOpened: "Otvorené",
+        webFallbackPasteHint: "Stlačte Cmd+V na vloženie promptu a potom Return.",
+        webFallbackSent: "Prompt bol vložený a odoslaný."
     )
 
     static let de = SelectionToolbarStrings(
@@ -427,8 +475,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "Anfragezeit",
         timeoutFooter: "Die Sekunden, die eine Anfrage auf diesen Anbieter wartet, von 5 bis 300. Eine Anfrage wird abgebrochen, wenn das Panel schließt, wenn die Funktion ausgeschaltet wird und wenn eine neue Anfrage beginnt.",
         modelTitle: "Modell",
-        modelFooter: "Ihre Auswahl geht nur an die hier eingetragene Serveradresse und das Modell.",
-        panelFooter: "Die Leiste ist ein schwebendes Fenster. Sie aktiviert diese App nicht, sie nimmt keine Tastatur, und sie verbirgt sich, wenn der Fokus weggeht.",
+        modelFooter: "Ihr Text geht an die hier angegebene Adresse und das Modell sowie an die Webseite unten, wenn kein AI-Anbieter aktiviert ist oder ein Anbieter fehlschlägt.",
+        panelFooter: "Die Leiste ist ein schwebendes Fenster. Sie aktiviert diese App nicht, gibt die Tastatur an Ihren Text zurück, bevor sie einen Tastendruck sendet, und verbirgt sich bei Fokuswechsel.",
         loadingText: "Arbeitet.",
         emptyResultText: "Es kam kein Text zurück.",
         cancelAction: "Schließen",
@@ -436,7 +484,14 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "Die Zwischenablage wurde zurückgesetzt.",
         noSelectionText: "Es war nichts ausgewählt, also wurde nichts gelesen.",
         privacyFooter: "Text, den eine App als geheim markiert, wird nie gelesen. Text, der wie ein Zugangsdatum aussieht, geht nie an einen Server außerhalb dieses Mac.",
-        secureInputFooter: "Während die sichere Eingabe aktiv ist, in einem Passwortfeld oder einem Anmeldefenster, bleibt die Leiste weg: macOS verwirft die synthetischen Tastendrücke, die diese Funktion braucht."
+        secureInputFooter: "Während die sichere Eingabe aktiv ist, in einem Passwortfeld oder einem Anmeldefenster, bleibt die Leiste weg: macOS verwirft die synthetischen Tastendrücke, die diese Funktion braucht.",
+        webFallbackTitle: "Web-AI-Ausweichpfad",
+        webFallbackEnable: "ChatGPT oder Doubao öffnen, wenn der AI-Anbieter fehlschlägt",
+        webFallbackURLTitle: "Ausweichadresse",
+        webFallbackFooter: "Wenn kein AI-Anbieter aktiviert ist oder ein Anbieter fehlschlägt, die Verbindung verliert oder mit einem Fehler antwortet, wird dieselbe Eingabe an diese Adresse gesendet: Die Seite öffnet sich im Browser, die Eingabe kommt in die Zwischenablage, und Cmd+V und Return werden für Sie gesendet. Ihr Text geht an diese Website, daher wird Text, der wie Zugangsdaten aussieht, nie gesendet.",
+        webFallbackOpened: "Geöffnet",
+        webFallbackPasteHint: "Drücken Sie Cmd+V, um die Eingabe einzufügen, dann Return.",
+        webFallbackSent: "Die Eingabe wurde eingefügt und gesendet."
     )
 
     static let fr = SelectionToolbarStrings(
@@ -527,8 +582,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "Attesa della richiesta",
         timeoutFooter: "I secondi di attesa per questo fornitore, da 5 a 300. La richiesta viene annullata quando il pannello si chiude, quando la funzione è spenta e quando inizia una richiesta più recente.",
         modelTitle: "Modello",
-        modelFooter: "La tua selezione va solo all’indirizzo del server e al modello elencati qui.",
-        panelFooter: "La barra è una finestra mobile. Non attiva questa app, non prende la tastiera e si nasconde quando il focus si sposta.",
+        modelFooter: "Il testo selezionato va all'indirizzo e al modello elencati qui e alla pagina web qui sotto quando nessun provider AI è abilitato o un provider non funziona.",
+        panelFooter: "La barra è una finestra mobile. Non attiva questa app, restituisce la tastiera al tuo testo prima di inviare un tasto e si nasconde quando il focus cambia.",
         loadingText: "Lavoro.",
         emptyResultText: "Nessun testo è tornato.",
         cancelAction: "Chiudi",
@@ -536,7 +591,14 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "Gli appunti sono stati ripristinati.",
         noSelectionText: "Non c’era nulla di selezionato, quindi non è stato letto nulla.",
         privacyFooter: "Il testo che un’app segna come segreto non viene mai letto. Un testo che sembra una credenziale non viene mai inviato a un server fuori da questo Mac.",
-        secureInputFooter: "Finché l’immissione sicura è attiva, in un campo password o in una finestra di accesso, la barra non appare: macOS scarta le pressioni sintetiche di cui questa funzione ha bisogno."
+        secureInputFooter: "Finché l’immissione sicura è attiva, in un campo password o in una finestra di accesso, la barra non appare: macOS scarta le pressioni sintetiche di cui questa funzione ha bisogno.",
+        webFallbackTitle: "Alternativa AI web",
+        webFallbackEnable: "Apri ChatGPT o Doubao quando il provider AI non funziona",
+        webFallbackURLTitle: "Indirizzo alternativo",
+        webFallbackFooter: "Quando nessun provider AI è abilitato, o un provider fallisce, si disconnette o risponde con un errore, lo stesso prompt viene inviato a questo indirizzo: la pagina si apre nel browser, il prompt viene messo negli appunti e Cmd+V e Return vengono inviati per te. Il testo selezionato va a quel sito, quindi un testo che sembra una credenziale non viene mai inviato.",
+        webFallbackOpened: "Aperto",
+        webFallbackPasteHint: "Premi Cmd+V per incollare il prompt, poi Return.",
+        webFallbackSent: "Il prompt è stato incollato e inviato."
     )
 
     static let ja = SelectionToolbarStrings(
@@ -577,8 +639,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "リクエストの待ち時間",
         timeoutFooter: "このプロバイダのリクエストが待つ秒数、5 から 300。パネルを閉じたとき、この機能を切ったとき、新しいリクエストが始まったときにキャンセルされます。",
         modelTitle: "モデル",
-        modelFooter: "選択したテキストは、ここに表示したサーバーアドレスとモデルにだけ送られます。",
-        panelFooter: "バーはフローティングウィンドウです。このアプリを前面にせず、キーボードを取らず、フォーカスが移ると隠れます。",
+        modelFooter: "選択したテキストは、ここに記入したサーバーアドレスとモデル、および AI プロバイダが有効でないか失敗したときには下のウェブページに送られます。",
+        panelFooter: "バーはフローティングウィンドウです。このアプリをアクティベートせず、キー入力を送る前にキーボードをあなたのテキストに戻し、フォーカスが移ると非表示になります。",
         loadingText: "作業中。",
         emptyResultText: "テキストは返りませんでした。",
         cancelAction: "閉じる",
@@ -586,7 +648,14 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "クリップボードは元に戻しました。",
         noSelectionText: "選択がなかったため、何も読みませんでした。",
         privacyFooter: "アプリが秘密として印をつけたテキストは読みません。認証情報らしいテキストは、この Mac 外のサーバーに送ることはありません。",
-        secureInputFooter: "パスワード欄やログイン画面でセキュア入力になっている間、バーは表示されません。この機能が必要とする合成キー入力を macOS が破棄します。"
+        secureInputFooter: "パスワード欄やログイン画面でセキュア入力になっている間、バーは表示されません。この機能が必要とする合成キー入力を macOS が破棄します。",
+        webFallbackTitle: "Web AI フォールバック",
+        webFallbackEnable: "AI プロバイダが失敗したら ChatGPT または Doubao を開く",
+        webFallbackURLTitle: "フォールバックのアドレス",
+        webFallbackFooter: "AI プロバイダが有効でない場合、またはプロバイダが失敗・切断・エラー応答をした場合、同じプロンプトをこのアドレスに送ります: ページはブラウザで開き、プロンプトはクリップボードに入り、Cmd+V と Return は代わりに送られます。選択したテキストはそのサイトへ送られるため、認証情報にに見えるテキストは決して送りません。",
+        webFallbackOpened: "開きました",
+        webFallbackPasteHint: "Cmd+V でプロンプトを貼り付けて、Return を押してください。",
+        webFallbackSent: "プロンプトを貼り付けて送信しました。"
     )
 
     static let ko = SelectionToolbarStrings(
@@ -627,8 +696,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "요청 대기 시간",
         timeoutFooter: "이 제공자의 요청이 기다리는 초, 5에서 300. 패널을 닫거나 이 기능을 끄거나 더 새로운 요청이 시작되면 취소됩니다.",
         modelTitle: "모델",
-        modelFooter: "선택한 텍스트는 여기에 적은 서버 주소와 모델로만 보내집니다.",
-        panelFooter: "막대는 떠 있는 창입니다. 이 앱을 앞으로 가져오지 않고, 키보드를 빼앗지 않으며, 포커스가 옮겨지면 숨습니다.",
+        modelFooter: "선택한 텍스트는 여기에 적은 서버 주소와 모델, 그리고 AI 제공자가 없거나 실패할 때 아래 웹 페이지로 갑니다.",
+        panelFooter: "바는 떠 있는 창입니다. 이 앱을 활성화하지 않고, 키 입력을 보내기 전에 키보드를 사용자의 텍스트에 돌려주며, 포커스가 움직이면 숨습니다.",
         loadingText: "작업 중.",
         emptyResultText: "돌아온 텍스트가 없습니다.",
         cancelAction: "닫기",
@@ -636,7 +705,14 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "클립보드를 되돌렸습니다.",
         noSelectionText: "선택이 없어서 읽은 것도 없습니다.",
         privacyFooter: "앱이 비밀로 표시한 텍스트는 읽지 않습니다. 자격 증명처럼 보이는 텍스트는 이 Mac 밖의 서버로 보내지 않습니다.",
-        secureInputFooter: "비밀번호 칸이나 로그인 창에서 보안 입력이 켜져 있는 동안 막대는 나타나지 않습니다. 이 기능에 필요한 합성 키 입력을 macOS가 버립니다."
+        secureInputFooter: "비밀번호 칸이나 로그인 창에서 보안 입력이 켜져 있는 동안 막대는 나타나지 않습니다. 이 기능에 필요한 합성 키 입력을 macOS가 버립니다.",
+        webFallbackTitle: "웹 AI 대체 경로",
+        webFallbackEnable: "AI 제공자가 실패하면 ChatGPT 또는 Doubao 열기",
+        webFallbackURLTitle: "대체 주소",
+        webFallbackFooter: "AI 제공자가 없거나, 실패하거나, 연결이 끊기거나, 오류로 응답하면 같은 프롬프트를 이 주소로 보냅니다: 브라우저에서 페이지를 열고, 프롬프트를 클립보드에 넣은 뒤 Cmd+V와 Return을 대신 보냅니다. 선택한 텍스트가 그 웹사이트로 가므로, 자격 증명처럼 보이는 텍스트는 절대 보내지 않습니다.",
+        webFallbackOpened: "열었습니다",
+        webFallbackPasteHint: "Cmd+V로 프롬프트를 붙여넣고 Return을 누르세요.",
+        webFallbackSent: "프롬프트를 붙여넣고 보냈습니다."
     )
 
     static let uk = SelectionToolbarStrings(
@@ -677,8 +753,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "Час очікування запиту",
         timeoutFooter: "Секунди очікування відповіді від цього провайдера, від 5 до 300. Запит скасовується при закритті панелі, при вимкненні функції та при початку новішого запиту.",
         modelTitle: "Модель",
-        modelFooter: "Ваше виділення йде лише на зазначені адресу сервера та модель.",
-        panelFooter: "Панель це плаваюче вікно. Вона не активує цей застосунок, не забирає клавіатуру й ховається при втраті фокуса.",
+        modelFooter: "Ваш текст іде на адресу й модель, вказані тут, і на вебсторінку нижче, коли жоден постачальник ШІ не увімкнений або постачальник не працює.",
+        panelFooter: "Панель — це плаваюче вікно. Вона не активує цей застосунок, повертає клавіатуру вашому тексту перед надсиланням натискання і ховається, коли змінюється фокус.",
         loadingText: "Обробляємо.",
         emptyResultText: "Текст не повернувся.",
         cancelAction: "Закрити",
@@ -686,7 +762,14 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "Буфер обміну відновлено.",
         noSelectionText: "Виділення не було, тому нічого не прочитано.",
         privacyFooter: "Текст, який застосунок позначив як секрет, не читається. Текст, схожий на облікові дані, не надсилається на сервер поза цим Mac.",
-        secureInputFooter: "Поки ввімкнений захищений ввід, у полі пароля або у вікні входу, панель не з’являється: macOS відкидає синтетичні натискання, потрібні цій функції."
+        secureInputFooter: "Поки ввімкнений захищений ввід, у полі пароля або у вікні входу, панель не з’являється: macOS відкидає синтетичні натискання, потрібні цій функції.",
+        webFallbackTitle: "Резервний веб-ШІ",
+        webFallbackEnable: "Відкривати ChatGPT або Doubao, якщо постачальник ШІ не працює",
+        webFallbackURLTitle: "Резервна адреса",
+        webFallbackFooter: "Коли жоден постачальник ШІ не увімкнений, або постачальник помилляється, від'єднується чи відповідає помилкою, той самий запит надсилається на цю адресу: сторінку відкриває браузер, запит потрапляє в буфер обміну, а Cmd+V і Return надсилаються за вас. Ваш текст іде на цей сайт, тому текст, схожий на облікові дані, ніколи не надсилається.",
+        webFallbackOpened: "Відкрито",
+        webFallbackPasteHint: "Натисніть Cmd+V, щоб вставити запит, потім Return.",
+        webFallbackSent: "Запит вставлено й надіслано."
     )
 
     static let zhHans = SelectionToolbarStrings(
@@ -727,8 +810,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "请求等待时间",
         timeoutFooter: "该提供方的请求等待秒数，范围 5 到 300。面板关闭、此功能关闭、或有更新的请求开始时，请求会被取消。",
         modelTitle: "模型",
-        modelFooter: "你选取的文字只会发送到这里填写的服务器地址和模型。",
-        panelFooter: "操作条是一个浮动窗口。它不会激活本应用，不会夺走键盘，焦点移开时会自动隐藏。",
+        modelFooter: "你选中的文本会发到这里列出的服务器地址和模型，以及没有启用任何 AI 提供商或提供商失败时下面的网页。",
+        panelFooter: "工具列是一个浮动窗口。它不会激活本应用，会在发送按键之前把键盘交还给你的文本，并在焦点移开时隐藏。",
         loadingText: "处理中。",
         emptyResultText: "没有返回文字。",
         cancelAction: "关闭",
@@ -736,7 +819,14 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "已恢复你的剪贴板。",
         noSelectionText: "没有选取内容，所以没有读取任何文字。",
         privacyFooter: "应用标记为机密的内容永不读取。看起来像凭证的文字，不会发送到这台 Mac 之外的服务器。",
-        secureInputFooter: "在密码框或登录窗口开启安全输入期间，操作条不会出现：macOS 会丢弃此功能需要的合成按键。"
+        secureInputFooter: "在密码框或登录窗口开启安全输入期间，操作条不会出现：macOS 会丢弃此功能需要的合成按键。",
+        webFallbackTitle: "网页 AI 备用方案",
+        webFallbackEnable: "AI 提供商失败时打开 ChatGPT 或豆包",
+        webFallbackURLTitle: "备用地址",
+        webFallbackFooter: "当没有启用任何 AI 提供商，或者提供商出错、断开连接、返回错误时，同样的提示词会发送到这个地址：在浏览器中打开页面，把提示词放进剪贴板，并替你按下 Cmd+V 和 Return。你选中的文本会发往该网站，所以看起来像凭据的文本绝不会发送。",
+        webFallbackOpened: "已打开",
+        webFallbackPasteHint: "按 Cmd+V 粘贴提示词，然后按 Return。",
+        webFallbackSent: "提示词已粘贴并发送。"
     )
 
     static let zhTW = SelectionToolbarStrings(
@@ -777,8 +867,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "請求等待時間",
         timeoutFooter: "該供應商的請求等待秒數，範圍 5 到 300。面板關閉、此功能關閉、或有更新的請求開始時，請求會被取消。",
         modelTitle: "模型",
-        modelFooter: "你選取的文字只會傳送到這裡填寫的伺服器網址與模型。",
-        panelFooter: "動作列是一個浮動視窗。它不會啟動本 App，不會搶走鍵盤，焦點移開時會自動隱藏。",
+        modelFooter: "你選取的文字會傳到這裡列出的伺服器位址與模型，以及沒有啟用任何 AI 供應商或供應商失敗時的下方網頁。",
+        panelFooter: "工具列是一個浮動視窗。它不會启用本應用程式，會在傳送按鍵之前把鍵盤交還給你的文字，並在焦點移開時隱藏。",
         loadingText: "處理中。",
         emptyResultText: "沒有返回文字。",
         cancelAction: "關閉",
@@ -786,7 +876,14 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "已還原你的剪貼簿。",
         noSelectionText: "沒有選取內容，所以沒有讀取任何文字。",
         privacyFooter: "App 標記為機密的內容絕不讀取。看起來像憑證的文字，不會傳送到這台 Mac 之外的伺服器。",
-        secureInputFooter: "在密碼欄或登入視窗開啟安全輸入期間，動作列不會出現：macOS 會丟棄此功能需要的合成按鍵。"
+        secureInputFooter: "在密碼欄或登入視窗開啟安全輸入期間，動作列不會出現：macOS 會丟棄此功能需要的合成按鍵。",
+        webFallbackTitle: "網頁 AI 備援方案",
+        webFallbackEnable: "AI 供應商失敗時開啟 ChatGPT 或豆包",
+        webFallbackURLTitle: "備援網址",
+        webFallbackFooter: "當沒有啟用任何 AI 供應商，或供應商出錯、中斷、回覆錯誤時，同樣的提示詞會傳送到這個網址：在瀏覽器開啟頁面，把提示詞放進剪貼簿，並代你按下 Cmd+V 與 Return。你選取的文字會傳往該網站，所以看起來像憑證的文字絕不傳送。",
+        webFallbackOpened: "已開啟",
+        webFallbackPasteHint: "按 Cmd+V 貼上提示詞，然後按 Return。",
+        webFallbackSent: "提示詞已貼上並傳送。"
     )
 
     static let zhHK = SelectionToolbarStrings(
@@ -827,8 +924,8 @@ extension SelectionToolbarStrings {
         timeoutTitle: "請求等待時間",
         timeoutFooter: "呢個供應商請求等待嘅秒數，範圍 5 到 300。面板關閉、呢個功能熄咗、或者有更新嘅請求開始時，請求會被取消。",
         modelTitle: "模型",
-        modelFooter: "你選取嘅字只會傳送去呢度填嘅伺服器網址同模型。",
-        panelFooter: "動作列係一個浮動視窗。佢唔會啟動呢個 App，唔會搶走鍵盤，焦點移開就會自動收藏。",
+        modelFooter: "你選取嘅文字會發去到呢度列出嘅伺服器網址同模型，同埋冇啟用任何 AI 供應商或者供應商失敗時嘅下面網頁。",
+        panelFooter: "工具列係一個浮動視窗。併唔会启用咪個應用，會喺發送按鍵之前將鍵盤交還使唔文字，亦會喺焦點移開時隱藏。",
         loadingText: "處理緊。",
         emptyResultText: "冇字返嚟。",
         cancelAction: "關閉",
@@ -836,6 +933,13 @@ extension SelectionToolbarStrings {
         clipboardRestoreFooter: "已經還原你嘅剪貼簿。",
         noSelectionText: "冇選取內容，所以冇讀取任何字。",
         privacyFooter: "App 標記做機密嘅字永遠唔會讀。睇落似憑證嘅字，唔會傳送去呢部 Mac 以外嘅伺服器。",
-        secureInputFooter: "喺密碼欄或者登入視窗開住安全輸入期間，動作列唔會出現：macOS 會丟低呢個功能需要嘅合成按鍵。"
+        secureInputFooter: "喺密碼欄或者登入視窗開住安全輸入期間，動作列唔會出現：macOS 會丟低呢個功能需要嘅合成按鍵。",
+        webFallbackTitle: "網頁 AI 後備方案",
+        webFallbackEnable: "AI 供應商失敗時開啟 ChatGPT 或豆包",
+        webFallbackURLTitle: "後備網址",
+        webFallbackFooter: "當沒有啟用任何 AI 供應商，或者供應商出錯、中斷、回覆錯誤時，同一個提示詞會發送到這個網址：喺瀏覽器開啟頁面，將提示詞放入剪貼簿，同埋替你按下 Cmd+V 同 Return。你選取嘅文字會發去到該網站，所以睇落似憑證嘅文字絕對唔會發送。",
+        webFallbackOpened: "已開啟",
+        webFallbackPasteHint: "按 Cmd+V 貼上提示詞，然後按 Return。",
+        webFallbackSent: "提示詞已貼上並發送。"
     )
 }
