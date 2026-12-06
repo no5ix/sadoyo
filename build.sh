@@ -256,6 +256,7 @@ if (( TEST )); then
     TEST_SOURCES=(
         Sources/Vorssaint/Core/XClipboardStrings.swift
         Sources/Vorssaint/Services/XClipboard/XClipboardSupport.swift
+        Sources/Vorssaint/Services/XClipboard/XClipboardStore.swift
         Sources/Vorssaint/Core/SelectionToolbarStrings.swift
         Sources/Vorssaint/Services/SelectionToolbar/SelectionToolbarSupport.swift
         Sources/Vorssaint/Services/SelectionToolbar/SelectionToolbarPrompts.swift
