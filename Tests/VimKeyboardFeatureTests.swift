@@ -22,7 +22,7 @@ enum VimKeyboardFeatureTests {
 
     private static func testTable(_ suite: TestSuite) {
         let bindings = VimKeyboardSupport.bindings
-        suite.expect(bindings.count == 43, "the table is the original's 43 actions")
+        suite.expect(bindings.count == 41, "the table is the original's actions, less its two screenshot chords")
         suite.expect(Set(bindings.map(\.action)).count == bindings.count,
                      "no action appears twice in the table")
         suite.expect(Set(bindings.map(\.defaultShortcut)).count == bindings.count,
@@ -36,6 +36,19 @@ enum VimKeyboardFeatureTests {
                      "the escape hatch is not also an action")
         suite.expect(VimKeyboardSupport.macroStepDelay == 0.06,
                      "a macro step is 0.06 seconds, as in the original")
+
+        // A section the page draws has to have rows. `VimKeyboardCategory` names
+        // the sections and the page iterates all of them, so a case with no
+        // binding is a heading with nothing under it: the user reads a section
+        // that does nothing and calls it broken. The line motion section lost
+        // its rows this way once.
+        suite.expect(VimKeyboardCategory.allCases.allSatisfy { category in
+                        bindings.contains { $0.category == category } },
+                     "every section of the page has rows under it")
+        suite.expect(Set([VimKeyboardAction.lineStart, .lineEnd, .selectLineStart, .selectLineEnd]
+                        .map(\.category)) == [.lineMotion],
+                     "the row-end motions and their selections sit in the line motion section")
+
         suite.expect(VimKeyboardSupport.describe(
                         .stroke(VimKeyStroke([.option], Int64(kVK_LeftArrow), "←"))) == "⌥←",
                      "a row is labelled with the keycap it emits")
@@ -45,6 +58,13 @@ enum VimKeyboardFeatureTests {
         func strokes(_ action: VimKeyboardAction) -> VimKeyStroke? {
             guard case .stroke(let stroke)? = VimKeyboardSupport.binding(for: action)?.output else { return nil }
             return stroke
+        }
+        func emittedKeyCodes(_ binding: VimKeyboardBinding) -> [Int64] {
+            switch binding.output {
+            case .stroke(let stroke): return [stroke.keyCode]
+            case .strokes(let strokes), .macro(let strokes): return strokes.map(\.keyCode)
+            case .character: return []
+            }
         }
         suite.expect(strokes(.moveUp)?.keyCode == Int64(kVK_UpArrow), "the up action posts Up")
         suite.expect(strokes(.moveDown)?.keyCode == Int64(kVK_DownArrow), "the down action posts Down")
@@ -56,6 +76,23 @@ enum VimKeyboardFeatureTests {
         suite.expect(strokes(.lineEnd)?.keyCode == Int64(kVK_ANSI_E), "line end is Control E")
         suite.expect(strokes(.selectWordRight)?.modifiers == [.option, .shift],
                      "select word right adds Shift to the motion")
+
+        // The system rows post a keystroke the frontmost application answers. A
+        // row that emits the redo chord while it is read as undo is a row the
+        // user calls dead: in a document with nothing to redo, the redo chord
+        // does nothing at all. The original's two screenshot chords posted
+        // macOS's own screenshot keys and are gone; this app has a Screenshot
+        // feature of its own, with its own rows.
+        suite.expect(strokes(.undo)?.modifiers == [.command]
+                        && strokes(.undo)?.keyCode == Int64(kVK_ANSI_Z),
+                     "undo posts Command Z, the undo every document answers")
+        suite.expect(strokes(.toggleComment)?.modifiers == [.command]
+                        && strokes(.toggleComment)?.keyCode == Int64(kVK_ANSI_Slash),
+                     "toggle comment posts Command slash, the chord the editors answer")
+        suite.expect(bindings.allSatisfy { !emittedKeyCodes($0).contains(Int64(kVK_ANSI_4)) },
+                     "no row posts the system screenshot key")
+        suite.expect(bindings.allSatisfy { VimKeyboardAction(rawValue: $0.action.rawValue) != nil },
+                     "every row names an action the table can act on")
 
         // A macro is a sequence, and the sequence is the feature: select all,
         // select all, extend, delete. One step missing deletes the selection

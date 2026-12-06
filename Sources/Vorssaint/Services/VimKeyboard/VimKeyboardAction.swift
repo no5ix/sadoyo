@@ -8,10 +8,15 @@ import Foundation
 /// The raw values are the identity of a stored shortcut, so they are named once
 /// and never renamed: a rename would silently move a user's custom combination
 /// onto a different action.
+///
+/// Two of the original's actions are deliberately absent: its two screenshot
+/// chords. They posted macOS's own screenshot keys, a job the app's Screenshot
+/// feature already does on its own rows, and a global hotkey that borrows a
+/// system screenshot chord takes a key the user never asked for. A removed case
+/// leaves its storage key behind in preferences, which is harmless: the table
+/// reads the actions it has.
 enum VimKeyboardAction: String, CaseIterable, Codable, Identifiable {
     // System
-    case screenshot
-    case screenshotArea
     case undo
     case toggleComment
     // Navigation
