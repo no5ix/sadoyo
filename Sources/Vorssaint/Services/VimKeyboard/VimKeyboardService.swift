@@ -180,16 +180,30 @@ final class VimKeyboardService: ObservableObject {
     /// Types text, the original's `keyStrokes`: the characters of the
     /// character actions are typed, not keystroked, which is why they arrive
     /// correctly on a layout that needs Option for them.
+    ///
+    /// Both events go out with the modifiers cleared. They are built from a HID
+    /// system state source, which seeds an event's flags from the keyboard as it
+    /// stands at that instant, and at that instant the movement key that fired
+    /// the row is still under a finger: Control, or Caps Lock with the remap on,
+    /// plus Shift on the shifted rows. A character left carrying that state
+    /// reaches the target as Control+`&`, and a Cocoa text view reads a
+    /// control-modified letter as a key-binding chord with no insertion, so the
+    /// row fires, the hotkey answers, and the field takes nothing. The keystroke
+    /// paths set their flags from the stroke they emit and so never inherit it.
     private func postCharacters(_ text: String) {
         let source = CGEventSource(stateID: .hidSystemState)
         for scalar in text.unicodeScalars {
             var utf16 = Array(String(scalar).utf16)
-            guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true)
+            guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true)
             else { continue }
-            event.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: &utf16)
-            event.post(tap: .cghidEventTap)
+            down.flags = []
+            down.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: &utf16)
+            down.post(tap: .cghidEventTap)
             guard let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false)
             else { continue }
+            // Cleared here too: the keyDown just posted updated the source's
+            // state, so the keyUp is seeded from it.
+            up.flags = []
             up.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: &utf16)
             up.post(tap: .cghidEventTap)
         }
