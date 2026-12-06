@@ -1004,9 +1004,11 @@ struct NotchSplashDualMetricCard: View {
 ///
 /// The page is reached from Explore and from the dashboard's card, and it
 /// opens the way every section page opens: the island's row leads with the way
-/// back and the page's name, and ends with Start. Reading begins there and
-/// goes on while the page is away, so the way back is the dashboard with a new
-/// card in it and the same numbers in that card.
+/// back and the page's name, and ends with Start. The reading begins by itself
+/// when Sadoyo comes up with the section switched on, and Start is the way back
+/// in for a session ended by hand; either way the reading goes on while the page
+/// is away, so the way back is the dashboard with a new card in it and the same
+/// numbers in that card.
 struct NotchSplashView: View {
     let size: CGSize
     @ObservedObject private var service = NotchSplashService.shared

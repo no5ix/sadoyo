@@ -1598,7 +1598,8 @@ enum Defaults {
         DefaultsKey.notchWatchEnabled: true,
         DefaultsKey.notchWatchSound: true,
         DefaultsKey.notchWatchCondition: NotchWatchCondition.changes.rawValue,
-        // The dashboard ships off: it reads a server only a person runs.
+        // The dashboard ships off: it reads a server only a person runs. Once
+        // a person has asked for it, Sadoyo begins the reading as it comes up.
         DefaultsKey.notchSplashEnabled: false,
         DefaultsKey.notchSplashHost: NotchSplashEndpoint.localHost,
         DefaultsKey.notchSplashPort: NotchSplashEndpoint.defaultPort,

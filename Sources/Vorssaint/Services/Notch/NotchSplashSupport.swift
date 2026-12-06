@@ -1772,6 +1772,21 @@ final class NotchSplashService: ObservableObject {
         startLoop()
     }
 
+    /// Begin the reading as Sadoyo comes up, when the section says it is wanted.
+    ///
+    /// The section's switch is the ask: switched on, it says the dashboard
+    /// should be reading, and it has been the app's habit to wait for a hand on
+    /// Start after every launch, so a person who switched the section on once
+    /// had to press Start again every time the app was restarted. The switch is
+    /// the ask and the reading answers it: off stays silent, an address that is
+    /// not there stays unread, and a session ended by hand during a run stays
+    /// ended, because only the launch path calls this - the way out is still
+    /// the way out, and nothing about the settings starts a reading behind one.
+    func startAtLaunch() {
+        guard enabled(), !isMonitoring, address() != nil else { return }
+        start()
+    }
+
     /// Stop monitoring. The page returns to its Start state; a generation
     /// already running in Splash is left alone, because stopping the reading
     /// is not stopping the work. This is the only way a task's own ending

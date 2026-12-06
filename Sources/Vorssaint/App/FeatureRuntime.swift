@@ -215,6 +215,14 @@ final class FeatureRuntime: ObservableObject {
         for feature in AppFeature.allCases where feature.isAvailable {
             Self.bindings[feature]?()
         }
+        // A Splash session is begun by the section's switch, so a switch found
+        // on at launch says the dashboard is wanted: Sadoyo begins the reading
+        // as it comes up instead of leaving a hand to press Start after every
+        // launch. Only the launch path asks, so a session ended by hand during
+        // a run is not restarted by a later settings sync.
+        if AppFeature.notchSplash.isAvailable {
+            NotchSplashService.shared.startAtLaunch()
+        }
     }
 
     /// Re-syncs a set of features (used by the permission sinks); skips
