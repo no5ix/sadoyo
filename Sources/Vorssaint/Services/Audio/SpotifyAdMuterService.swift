@@ -14,6 +14,16 @@ import Foundation
 /// over 0.8 s, in whole-percent steps, and the item now playing is read from
 /// the system's Now Playing service every 0.8 s.
 ///
+/// The volume is Spotify's own `sound volume`, written over Apple Events the way
+/// the original writes it, because macOS publishes no per-application output
+/// volume to clients (`SpotifyAppVolume` records what was measured). Apple
+/// Events are answered by the target and block their thread, so the read of the
+/// volume runs on one queue of this service and every fade step on a second, off
+/// the main thread: the read queue keeps a slow player from the poll, the write
+/// queue keeps a fade's steps in order, and the read's budget stops a player that
+/// never answers from stopping the poll. The player is only ever asked while it
+/// is running: an Apple Event launches its target.
+///
 /// The state machine is the part that has to be right, because every failure
 /// mode of a muter is silence a listener cannot explain:
 ///
@@ -33,8 +43,12 @@ import Foundation
 /// * A volume above zero seen during a mute is the listener taking control: the
 ///   new value is remembered and the mute stops writing, because the original's
 ///   own rule is that a volume change made during an ad wins.
-/// * Nothing is written when the player is not Spotify, and the device's own
-///   volume is never touched: muting Spotify must not mute the Mac.
+/// * Only a player that says it is playing is a candidate: the original asked
+///   for the player state before the metadata, and a paused advertisement ends
+///   the episode instead of being silenced.
+/// * Nothing is written when the player is not Spotify, when Spotify does not
+///   answer its own volume, and the device's own volume is never touched:
+///   muting Spotify must not mute the Mac.
 final class SpotifyAdMuterService: ObservableObject {
     static let shared = SpotifyAdMuterService()
 
@@ -42,6 +56,11 @@ final class SpotifyAdMuterService: ObservableObject {
     /// The item the last poll saw, for Settings and for teaching an ad.
     @Published private(set) var nowPlaying: SpotifyNowPlayingReader.Playing?
     @Published private(set) var isMuted = false
+    /// True when Spotify answered the track and refused the volume: Automation
+    /// denied, a player with no scripting, a player that did not reply. The page
+    /// says so, because a muter that watches and writes nothing is otherwise
+    /// indistinguishable from a muter with nothing to mute.
+    @Published private(set) var volumeControlUnavailable = false
     /// The combination that remembers the item now playing, the original's.
     static let learnAdShortcut = GlobalShortcut(keyCode: Int64(kVK_ANSI_A),
                                                 modifiers: [.control, .option, .command, .shift])
@@ -52,6 +71,16 @@ final class SpotifyAdMuterService: ObservableObject {
     private static var learnAdHotkeyID: UInt32 { 96 }
 
     private var timer: DispatchSourceTimer?
+    /// The writes are Apple Events, and an Apple Event blocks its thread until
+    /// the target replies. One serial queue for the writes, so a Spotify that
+    /// answers slowly cannot hold the poll, the fades, the published state, or
+    /// the UI, and so the steps of a fade reach the player in the order the fade
+    /// made them.
+    private let volumeQueue = DispatchQueue(label: "com.vorssaint.spotify-ad-muter.volume", qos: .userInitiated)
+    /// The reads of the player's volume get their own queue: a reply that never
+    /// comes may hold a read open, and it must never sit in front of the writes
+    /// that hand the volume back.
+    private let volumeReadQueue = DispatchQueue(label: "com.vorssaint.spotify-ad-muter.volume-read", qos: .userInitiated)
     private let hotkey = QuickToolHotkey(id: learnAdHotkeyID)
     private var terminateObserver: Any?
     private var observers: [Any] = []
@@ -60,7 +89,16 @@ final class SpotifyAdMuterService: ObservableObject {
     /// reader hands it over rather than running the machine on its own queue),
     /// the fade steps, the launch and terminate observers and the learn key all
     /// run there, so no fade can interleave with an episode change.
-    private var episode = 0
+    /// The live mute episode. The main thread is its only writer; the volume
+    /// queue reads it, because a write queued behind a slow Apple Event must not
+    /// land in an episode that has ended. A mute whose steps outlive its episode
+    /// is how a muter leaves a player at zero.
+    private let episodeLock = NSLock()
+    private var episodeValue = 0
+    private var episode: Int {
+        get { episodeLock.withLock { episodeValue } }
+        set { episodeLock.withLock { episodeValue = newValue } }
+    }
     private var muted = false
     /// The volume to return to, captured before the first write of an episode.
     private var restoreVolume: Double?
@@ -101,6 +139,13 @@ final class SpotifyAdMuterService: ObservableObject {
                     storageKey: Self.learnAdHotkeyKey)
         if enabled {
             start()
+            // The consent prompt belongs to the feature starting, not to the
+            // first advertisement: the mute must not be the first thing that asks
+            // for permission, because the answer arrives too late for that ad.
+            if let bundleID = SpotifyAppVolume
+                .runningBundleID(in: SpotifyAdMuterSupport.spotifyBundleIDs) {
+                volumeReadQueue.async { SpotifyAppVolume.consent(bundleID: bundleID) }
+            }
         } else {
             stop()
         }
@@ -110,7 +155,7 @@ final class SpotifyAdMuterService: ObservableObject {
     /// first: Cleaning Mode and the permission reset must not leave the player
     /// silenced with nothing left to restore it.
     func suspend() {
-        restoreVolumeNow()
+        restoreVolumeNow(bundleID: nil)
         stop()
     }
 
@@ -156,6 +201,7 @@ final class SpotifyAdMuterService: ObservableObject {
         pollInFlight = false
         isMuted = false
         nowPlaying = nil
+        volumeControlUnavailable = false
         isRunning = false
     }
 
@@ -191,14 +237,16 @@ final class SpotifyAdMuterService: ObservableObject {
         pollGeneration += 1
         let generation = pollGeneration
         // The feature is about one application: while it runs nothing is asked
-        // of the system at all.
-        guard let pid = SpotifyAppVolume
-            .processIDs(bundledAs: SpotifyAdMuterSupport.spotifyBundleIDs).first else {
+        // of the system at all, and nothing is asked of Spotify that is closed,
+        // because an Apple Event launches its target.
+        guard let bundleID = SpotifyAppVolume
+            .runningBundleID(in: SpotifyAdMuterSupport.spotifyBundleIDs) else {
             pollInFlight = false
-            if muted { restoreVolumeNow() }
+            if muted { restoreVolumeNow(bundleID: nil) }
             nowPlaying = nil
             return
         }
+        let answers = PollAnswers()
         SpotifyNowPlayingReader.read { [weak self] playing in
             // The answer lands on the reader's own queue. The state machine,
             // the fades and the published state are the main thread's, so the
@@ -206,37 +254,106 @@ final class SpotifyAdMuterService: ObservableObject {
             // acting on it off-main races the poll that follows and the
             // generation check that guards it, and a poll whose answer is lost
             // is a poll that mutes nothing.
+            answers.noteMetadata(playing)
+            self?.deliver(generation: generation, bundleID: bundleID, answers: answers)
+        }
+        volumeReadQueue.async { [weak self] in
+            let observed = SpotifyAppVolume.volume(bundleID: bundleID)
             DispatchQueue.main.async {
-                // A slow answer belongs to a poll the state has outgrown.
-                guard let self, self.pollInFlight, self.pollGeneration == generation,
-                      self.isRunning else { return }
-                self.pollInFlight = false
-                self.settle(playing, pid: pid)
+                answers.noteVolume(observed)
+                self?.deliver(generation: generation, bundleID: bundleID, answers: answers)
             }
+        }
+        // A player that does not answer its volume must not sit at the front of
+        // the poll: the budget answers "no volume", the tick ends, and the page
+        // says the volume is unavailable. A late reply belongs to a poll the
+        // state has outgrown.
+        DispatchQueue.main.asyncAfter(deadline: .now() + SpotifyAdMuterSupport.volumeReadBudget) {
+            answers.noteVolumeTimeout()
+            self.deliver(generation: generation, bundleID: bundleID, answers: answers)
         }
     }
 
-    private func settle(_ playing: SpotifyNowPlayingReader.Playing?, pid: pid_t) {
+    /// The two answers of one poll belong together: the metadata says what is
+    /// playing and Spotify's own volume says what the player is at, and the
+    /// machine needs both. Whichever arrives last runs the poll, and a late
+    /// answer belonging to a poll the state has outgrown is dropped by the
+    /// generation check.
+    private func deliver(generation: Int, bundleID: String, answers: PollAnswers) {
+        guard pollInFlight, pollGeneration == generation, isRunning, answers.isComplete else { return }
+        pollInFlight = false
+        let snapshot = answers.snapshot()
+        settle(snapshot.playing, observed: snapshot.volume, bundleID: bundleID)
+    }
+
+    /// One poll's two answers. The metadata answer arrives on the main thread
+    /// and the volume answer is handed to it; the lock is there so the pair
+    /// cannot be read half-filled, and so the budget's "no volume" and a real
+    /// late answer cannot both count. Only the main thread reads the snapshot.
+    private final class PollAnswers {
+        private let lock = NSLock()
+        private var arrived = 0
+        private var playing: SpotifyNowPlayingReader.Playing?
+        private var volume: Double?
+
+        func noteMetadata(_ playing: SpotifyNowPlayingReader.Playing?) {
+            lock.withLock {
+                self.playing = playing
+                arrived += 1
+            }
+        }
+
+        func noteVolume(_ volume: Double?) {
+            lock.withLock {
+                guard arrived < 2 else { return }
+                self.volume = volume
+                arrived += 1
+            }
+        }
+
+        /// The budget running out: no volume, and the poll ends with that.
+        func noteVolumeTimeout() {
+            lock.withLock {
+                guard arrived < 2 else { return }
+                volume = nil
+                arrived += 1
+            }
+        }
+
+        var isComplete: Bool { lock.withLock { arrived >= 2 } }
+
+        func snapshot() -> (playing: SpotifyNowPlayingReader.Playing?, volume: Double?) {
+            lock.withLock { (playing, volume) }
+        }
+    }
+
+    private func settle(_ playing: SpotifyNowPlayingReader.Playing?, observed: Double?, bundleID: String) {
         guard isRunning else { return }
         guard let playing,
               let identifier = playing.playerBundleID,
               SpotifyAdMuterSupport.spotifyBundleIDs.contains(identifier) else {
             nowPlaying = nil
-            if muted { restoreVolumeNow() }
+            volumeControlUnavailable = false
+            if muted { restoreVolumeNow(bundleID: bundleID) }
             return
         }
         nowPlaying = playing
-        guard let observed = SpotifyAppVolume.volume(forPID: pid) else {
-            // No per-application volume to write: leave the audio alone. A mute
-            // that cannot be undone is worse than an ad that gets heard.
+        guard let observed else {
+            // No volume to read and therefore none to write: no consent, a
+            // player without the scripting property, a player that did not
+            // reply. A mute that cannot be undone is worse than an ad that gets
+            // heard, so the audio is left alone and the page says why.
+            volumeControlUnavailable = true
+            if muted { restoreVolumeNow(bundleID: bundleID) }
             return
         }
+        volumeControlUnavailable = false
         if observed > 0 { lastAudible = max(lastAudible ?? 0, observed) }
 
-        let isAdvertisement = SpotifyAdMuterSupport.isAdvertisement(
-            track: playing.track,
-            knownAds: knownAds,
-            thaiRuleEnabled: thaiRuleEnabled)
+        let isAdvertisement = SpotifyAdMuterSupport.isAdvertisement(isPlaying: playing.isPlaying,
+                                                                    track: playing.track,
+                                                                    knownAds: knownAds,
+                                                                    thaiRuleEnabled: thaiRuleEnabled)
         switch SpotifyAdMuterSupport.pollAction(muted: muted,
                                                 isAudible: observed > SpotifyAppVolume.audibleFloor,
                                                 isAdvertisement: isAdvertisement) {
@@ -257,23 +374,25 @@ final class SpotifyAdMuterService: ObservableObject {
             isMuted = true
             episode += 1
             fade(to: 0, from: observed, duration: SpotifyAdMuterSupport.fadeOutDuration,
-                 episode: episode, pid: pid)
+                 episode: episode, bundleID: bundleID)
         case .adEnded:
             // The page promises the listener their volume back when the
             // advertisement ends. Every poll after the mute reads the zero the
             // mute wrote, so a machine that only ever looks for the next ad
             // leaves Spotify silent for the rest of the session.
-            restoreVolumeNow()
+            restoreVolumeNow(bundleID: bundleID)
         }
     }
 
     // MARK: - Fades
 
     /// The fade is a sequence of whole-percent writes on the main queue, each
-    /// step checking that its episode is the live one. The original drove the
-    /// same ramp through scripting; the steps and their spacing are kept.
+    /// step checking that its episode is the live one before its write is
+    /// queued, and every write going to the volume queue, where a Spotify that
+    /// answers slowly cannot hold the poll. The original drove the same ramp
+    /// through scripting; the steps and their spacing are kept.
     private func fade(to target: Double, from start: Double, duration: TimeInterval,
-                      episode: Int, pid: pid_t) {
+                      episode: Int, bundleID: String) {
         guard SpotifyAdMuterSupport.fadeIsCurrent(episode: episode, current: self.episode) else { return }
         let steps = SpotifyAdMuterSupport.fadeSteps(from: start, to: target, duration: duration)
         let plan = SpotifyAdMuterSupport.fadePlan(duration: duration)
@@ -281,9 +400,15 @@ final class SpotifyAdMuterService: ObservableObject {
             let last = index == steps.count - 1
             DispatchQueue.main.asyncAfter(deadline: .now() + plan.interval * Double(index + 1)) { [weak self] in
                 guard let self, self.episode == episode,
-                      let application = NSRunningApplication(processIdentifier: pid),
-                      !application.isTerminated else { return }
-                SpotifyAppVolume.setVolume(value, forPID: pid)
+                      SpotifyAppVolume.isRunning(bundleID: bundleID) else { return }
+                // The episode is checked again where the write runs: a step can
+                // sit behind a reply that took a long time, and the episode it
+                // belongs to can be over by the time the queue reaches it.
+                self.volumeQueue.async { [weak self] in
+                    guard let self,
+                          SpotifyAdMuterSupport.fadeIsCurrent(episode: episode, current: self.episode) else { return }
+                    SpotifyAppVolume.setVolume(value, bundleID: bundleID)
+                }
                 guard last else { return }
                 self.muted = target <= SpotifyAppVolume.audibleFloor
                 self.isMuted = self.muted
@@ -295,16 +420,16 @@ final class SpotifyAdMuterService: ObservableObject {
     /// Ends an episode by writing the saved volume back. Used where a ramp has
     /// no room: the player is gone, the feature switched off, Cleaning Mode, a
     /// permission reset.
-    private func restoreVolumeNow() {
+    private func restoreVolumeNow(bundleID: String?) {
         episode += 1
         muted = false
         isMuted = false
         defer { restoreVolume = nil }
         guard let volume = restoreVolume,
-              let pid = SpotifyAppVolume
-                .processIDs(bundledAs: SpotifyAdMuterSupport.spotifyBundleIDs).first else { return }
+              let bundleID = bundleID ?? SpotifyAppVolume
+                .runningBundleID(in: SpotifyAdMuterSupport.spotifyBundleIDs) else { return }
         fade(to: SpotifyAdMuterSupport.quantizedVolume(volume), from: 0,
-             duration: SpotifyAdMuterSupport.fadeInDuration, episode: episode, pid: pid)
+             duration: SpotifyAdMuterSupport.fadeInDuration, episode: episode, bundleID: bundleID)
     }
 
     // MARK: - Teaching an ad

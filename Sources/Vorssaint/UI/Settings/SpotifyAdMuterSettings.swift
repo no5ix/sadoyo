@@ -91,6 +91,10 @@ struct SpotifyAdMuterSettings: View {
     private var statusText: String {
         if !enabled { return text.footer }
         if !service.isRunning { return text.notRunningFooter }
+        // The player answered the track and refused the volume, so the page says
+        // that, rather than reading that Spotify is watched by a muter that can
+        // write nothing.
+        if service.volumeControlUnavailable { return text.accessibilityFooter }
         return text.runningFooter
     }
 }

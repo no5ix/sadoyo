@@ -156,8 +156,9 @@ Download monitoring watches only the folder you choose in the system picker. Fol
 - **Uninstaller**, which moves leftover files to the Trash.
 - **Empty the Trash** in Quick toggles, which asks Finder to empty it. The other quick toggles, dark mode included, need no permission.
 - **Dynamic Island playback**, when a music app requires Automation to control its own playback while another app is active. Only playback commands declared by the selected app are used; an explicit button requests permission before a new action can be sent. The shuffle button on the music page reads and switches only the shuffle setting the app declares, and reads whether shuffle is available for what is playing when the app declares that too. Until the app is allowed, its first press only asks for this permission, even for an app whose playback controls work without it.
+- **Spotify ad muter**, which reads and sets Spotify's own `sound volume` so an advertisement fades to silence and back. The volume is Spotify's, never the Mac's: macOS offers no per-application volume to a client, and the app's own scripting property is what the original tool writes. The page says so when Spotify does not answer. Nothing is sent to Spotify while it is closed, because an Apple Event opens the app it targets.
 
-**If you say no.** Those Finder steps will not go through. Music stays visible, and you can open its player to control it there. You can switch Automation back on in System Settings, under Privacy and Security, Automation.
+**If you say no.** Those Finder steps will not go through. Music stays visible, and you can open its player to control it there. The Spotify ad muter keeps watching and reporting what is playing, and writes no volume at all; its page says that the volume is unavailable rather than promising a mute it cannot perform. You can switch Automation back on in System Settings, under Privacy and Security, Automation.
 
 **Optional.** Yes.
 

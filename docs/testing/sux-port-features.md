@@ -22,11 +22,12 @@ the floating selection toolbar.
   the mapping table's ownership helpers, the refusal of a foreign table, and the
   macro plan.
 - The same file covers the Spotify advertisement muter: the Thai rule over each
-  of the three metadata fields, the refusal of empty metadata, the exact-field
-  known-ad store, the volume rules (a zero reading never becomes the volume
-  restored, a write is a whole percent), the fade plans, and the five answers of
-  a mute episode — including the answer that hands the volume back when the
-  advertisement ends.
+  of the three metadata fields, the refusal of empty metadata, the rule that a
+  paused player is not an advertisement in progress, the exact-field known-ad
+  store, the volume rules (a zero reading never becomes the volume restored, a
+  write is a whole percent, an answer that is not a percent is no answer), the
+  fade plans, and the five answers of a mute episode — including the answer that
+  hands the volume back when the advertisement ends.
 - `./build.sh --test-suite=x-clipboard` runs `Tests/XClipboardFeatureTests.swift`
   over capture (empty text, a duplicate of the newest entry), image detection by
   base64 magic, the retention cut (inclusive of the cutoff day, a directory that
@@ -92,6 +93,33 @@ the floating selection toolbar.
   tick. And a mute had no transition out of it: every poll after the mute reads
   the zero the mute wrote, so the silence outlived the advertisement. The page's
   count is now filled in.
+- Spotify advertisement muter, reported on the next pass on this machine: with
+  the fixes above in the tree, a Thai track was still not muted. The rules were
+  no longer the problem — the report that exposed them predates them, and the
+  page's unfilled `%d` in the same screenshot is the wording of the build before
+  those fixes. What mutes nothing is the volume layer. The port wrote the
+  per-application volume the audio HAL was believed to publish, and that path was
+  measured here (macOS 27.2.1, arm64) instead of assumed: a process object
+  (`kAudioHardwarePropertyProcessObjectList`, class `clnt`) answers
+  `kAudioHardwareServiceDeviceProperty_VirtualMainVolume` with `who?`, the
+  private `auid` translation of a process id answers `who?` on every output
+  device for every running client, addressing the volume at a process object on
+  a device answers `who?`, and the only address that answers at all — element 0
+  on a device — is the **device's** volume, the one value this feature must
+  never write. `volume(forPID:)` therefore returned nothing on every tick, and
+  the poll refused to judge a track whose volume it could not read: the feature
+  watched, and wrote nothing. The volume is now Spotify's own `sound volume`
+  (an integer 0...100) over Apple Events, which is what the original writes; the
+  read runs on one queue of the service and the fade's writes on a second, off
+  the main thread, so a Spotify that answers slowly cannot hold the poll and a
+  read that never answers cannot sit in front of the volume handed back. The page
+  now says that the volume is unavailable when Spotify does not answer it, instead
+  of reading "Watching Spotify now" over a muter that cannot write.
+- Test harness: `./build.sh --test` and `--list-tests` did not compile on this
+  branch. `Tests/XClipboardFeatureTests.swift` uses `XClipboardStore` and
+  `build.sh`'s test source list did not include `XClipboardStore.swift`, so the
+  test build stopped with four "cannot find 'XClipboardStore' in scope" errors
+  before any suite ran. The file is now in that list.
 
 ## Not verified live
 
@@ -104,13 +132,14 @@ the floating selection toolbar.
 - The selection toolbar: the drag that reveals the pill, Copy, Open Link, the web
   search sources, replace mode, and any AI provider call. A provider call needs a
   reachable OpenAI-compatible endpoint supplied by the user.
-- Spotify advertisement muting against a real advertisement, the fade shape, the
-  restore, and the "learn this track" path. Detection of a playing track was not
-  observed on screen, and none of the three fixes above has been re-verified
-  against a real advertisement: the report that exposed them predates them, and
-  no Spotify advertisement was played after the change. Not re-verified against a real advertisement: no
-  Spotify advertisement was played after the fix, and the live record below
-  predates it.
+- Spotify advertisement muting against a real advertisement: the fade shape, the
+  restore, the "learn this track" path, and above all the volume write to
+  Spotify's own `sound volume`, the mechanism that has never been exercised on
+  this machine. Detection of a playing track was not observed on screen, and no
+  Spotify advertisement was played after any of the fixes, so the Thai rule
+  end-to-end, the volume read and write over Apple Events, the Automation
+  prompt, and the page's "volume unavailable" line are all unproven on a real
+  player.
 - Per-application automatic maximization on a real window, Cleaning Mode
   suppression, the Settings pages reached by clicking (the app's panels are
   borderless floating windows that the Accessibility and window APIs used by
@@ -147,6 +176,15 @@ the floating selection toolbar.
   One read is in flight at a time and its budget (1.5 s) is wider than the poll
   (0.8 s), so a slow answer is used a tick later instead of being thrown away and
   instead of piling up behind the reads that follow it.
+- Spotify advertisement muting needs Automation permission for Spotify, because
+  the only volume a client can write for one application is that application's
+  own. Denied consent, an unscriptable Spotify build, and a player that does not
+  reply all mean no write: the player is heard, the page says the volume is
+  unavailable, and no volume is guessed. A macOS update can remove Spotify's
+  `sound volume` property, and the feature then writes nothing.
+- The X Clipboard test file is compiled against `XClipboardStore` through the
+  test source list in `build.sh`; a store type that is not listed there is
+  invisible to the suites and `./build.sh --test` does not build at all.
 - The Vim keyboard's keystrokes are suppressed while secure input is held (a
   password field), which is the intended boundary and is why a keystroke can look
   dead inside a login dialog.

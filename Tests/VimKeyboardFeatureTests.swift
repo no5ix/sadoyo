@@ -263,6 +263,29 @@ enum VimKeyboardFeatureTests {
                      "a zero reading keeps the last audible volume")
         suite.expect(SpotifyAdMuterSupport.restorableVolume(observed: 0, lastAudible: nil) == 0.5,
                      "with nothing audible ever, the player is left at half")
+
+        // The volume is Spotify's own `sound volume`: an integer 0...100. 37.9
+        // written as 38 leaves the listener one percent louder than the volume
+        // the feature promised to hand back, and an answer that is not a percent
+        // is a script that answered something else, not a volume to act on.
+        suite.expect(SpotifyAdMuterSupport.playerVolume(fromPercent: 37.9) == 0.37
+                        && SpotifyAdMuterSupport.playerPercent(for: 0.379) == 37,
+                     "the player's volume is a whole percent, floored in both directions")
+        suite.expect(SpotifyAdMuterSupport.playerVolume(fromPercent: 141) == nil
+                        && SpotifyAdMuterSupport.playerPercent(for: .nan) == nil,
+                     "an answer that is not a percent is no answer, and nothing is written")
+
+        // The original asked the player whether it was playing before it looked
+        // at the metadata. A paused track silenced is a silent player with
+        // nothing playing and no advertisement to end, so the episode is over.
+        suite.expect(SpotifyAdMuterSupport.isAdvertisement(isPlaying: true, track: track("เพลง", "Artist"),
+                                                           knownAds: [],
+                                                           thaiRuleEnabled: true),
+                     "a playing Thai track is treated as an advertisement")
+        suite.expect(!SpotifyAdMuterSupport.isAdvertisement(isPlaying: false, track: track("เพลง", "Artist"),
+                                                            knownAds: [],
+                                                            thaiRuleEnabled: true),
+                     "a paused track is not an advertisement in progress")
         suite.expect(SpotifyAdMuterSupport.restorableVolume(observed: 0.8, lastAudible: 0.1) == 0.8,
                      "a real reading wins")
         suite.expect(SpotifyAdMuterSupport.quantizedVolume(0.1234) == 0.12,

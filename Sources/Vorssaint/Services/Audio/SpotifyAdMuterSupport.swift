@@ -98,6 +98,20 @@ enum SpotifyAdMuterSupport {
         return knownAds.contains { $0.matches(track) }
     }
 
+    /// The rule applied to a playing item, play state included.
+    ///
+    /// A paused player is not an advertisement in progress. The original asked
+    /// Spotify for the player state first and returned nothing while it was not
+    /// playing, so an ad that pauses ends the episode and the listener hears
+    /// their volume back; a muter that matched on metadata alone would silence a
+    /// player that is making no sound and leave it silent.
+    static func isAdvertisement(isPlaying: Bool,
+                                track: SpotifyAdRecord.Playing,
+                                knownAds: [SpotifyAdRecord],
+                                thaiRuleEnabled: Bool) -> Bool {
+        isPlaying && isAdvertisement(track: track, knownAds: knownAds, thaiRuleEnabled: thaiRuleEnabled)
+    }
+
     // MARK: - The episode
 
     /// What one poll decided about the player's volume.
@@ -137,6 +151,24 @@ enum SpotifyAdMuterSupport {
     }
 
     // MARK: - Volume and fades
+
+    /// Spotify's own volume, the way the player reports it: an integer 0...100.
+    /// A reading outside that range, or not a number at all, is no reading: the
+    /// original clamped and floored what it read, and a value that is not a
+    /// percent is a script that answered something else.
+    static func playerVolume(fromPercent percent: Double) -> Double? {
+        guard percent.isFinite, percent >= 0, percent <= 100 else { return nil }
+        return percent.rounded(.down) / 100
+    }
+
+    /// The value to write to the player: the whole percent at or below
+    /// `volume`, the original's floor. Writing 37.9 as 38 would put the listener
+    /// one percent louder than the volume the feature promised to hand back.
+    static func playerPercent(for volume: Double) -> Int? {
+        guard volume.isFinite else { return nil }
+        let clamped = min(1, max(0, volume))
+        return Int((clamped * 100).rounded(.down))
+    }
 
     /// Every write is a whole percent clamped into range, as in the original.
     static func quantizedVolume(_ volume: Double) -> Double {
@@ -209,6 +241,14 @@ enum SpotifyAdMuterSupport {
     /// The caller runs one read at a time, so a late answer is used a tick
     /// later, never dropped, and never queued behind the reads that follow it.
     static let readBudget: TimeInterval = 1.5
+
+    /// How long one read of Spotify's own volume is allowed to take. An Apple
+    /// Event is answered by its target, and a player that is busy, showing a
+    /// dialog, or wedged answers late or never; the poll must not wait on it.
+    /// A volume that does not arrive in this window is "no volume": the tick
+    /// ends, the page says the volume is unavailable, and a late answer belongs
+    /// to a poll the state has outgrown.
+    static let volumeReadBudget: TimeInterval = 1.5
 
     /// A fade belongs to the episode that started it. A fade outliving its
     /// episode (Spotify quit, the feature switched off, the ad over) is the
