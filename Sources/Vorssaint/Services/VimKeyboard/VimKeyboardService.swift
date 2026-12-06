@@ -13,10 +13,13 @@ import Foundation
 /// clipboard: the original is a table of global hotkeys, each of which posts the
 /// keystroke the application already understands. That is what makes it work in
 /// a text view, a terminal, a browser field and an IDE at the same time, and it
-/// is what is ported here. The 43 actions, their combinations and their
-/// keystrokes are the original's, with one deliberate addition: every
+/// is what is ported here. The actions, their combinations and their
+/// keystrokes are the original's, with two deliberate changes: every
 /// combination is a preference the user can change on the page, because a fixed
-/// global hotkey table takes keys from other applications with no way back.
+/// global hotkey table takes keys from other applications with no way back; and
+/// the original's two screenshot chords are absent, because the app already has
+/// a Screenshot feature of its own and a borrowed system screenshot chord takes
+/// a key nobody asked for.
 ///
 /// The modifier remap is the part of the original that changes the keyboard
 /// itself, and it stays opt-in, in its own switch, with its own escape hatch
@@ -29,10 +32,16 @@ final class VimKeyboardService: ObservableObject {
     static let shared = VimKeyboardService()
 
     @Published private(set) var isRunning = false
-    /// How many of the 43 are registered right now. A row that is not usable
-    /// (no modifier, used twice, the reserved key) is reported on the page.
+    /// How many rows are registered right now. A row that is not usable (no
+    /// modifier, used twice, the reserved key) is reported on the page.
     @Published private(set) var registeredCount = 0
     @Published private(set) var unusableActions: [VimKeyboardSupport.ShortcutAssignment] = []
+    /// The rows whose combination macOS would not hand over: the combination is
+    /// usable on this page, and another application already holds the key. A
+    /// refused registration is silent in Carbon, so a row that posts nothing
+    /// and says nothing is the worst outcome this feature can produce; the page
+    /// names it, and the row is movable.
+    @Published private(set) var refusedActions: [VimKeyboardAction] = []
     /// Why the modifier remap is not what the switch asks for. Every refusal
     /// carries a reason, as the Super Key's mapping does, so the page can say
     /// what stopped it.
@@ -63,12 +72,13 @@ final class VimKeyboardService: ObservableObject {
         unusableActions = VimKeyboardSupport.assignments(shortcuts).filter { !$0.isUsable }
 
         if enabled {
-            register(active)
+            let refused = register(active)
+            refusedActions = refused
             escapeHotkey.onPress = { [weak self] in self?.clearMapping(userInitiated: true) }
             escapeHotkey.sync(enabled: true,
                               shortcut: VimKeyboardSupport.remapClearShortcut,
                               storageKey: VimKeyboardSupport.escapeHotkeyKey)
-            registeredCount = active.count
+            registeredCount = active.count - refused.count
             isRunning = true
         } else {
             unregisterAll()
@@ -90,26 +100,35 @@ final class VimKeyboardService: ObservableObject {
 
     // MARK: - Registration
 
-    private func register(_ active: [(VimKeyboardAction, GlobalShortcut)]) {
+    /// Registers every usable row. Returns the rows macOS refused, in table
+    /// order, so the page can say which rows are silent instead of leaving the
+    /// user to discover one by pressing a key that does nothing.
+    @discardableResult
+    private func register(_ active: [(VimKeyboardAction, GlobalShortcut)]) -> [VimKeyboardAction] {
         var kept = Set<VimKeyboardAction>()
+        var refused: [VimKeyboardAction] = []
         for (action, shortcut) in active {
             kept.insert(action)
             let hotkey = hotkeys[action] ?? QuickToolHotkey(id: Self.nextHotkeyID + UInt32(VimKeyboardAction.allCases.firstIndex(of: action) ?? 0))
             hotkeys[action] = hotkey
             hotkey.onPress = { [weak self] in self?.perform(action) }
-            hotkey.sync(enabled: true, shortcut: shortcut,
-                        storageKey: VimKeyboardSupport.storageKey(action))
+            if !hotkey.sync(enabled: true, shortcut: shortcut,
+                            storageKey: VimKeyboardSupport.storageKey(action)) {
+                refused.append(action)
+            }
         }
         for (action, hotkey) in hotkeys where !kept.contains(action) {
             hotkey.unregister()
             hotkeys[action] = nil
         }
+        return refused
     }
 
     private func unregisterAll() {
         for hotkey in hotkeys.values { hotkey.unregister() }
         hotkeys.removeAll()
         escapeHotkey.unregister()
+        refusedActions = []
         macroGeneration += 1
     }
 

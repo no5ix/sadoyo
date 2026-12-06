@@ -6,12 +6,12 @@ import SwiftUI
 /// The page for the Vim-like global keyboard: the master switch, the modifier
 /// remap with its escape hatch, and one recorder per action.
 ///
-/// The original bound its 43 combinations in stone. They are kept as defaults,
-/// and every one of them is recorded here, because a global hotkey table that
-/// cannot be edited takes keys from other applications and leaves the user
-/// reading a manual to find out which.
+/// The original bound its combinations in stone. They are kept as defaults, and
+/// every one of them is recorded here, because a global hotkey table that cannot
+/// be edited takes keys from other applications and leaves the user reading a
+/// manual to find out which.
 ///
-/// The actions are labelled with the keystroke they emit (`⌥←`, `⌘⇧Z`, `&`),
+/// The actions are labelled with the keystroke they emit (`⌥←`, `⌘Z`, `&`),
 /// not with a translated name: a keycap is the same in every language, and the
 /// keystroke is the thing the row is about.
 struct VimKeyboardSettings: View {
@@ -118,6 +118,10 @@ struct VimKeyboardSettings: View {
     private func row(_ binding: VimKeyboardBinding) -> some View {
         let shortcut = shortcuts[binding.action] ?? binding.defaultShortcut
         let conflict = assignments.first { $0.action == binding.action }?.reason
+        // macOS refused this row's registration: the combination is fine on this
+        // page, and another application holds the key. Without this line the row
+        // is a key that fires into nothing.
+        let refused = !enabled ? false : service.refusedActions.contains(binding.action)
 
         return HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
@@ -127,6 +131,10 @@ struct VimKeyboardSettings: View {
                     .font(.system(.body, design: .monospaced))
                 if let conflict {
                     Text(conflictText(conflict))
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                } else if refused {
+                    Text(text.refusedFooter)
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }

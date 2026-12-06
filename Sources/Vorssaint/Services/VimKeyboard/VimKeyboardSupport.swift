@@ -35,10 +35,10 @@ struct VimKeyStroke: Equatable {
 /// One action of the Vim keyboard, with the shortcut it ships with and the
 /// keystroke it produces.
 ///
-/// The original bound every one of these in stone. Here the same 43 actions ship
-/// with the same default combinations and the same outputs, and every
-/// combination is the user's to change, because a fixed global hotkey table on a
-/// Mac takes keys from other applications with no way back.
+/// The original bound every one of these in stone. Here the same actions ship
+/// with the same defaults and the same outputs, and every combination is the
+/// user's to change, because a fixed global hotkey table on a Mac takes keys
+/// from other applications with no way back.
 struct VimKeyboardBinding: Equatable, Identifiable {
     let action: VimKeyboardAction
     let defaultShortcut: GlobalShortcut
@@ -162,19 +162,14 @@ enum VimKeyboardSupport {
 
     /// The whole table, in the order the page shows it.
     static let bindings: [VimKeyboardBinding] = [
-        // System: the screenshot keys, the original's own tools.
-        VimKeyboardBinding(action: .screenshot,
-                           defaultShortcut: shortcut(kVK_ANSI_Q, [.control]),
-                           output: .stroke(VimKeyStroke([.control, .command, .option],
-                                                        Int64(kVK_ANSI_4), "4")),
-                           category: .system),
-        VimKeyboardBinding(action: .screenshotArea,
-                           defaultShortcut: shortcut(kVK_ANSI_Q, [.control, .shift]),
-                           output: .stroke(VimKeyStroke([.command, .shift], Int64(kVK_ANSI_4), "4")),
-                           category: .system),
+        // System: the two chords the rest of the app cannot offer. Each emits
+        // the keystroke the frontmost application already answers, so the row
+        // has to emit the chord the applications agree on: Command Z is the
+        // undo of every Cocoa document, while Command Shift Z is its redo and
+        // does nothing at all in a document with nothing to redo.
         VimKeyboardBinding(action: .undo,
                            defaultShortcut: shortcut(kVK_ANSI_G, [.control]),
-                           output: .stroke(VimKeyStroke([.command, .shift], Int64(kVK_ANSI_Z), "Z")),
+                           output: .stroke(VimKeyStroke([.command], Int64(kVK_ANSI_Z), "Z")),
                            category: .system),
         VimKeyboardBinding(action: .toggleComment,
                            defaultShortcut: shortcut(kVK_ANSI_B, [.control]),
@@ -218,14 +213,27 @@ enum VimKeyboardSupport {
                            defaultShortcut: shortcut(kVK_ANSI_O, [.control]),
                            output: .stroke(VimKeyStroke([.option], Int64(kVK_RightArrow), "⌥→")),
                            category: .navigation),
+
+        // Line motion: the two ends of the row the caret sits on, and the same
+        // two with selection. The page files them in their own section, and the
+        // section is only real while these four rows are in it: a category with
+        // no binding is a heading with nothing under it.
         VimKeyboardBinding(action: .lineStart,
                            defaultShortcut: shortcut(kVK_ANSI_Comma, [.control]),
                            output: .stroke(VimKeyStroke([.control], Int64(kVK_ANSI_A), "⌃A")),
-                           category: .navigation),
+                           category: .lineMotion),
         VimKeyboardBinding(action: .lineEnd,
                            defaultShortcut: shortcut(kVK_ANSI_Period, [.control]),
                            output: .stroke(VimKeyStroke([.control], Int64(kVK_ANSI_E), "⌃E")),
-                           category: .navigation),
+                           category: .lineMotion),
+        VimKeyboardBinding(action: .selectLineStart,
+                           defaultShortcut: shortcut(kVK_ANSI_Comma, [.control, .shift]),
+                           output: .stroke(VimKeyStroke([.control, .shift], Int64(kVK_ANSI_A), "⌃⇧A")),
+                           category: .lineMotion),
+        VimKeyboardBinding(action: .selectLineEnd,
+                           defaultShortcut: shortcut(kVK_ANSI_Period, [.control, .shift]),
+                           output: .stroke(VimKeyStroke([.control, .shift], Int64(kVK_ANSI_E), "⌃⇧E")),
+                           category: .lineMotion),
 
         // Selection. Every selection motion of the original is the movement
         // motion with Shift added, exactly as the original binds it.
@@ -252,14 +260,6 @@ enum VimKeyboardSupport {
         VimKeyboardBinding(action: .selectWordRight,
                            defaultShortcut: shortcut(kVK_ANSI_O, [.control, .shift]),
                            output: .stroke(VimKeyStroke([.option, .shift], Int64(kVK_RightArrow), "⌥⇧→")),
-                           category: .selection),
-        VimKeyboardBinding(action: .selectLineStart,
-                           defaultShortcut: shortcut(kVK_ANSI_Comma, [.control, .shift]),
-                           output: .stroke(VimKeyStroke([.control, .shift], Int64(kVK_ANSI_A), "⌃⇧A")),
-                           category: .selection),
-        VimKeyboardBinding(action: .selectLineEnd,
-                           defaultShortcut: shortcut(kVK_ANSI_Period, [.control, .shift]),
-                           output: .stroke(VimKeyStroke([.control, .shift], Int64(kVK_ANSI_E), "⌃⇧E")),
                            category: .selection),
         VimKeyboardBinding(action: .selectToBottom,
                            defaultShortcut: shortcut(kVK_ANSI_F, [.control]),

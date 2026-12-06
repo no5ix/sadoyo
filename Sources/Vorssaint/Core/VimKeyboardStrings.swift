@@ -4,12 +4,12 @@
 import Foundation
 
 /// The words of the Vim keyboard page: the page frame, the six section labels
-/// the table files its 43 actions under, the keycap columns, the modifier remap
+/// the table files its actions under, the keycap columns, the modifier remap
 /// with its escape hatch and its three refusals, and the state lines.
 ///
 /// The actions themselves are deliberately absent. A row shows the keycaps it
 /// emits, and keycaps are notation, not text: `⌥←` reads the same in every
-/// language, so a translated name per action would only add 43 chances to be
+/// language, so a translated name per action would only add chances to be
 /// wrong. What needs translating is what the row is filed under, and that is the
 /// six category labels below, mirroring `VimKeyboardCategory` case for case.
 struct VimKeyboardStrings {
@@ -42,6 +42,7 @@ struct VimKeyboardStrings {
     let conflictsFooter: String
     let reservedFooter: String
     let unusableFooter: String
+    let refusedFooter: String
     let runningFooter: String
     let offFooter: String
 }
@@ -99,6 +100,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "Two rows cannot share one combination. The earlier row keeps the key and the other is not registered.",
         reservedFooter: "Control Option Command Shift U belongs to the escape hatch. No row can take it.",
         unusableFooter: "The rows named here are not registered: their combination has no modifier, another row uses it, or it is the escape hatch.",
+        refusedFooter: "This row registered with nobody: another application already answers that key, so pressing it does what the other application wants. Record the row on a combination nothing else uses.",
         runningFooter: "Working now. Keys go to the app in front, and a key you changed is read again at the next launch.",
         offFooter: "Off. No key is taken from any app."
     )
@@ -133,6 +135,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "Duas linhas não podem dividir a mesma combinação. A linha que vem primeiro fica com a tecla e a outra não é registrada.",
         reservedFooter: "Control Option Command Shift U é da tecla de saída de emergência. Nenhuma linha pode tomá-la.",
         unusableFooter: "As linhas indicadas aqui não estão registradas: a combinação delas não tem modificador, é usada por outra linha, ou é a tecla de saída de emergência.",
+        refusedFooter: "Esta linha não registrou com ninguém: outra aplicação já responde por essa tecla, então pressioná-la faz o que a outra aplicação quer. Registre a linha numa combinação que mais ninguém use.",
         runningFooter: "Funcionando agora. As teclas vão para o app à frente, e uma tecla que você mudou é lida de novo na próxima abertura.",
         offFooter: "Desligado. Nenhuma tecla é tirada de nenhum app."
     )
@@ -167,6 +170,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "İki satır aynı kombinasyonu paylaşamaz. Önce gelen satır tuşu alır, diğer kayıt edilmez.",
         reservedFooter: "Control Option Command Shift U çıkış anahtarına aittir. Hiçbir satır onu alamaz.",
         unusableFooter: "Burada adı geçen satırlar kayıt edilmedi: kombinasyonlarında düzenleyici yok, başka bir satır onları kullanıyor, ya da çıkış anahtarı.",
+        refusedFooter: "Bu satır hiçbir yere kayıt edilmedi: o tuşa başka bir uygulama zaten cevap veriyor, bu yüzden ona basmak diğer uygulamanın istediğini yapar. Satırı başka hiçbir uygulamanın kullanmadığı bir kombinasyona kaydedin.",
         runningFooter: "Şimdi çalışıyor. Tuşlar öndeki uygulamaya gider; değiştirdiğiniz bir tuş bir sonraki açılışta yeniden okunur.",
         offFooter: "Kapalı. Hiçbir uygulamadan hiçbir tuş alınmıyor."
     )
@@ -201,6 +205,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "Две строки не могут занимать одно сочетание. Первая строка оставляет клавишу, вторая не регистрируется.",
         reservedFooter: "Control Option Command Shift U принадлежит аварийной клавише. Ни одна строка её не займёт.",
         unusableFooter: "Перечисленные строки не зарегистрированы: в их сочетании нет модификатора, оно занято другой строкой, или это аварийная клавиша.",
+        refusedFooter: "Эта строка ни с кем не зарегистрирована: на эту клавишу уже откликается другое приложение, поэтому нажатие делает то, что нужно ему. Запишите строку на сочетание, которое больше никто не использует.",
         runningFooter: "Работает сейчас. Клавиши уходят переднему приложению, а изменённую клавишу Sadoyo прочитает при следующем запуске.",
         offFooter: "Выключено. Ни одна клавиша ни у кого не отбирается."
     )
@@ -235,6 +240,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "Dos filas no pueden compartir una combinación. La fila anterior se queda la tecla y la otra no se registra.",
         reservedFooter: "Control Option Command Shift U es la tecla de salida. Ninguna fila puede tomarla.",
         unusableFooter: "Las filas indicadas no están registradas: su combinación no tiene modificador, la usa otra fila, o es la tecla de salida.",
+        refusedFooter: "Esta fila no quedó registrada con nadie: otra aplicación ya responde por esa tecla, así que pulsarla hace lo que esa aplicación quiere. Registre la fila en una combinación que nadie más use.",
         runningFooter: "Funcionando ahora. Las teclas van a la app de delante, y una tecla que cambies se lee al próximo arranque.",
         offFooter: "Apagado. No se quita ninguna tecla a ninguna app."
     )
@@ -269,6 +275,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "Dva riadky nemôžu zdieľať jednu kombináciu. Skôr položený riadok si klávesu necháva, druhý sa neregistruje.",
         reservedFooter: "Control Option Command Shift U patrí núdzovému klúču. Žiadny riadok si ho nemôže vziať.",
         unusableFooter: "Uvedené riadky nie sú registrované: ich kombinácia nemá modifikátor, používa ju iný riadok, alebo je to núdzový klúč.",
+        refusedFooter: "Tento riadok nie je nikde registrovaný: na túto kláves už odpovedá iná aplikácia, takže stlačenie urobí to, čo chce ona. Nahuďte riadok na kombináciu, ktorú nič iné nepoužíva.",
         runningFooter: "Teraz pracuje. Klávesy idú aplikácii v popredí a zmenenú klávesu Sadoyo načíta pri ďalšom spustení.",
         offFooter: "Vypnuté. Žiadnej aplikácii sa neberie žiadna klávesa."
     )
@@ -303,6 +310,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "Zwei Zeilen können sich nicht eine Kombination teilen. Die frühere Zeile behält die Taste, die andere wird nicht registriert.",
         reservedFooter: "Control Option Command Shift U gehört zum Notausgang. Keine Zeile kann sie übernehmen.",
         unusableFooter: "Die genannten Zeilen sind nicht registriert: Ihre Kombination hat keinen Modifikator, eine andere Zeile nutzt sie, oder sie ist die Notausgangstaste.",
+        refusedFooter: "Diese Zeile ist nirgends registriert: eine andere Anwendung beantwortet diese Taste schon, ein Druck tut also, was diese Anwendung will. Nehmen Sie die Zeile auf einer Kombination auf, die sonst niemand nutzt.",
         runningFooter: "Arbeitet jetzt. Die Tasten gehen an die vordere App, eine geänderte Taste wird beim nächsten Start wieder gelesen.",
         offFooter: "Aus. Keiner App wird eine Taste weggenommen."
     )
@@ -336,7 +344,8 @@ extension VimKeyboardStrings {
         resetAllAction: "Rendre toutes les touches d’origine",
         conflictsFooter: "Deux lignes ne peuvent pas partager une combinaison. La ligne du haut garde la touche, l’autre n’est pas enregistrée.",
         reservedFooter: "Control Option Command Shift U appartient à la touche de secours. Aucune ligne ne peut la prendre.",
-        unusableFooter: "Les lignes signalées ici ne sont pas enregistrées : leur combinaison n’a pas de modificateur, une autre ligne l’utilise, ou c’est la touche de secours.",
+        unusableFooter: "Les lignes signalées ici ne sont pas enregistrées : leur combinaison n’a pas de modificateur, une autre ligne l’utilise, ou c’est la touche de secours.",
+        refusedFooter: "Cette ligne n’est enregistrée nulle part : une autre application répond déjà à cette touche, donc l’enfoncer fait ce que veut cette application. Enregistrez la ligne sur une combinaison qu’aucune autre n’utilise.",
         runningFooter: "Fonctionne maintenant. Les touches vont à l’app au premier plan, et une touche modifiée est relue au prochain lancement.",
         offFooter: "Arrêté. Aucune touche n’est prise à aucune app."
     )
@@ -371,6 +380,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "Due righe non possono condividere una combinazione. La riga precedente tiene il tasto, l’altra non viene registrata.",
         reservedFooter: "Control Option Command Shift U appartiene al tasto di emergenza. Nessuna riga può prenderlo.",
         unusableFooter: "Le righe indicate qui non sono registrate: la loro combinazione non ha modificatori, la usa un’altra riga, oppure è il tasto di emergenza.",
+        refusedFooter: "Questa riga non è registrata da nessuna parte: un’altra applicazione risponde già a quel tasto, quindi premerlo fa ciò che vuole quell’applicazione. Registrate la riga su una combinazione che nessun altro usa.",
         runningFooter: "Ora è in funzione. I tasti vanno all’app in primo piano e un tasto modificato viene riletto al prossimo avvio.",
         offFooter: "Spenta. Nessun tasto viene tolto a nessuna app."
     )
@@ -405,6 +415,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "二つの行が同じ組み合わせを共有できません。先に来た行がキーを使い、後の行は登録されません。",
         reservedFooter: "Control Option Command Shift U は緊急の解除キーです。どの行も取れません。",
         unusableFooter: "ここに示した行は登録されていません。組み合わせに修飾キーがない、他の行が使っている、緊急の解除キーである、のいずれかです。",
+        refusedFooter: "この行は登録できませんでした。そのキーには他のアプリがすでに応答するため、押すと他のアプリが望む動作になります。他は何も使っていない組み合わせに行を登録してください。",
         runningFooter: "いま動いています。キーは前面のアプリに届き、変えたキーは次の起動時に読み込まれます。",
         offFooter: "オフです。どのアプリからもキーを奪いません。"
     )
@@ -439,6 +450,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "두 줄이 같은 조합을 함께 쓸 수 없습니다. 앞의 줄이 키를 쓰고, 뒤의 줄은 등록되지 않습니다.",
         reservedFooter: "Control Option Command Shift U 는 비상 해제 키입니다. 어떤 줄도 가져올 수 없습니다.",
         unusableFooter: "여기에 나온 줄은 등록되지 않았습니다. 조합에 수식 키가 없거나, 다른 줄이 쓰고 있거나, 비상 해제 키입니다.",
+        refusedFooter: "이 줄은 어디에도 등록되지 않았습니다. 그 키에는 다른 앱이 이미 응답하므로 누르면 다른 앱이 원하는 동작을 합니다. 다른 어떤 것도 쓰지 않는 조합에 줄을 기록하세요.",
         runningFooter: "지금 작동합니다. 키는 앞에 있는 앱으로 가고, 바꾼 키는 다음에 열 때 다시 읽습니다.",
         offFooter: "꺼짐. 어떤 앱에서도 키를 빼앗지 않습니다."
     )
@@ -473,6 +485,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "Два рядки не можуть займати одну комбінацію. Раніший рядок залишає клавішу, інший не реєструється.",
         reservedFooter: "Control Option Command Shift U належить аварійній клавіші. Жоден рядок її не займе.",
         unusableFooter: "Перелічені рядки не зареєстровані: у їхній комбінації немає модифікатора, її займає інший рядок, або це аварійна клавіша.",
+        refusedFooter: "Цей рядок ні з ким не зареєстрований: на цю клавішу вже відгукується інша програма, тому натискання робить те, чого вона хоче. Запишіть рядок на комбінацію, яку більше ніхто не використовує.",
         runningFooter: "Працює зараз. Клавіші йдуть програмі на передньому плані, а змінену клавішу перечитується наступного запуску.",
         offFooter: "Вимкнено. Жодній програмі не забирається жодна клавіша."
     )
@@ -507,6 +520,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "两行不能共用一个组合。靠前的一行保留该键，另一行不注册。",
         reservedFooter: "Control Option Command Shift U 属于应急键，任何一行都不能占用。",
         unusableFooter: "此处列出的行未注册：它们的组合没有修饰键，被另一行使用，或者是应急键。",
+        refusedFooter: "这一行没有注册成功：其他应用已经响应这个按键，按下它只会做那个应用想做的事。请在没有任何其他应用使用的组合上记录这一行。",
         runningFooter: "正在工作。按键发给前台 App，你改过的键会在下次启动时重新读取。",
         offFooter: "已关闭。不会从任何 App 抢走按键。"
     )
@@ -541,6 +555,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "兩行不能共用一個組合。較前面的一行保留該鍵，另一行不會註冊。",
         reservedFooter: "Control Option Command Shift U 屬於緊急按鍵，任何一行都不能佔用。",
         unusableFooter: "此處列出的行未註冊：它們的組合沒有修飾鍵、被另一行使用，或是緊急按鍵。",
+        refusedFooter: "這一行沒有註冊成功：其他應用程式已經回應這個按鍵，按下它只會做那個應用程式想做的事。請在沒有任何其他應用程式使用的組合上記錄這一行。",
         runningFooter: "作用中。按鍵會送給前景 App，你改過的按鍵會在下次啟動時重新讀取。",
         offFooter: "已關閉。不會從任何 App 搶走按鍵。"
     )
@@ -575,6 +590,7 @@ extension VimKeyboardStrings {
         conflictsFooter: "兩行唔可以共用一個組合。較前嘅一行保留該鍵，另一行唔會註冊。",
         reservedFooter: "Control Option Command Shift U 屬於緊急鍵，任何一行都唔可以佔用。",
         unusableFooter: "呢度列出嘅行冇註冊：佢哋嘅組合冇修飾鍵、被另一行用緊，或者係緊急鍵。",
+        refusedFooter: "呢一行冇註冊成功：其他應用已經回應呢個按鍵，撳佢只会做嗰個應用想嘅事。請喺冇其他應用使用嘅組合上記錄呢一行。",
         runningFooter: "而家喺度做。按鍵會送去前景 App，你改過嘅按鍵會喺下次啟動時再讀一次。",
         offFooter: "熄咗。唔會喺任何 App 搶走按鍵。"
     )

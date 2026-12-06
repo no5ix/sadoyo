@@ -9,7 +9,7 @@ import Foundation
 /// blank label on a real page, and a field renamed in a table is a field the
 /// page stops finding.
 ///
-/// Keycap notation stays out of the tables on purpose. `⌥←`, `⌘⇧Z` and
+/// Keycap notation stays out of the tables on purpose. `⌥←`, `⌘Z` and
 /// "Control Option Command Shift U" are notation and key names, so the checks
 /// below insist that the notation is identical in every language, while the
 /// six category labels a row is filed under must be translated and must not
@@ -25,7 +25,8 @@ enum VimKeyboardStringsTests {
         "accessibility", "openAccessibility", "retry",
         "mappingClearedTitle", "mappingClearedBody", "mappingForeign", "mappingRefused",
         "secureInputFooter", "shortcutColumn", "resetAction", "resetAllAction",
-        "conflictsFooter", "reservedFooter", "unusableFooter", "runningFooter", "offFooter",
+        "conflictsFooter", "reservedFooter", "unusableFooter", "refusedFooter",
+        "runningFooter", "offFooter",
     ]
 
     /// The names of the ad muter page, plus the one field the service itself
