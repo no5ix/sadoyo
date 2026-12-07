@@ -539,6 +539,18 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         return nil
     }
 
+    /// Replace every pasteboard flavor, rather than adding a string flavor to
+    /// an existing image item. NSPasteboard.setString alone does not clear the
+    /// previous image payload; the delimiter paste after an image would then
+    /// paste that image a second time.
+    private func setPasteboardText(_ text: String) -> Bool {
+        pasteboard.clearContents()
+        ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
+        let result = pasteboard.setString(text, forType: .string)
+        ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
+        return result
+    }
+
     private func setPasteboard(_ entry: Entry, pathsOnly: Bool = false) -> Bool {
         pasteboard.clearContents()
         ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
@@ -560,6 +572,29 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             return result
         }
         return false
+    }
+
+    private func visibleEntry(uid: String, fallbackIndex: Int) -> Entry? {
+        if !uid.isEmpty,
+           let match = visibleEntries.first(where: { ($0.sourceID ?? $0.id) == uid }) {
+            return match
+        }
+        return visibleEntries.indices.contains(fallbackIndex) ? visibleEntries[fallbackIndex] : nil
+    }
+
+    /// Resolve the visible range by stable card identity, not by a row index
+    /// into the backing collection. The WebView sends only cards actually
+    /// rendered in the active scope/filter/search, in newest-first DOM order.
+    private func visibleRange(uids: [String], startUID: String) -> [Entry]? {
+        guard let start = uids.firstIndex(of: startUID), !uids.isEmpty else { return nil }
+        let map = Dictionary(uniqueKeysWithValues: visibleEntries.map { (($0.sourceID ?? $0.id), $0) })
+        let rangeUIDs = uids[...start].reversed()
+        var result: [Entry] = []
+        for uid in rangeUIDs {
+            guard let entry = map[uid] else { return nil }
+            result.append(entry)
+        }
+        return result
     }
 
     private func postPasteShortcut() {
@@ -636,8 +671,10 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         DispatchQueue.main.asyncAfter(deadline: .now() + (entry.type == "image" ? 0.55 : 0.4)) { [weak self] in
             guard let self, self.pasteGeneration == generation else { return }
             if index + 1 < list.count {
-                _ = self.pasteboard.setString("\n", forType: .string)
-                ClipboardHistoryService.shared.ignoreNextChange(upTo: self.pasteboard.changeCount)
+                guard self.setPasteboardText("\n") else {
+                    self.pasteStep(list, index: index + 1, generation: generation, pathsOnly: pathsOnly)
+                    return
+                }
                 self.postPasteShortcut()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                     self.pasteStep(list, index: index + 1, generation: generation, pathsOnly: pathsOnly)
@@ -815,17 +852,17 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             loadedCount += pageSize
             renderPanel()
         case "paste":
-            guard visibleEntries.indices.contains(index) else { return }
-            paste([visibleEntries[index]])
+            guard let entry = visibleEntry(uid: uid, fallbackIndex: index) else { return }
+            paste([entry])
         case "copy", "copyHistoryEntry":
-            guard visibleEntries.indices.contains(index) else { return }
-            copy(visibleEntries[index])
+            guard let entry = visibleEntry(uid: uid, fallbackIndex: index) else { return }
+            copy(entry)
         case "pin":
-            guard visibleEntries.indices.contains(index) else { return }
-            togglePin(visibleEntries[index])
+            guard let entry = visibleEntry(uid: uid, fallbackIndex: index) else { return }
+            togglePin(entry)
         case "top", "removeTop":
-            guard visibleEntries.indices.contains(index) else { return }
-            markTop(visibleEntries[index], marked: action == "top")
+            guard let entry = visibleEntry(uid: uid, fallbackIndex: index) else { return }
+            markTop(entry, marked: action == "top")
         case "selectItem":
             if !selectedIDs.contains(uid) {
                 guard selectedIDs.count < 99 else {
@@ -849,12 +886,13 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             let map = selectedEntryMap()
             let chosen = selected.compactMap { map[$0] }
             paste(action == "pasteSelectedPaths" ? chosen.sorted { $0.timestamp < $1.timestamp } : chosen, pathsOnly: true)
-        case "pasteAllFrom":
-            guard visibleEntries.indices.contains(index) else { return }
-            paste(Array(visibleEntries[0...index].reversed()))
-        case "pasteAllFromPaths":
-            guard visibleEntries.indices.contains(index) else { return }
-            paste(Array(visibleEntries[0...index].reversed()), pathsOnly: true)
+        case "pasteAllFrom", "pasteAllFromPaths":
+            let visibleUIDs = body["visibleUIDs"] as? [String] ?? []
+            guard let range = visibleRange(uids: visibleUIDs, startUID: uid), !range.isEmpty else {
+                NSSound.beep()
+                return
+            }
+            paste(range, pathsOnly: action == "pasteAllFromPaths")
         case "preview":
             guard visibleEntries.indices.contains(index) else { return }
             let entry = visibleEntries[index]
@@ -869,9 +907,9 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
                 evaluate("window.showPreview && window.showPreview(\(Self.jsLiteral(preview)));")
             }
         case "copyPath", "pastePath":
-            guard visibleEntries.indices.contains(index), let path = imagePathForPathPaste(visibleEntries[index]) else { return }
-            _ = pasteboard.setString(path, forType: .string)
-            ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
+            guard let entry = visibleEntry(uid: uid, fallbackIndex: index),
+                  let path = imagePathForPathPaste(entry) else { return }
+            guard setPasteboardText(path) else { NSSound.beep(); return }
             if action == "pastePath", let targetApplication, !targetApplication.isTerminated {
                 guard AXIsProcessTrusted() else { Permissions.shared.requestAccessibility(); return }
                 let target = targetApplication
@@ -1154,7 +1192,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         document.querySelectorAll('[data-scope]').forEach(b=>b.addEventListener('click',()=>{scope=b.dataset.scope;document.querySelectorAll('[data-scope]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));bridge('scope',{dateKey:scope})}));
         document.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',()=>{kind=b.dataset.kind===kind?'all':b.dataset.kind;document.querySelectorAll('[data-kind]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind===kind)));bridge('filter',{kind})}));
         search.addEventListener('keydown',e=>{if(e.key==='Enter'){query=search.value.trim();bridge('search',{query})}if(e.key==='Escape'&&search.value){e.preventDefault();e.stopPropagation();search.value='';query='';bridge('search',{query})}});
-        function menuFor(card,x,y){const index=Number(card.dataset.index);const pinned=card.dataset.pinned==='true';const selectedImages=selected.some(id=>selectedKinds[id]==='image');const options=[['preview','👁️ Preview'],['copyHistoryEntry','📋 Copy'],['pin',pinned?'📌 Unpin':'📍 Pin'],...(pinned?[['top','⬆️ Top']]:[]),...(pinned&&card.dataset.topMarked==='true'?[['removeTop','⬇️ Remove from Top']]:[]),['pasteAllFrom','🧴 Paste from Current to First'],...(selected.length?[['pasteSelected','📥 Paste All Selected'],['pasteSelectedOrder','🔢 Paste Selected in Selection Order']]:[]),...(card.dataset.kind==='image'?[['copyPath','📋 Copy Path'],['pastePath','🖼️ Paste Path'],...(selectedImages?[['pasteSelectedPaths','🖼️ Paste All Selected Paths'],['pasteSelectedOrderPaths','🔢 Paste Selected Paths in Order']]:[]),['pasteAllFromPaths','🖼️ Paste Paths from Current to First']]:[])];menu.innerHTML=options.map(([a,l])=>'<button data-context-action="'+a+'">'+l+'</button>').join('');menu.style.display='block';menu.style.left=Math.min(x,innerWidth-270)+'px';menu.style.top=Math.min(y,innerHeight-menu.offsetHeight-8)+'px';menu.dataset.index=String(index);menu.querySelectorAll('button').forEach(b=>b.onclick=()=>{bridge(b.dataset.contextAction,{index,uids:selected});menu.style.display='none'})}
+        function menuFor(card,x,y){const index=Number(card.dataset.index);const uid=card.dataset.uid||'';const pinned=card.dataset.pinned==='true';const selectedImages=selected.some(id=>selectedKinds[id]==='image');const options=[['preview','👁️ Preview'],['copyHistoryEntry','📋 Copy'],['pin',pinned?'📌 Unpin':'📍 Pin'],...(pinned?[['top','⬆️ Top']]:[]),...(pinned&&card.dataset.topMarked==='true'?[['removeTop','⬇️ Remove from Top']]:[]),['pasteAllFrom','🧴 Paste from Current to First'],...(selected.length?[['pasteSelected','📥 Paste All Selected'],['pasteSelectedOrder','🔢 Paste Selected in Selection Order']]:[]),...(card.dataset.kind==='image'?[['pastePath','🖼️ Paste Path'],['copyPath','📋 Copy Path'],...(selectedImages?[['pasteSelectedPaths','🖼️ Paste All Selected Paths'],['pasteSelectedOrderPaths','🔢 Paste Selected Paths in Order']]:[]),['pasteAllFromPaths','🖼️ Paste Paths from Current to First']]:[])];menu.innerHTML=options.map(([a,l])=>'<button data-context-action="'+a+'">'+l+'</button>').join('');menu.style.display='block';menu.style.left=Math.min(x,innerWidth-270)+'px';menu.style.top=Math.min(y,innerHeight-menu.offsetHeight-8)+'px';menu.dataset.index=String(index);menu.dataset.uid=uid;menu.querySelectorAll('button').forEach(b=>b.onclick=()=>{const visibleUIDs=[...items.querySelectorAll('.item')].map(x=>x.dataset.uid).filter(Boolean);bridge(b.dataset.contextAction,{index,uid,visibleUIDs,uids:selected});menu.style.display='none'})}
         document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b){if(b.dataset.action==='clearAll'&&!confirm('Delete all clipboard history and pinned items?'))return;bridge(b.dataset.action,{index:Number(b.closest('.item')?.dataset.index||0),uids:selected});return}const cb=e.target.closest('input[type=checkbox]');if(cb){const id=cb.dataset.uid;if(cb.checked){if(!selected.includes(id)){if(selected.length>=99){alert('You can select up to 99 clipboard items');cb.checked=false;return}selected.push(id)}selectedKinds[id]=cb.closest('.item')?.dataset.kind||'text';bridge('selectItem',{uid:id})}else{selected=selected.filter(x=>x!==id);delete selectedKinds[id];bridge('deselectItem',{uid:id})}return}const meta=e.target.closest('.card-meta-row');if(meta){const card=meta.closest('.item');const cb=meta.querySelector('input[type=checkbox]');if(card&&cb){const id=cb.dataset.uid;if(selected.includes(id)){selected=selected.filter(x=>x!==id);delete selectedKinds[id];cb.checked=false;bridge('deselectItem',{uid:id})}else{if(selected.length>=99){alert('You can select up to 99 clipboard items');return}selected.push(id);selectedKinds[id]=card.dataset.kind||'text';cb.checked=true;bridge('selectItem',{uid:id})}return}}const card=e.target.closest('.item');if(card){bridge('paste',{index:Number(card.dataset.index)})}if(!e.target.closest('#context'))menu.style.display='none'});
         document.addEventListener('contextmenu',e=>{const card=e.target.closest('.item');if(!card)return;e.preventDefault();menuFor(card,e.clientX,e.clientY)});
         menu.addEventListener('contextmenu',e=>e.preventDefault());
