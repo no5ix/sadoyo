@@ -571,9 +571,8 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
     }
 
     private func visibleEntry(uid: String, fallbackIndex: Int) -> Entry? {
-        if !uid.isEmpty,
-           let match = visibleEntries.first(where: { ($0.sourceID ?? $0.id) == uid }) {
-            return match
+        if !uid.isEmpty {
+            return visibleEntries.first(where: { ($0.sourceID ?? $0.id) == uid })
         }
         return visibleEntries.indices.contains(fallbackIndex) ? visibleEntries[fallbackIndex] : nil
     }
@@ -583,7 +582,9 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
     /// rendered in the active scope/filter/search, in newest-first DOM order.
     private func visibleRange(uids: [String], startUID: String) -> [Entry]? {
         guard let start = uids.firstIndex(of: startUID), !uids.isEmpty else { return nil }
-        let map = Dictionary(uniqueKeysWithValues: visibleEntries.map { (($0.sourceID ?? $0.id), $0) })
+        let map = visibleEntries.reduce(into: [String: Entry]()) { result, entry in
+            result[entry.sourceID ?? entry.id] = entry
+        }
         let rangeUIDs = uids[...start].reversed()
         var result: [Entry] = []
         for uid in rangeUIDs {
@@ -911,8 +912,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             }
             paste(range, pathsOnly: action == "pasteAllFromPaths")
         case "preview":
-            guard visibleEntries.indices.contains(index) else { return }
-            let entry = visibleEntries[index]
+            guard let entry = visibleEntry(uid: uid, fallbackIndex: index) else { return }
             if entry.type == "image", let path = entry.imagePath,
                let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
                 evaluate("window.showImagePreview && window.showImagePreview(\(Self.jsLiteral("data:image/png;base64," + data.base64EncodedString())));")
