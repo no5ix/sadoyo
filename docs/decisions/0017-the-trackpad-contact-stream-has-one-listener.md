@@ -23,6 +23,16 @@
     for as long as it wants frames; the devices start for the first listener
     and stop when the last one leaves. No feature registers a callback of its
     own.
+  - **A wake or hotplug rebuild is not a stop.** Trackpads come and go across
+    sleep and Bluetooth, so a wake and an `AppleMultitouchDevice` arrival or
+    removal drop every contact registration and rebuild from the current device
+    list. That path stops the devices, and it must not also clear the relay's
+    `listening` flag: the flag is exactly what the wake and hotplug callbacks
+    act on, so a rebuild that cleared it would leave every wake and every
+    hotplug after it doing nothing, with the middle click, the radial menu's tap
+    and the two double taps deaf at once and their switches reading on. Only the
+    last listener leaving stops the relay, and it is that teardown, not the
+    rebuild, that releases the notification iterators and the port.
   - **The system's gesture stream stays separate.** The two-finger
     double-tap (`smartMagnify`) and the two-finger circle (`rotate`) are
     reported by macOS on `CGEventType` 29 and are read by

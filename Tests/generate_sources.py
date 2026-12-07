@@ -449,9 +449,19 @@ def main():
     relay_lifecycle = "".join(
         declaration("Sources/Vorssaint/Services/Input/MultitouchContactRelay.swift", prefix)
         .replace("private ", "", 1) for prefix in [
-            "    private func startMultitouch(", "    private func stopMultitouch(",
+            "    private func startMultitouch(", "    private func releaseDevices(",
             "    private func restartMultitouch(", "    private func installHotplugObserver(",
             "    private func removeObservers("])
+    # A middle click that stops is the relay's last listener leaving: the
+    # listening flag drops, the devices stop, and the wake and hotplug observers
+    # go with them. The relay's own stopMultitouch is not scraped (it is the
+    # listener's stop, not a rebuild), so this is the stitched teardown the
+    # production path runs.
+    relay_lifecycle += ("    func stopMultitouch() {\n"
+                        "        lock.withLock { listening = false }\n"
+                        "        releaseDevices()\n"
+                        "        removeObservers()\n"
+                        "    }\n")
     middle_click_lifecycle = relay_lifecycle + declaration(
         "Sources/Vorssaint/Services/MiddleClick/MiddleClickService.swift",
         "    private func stop(").replace("private ", "", 1)

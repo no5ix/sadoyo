@@ -117,6 +117,13 @@ final class MultitouchContactRelay: ObservableObject {
 
     private func stopMultitouch() {
         lock.withLock { listening = false }
+        releaseDevices()
+    }
+
+    /// Stops the devices and drops their contact registrations, and says nothing
+    /// about `listening`. Only the last listener leaving stops the relay; a
+    /// rebuild keeps the listeners that asked for frames.
+    private func releaseDevices() {
         guard let list = deviceList else { return }
         for index in 0..<CFArrayGetCount(list) {
             guard let device = CFArrayGetValueAtIndex(list, index) else { continue }
@@ -128,10 +135,13 @@ final class MultitouchContactRelay: ObservableObject {
     }
 
     /// Trackpads come and go across sleep and Bluetooth: drop every contact
-    /// registration and rebuild from the current device list.
+    /// registration and rebuild from the current device list. This is not a
+    /// stop, so it must not clear `listening`: a wake that cleared it would
+    /// leave every wake and every hotplug after it with nothing registered, and
+    /// every contact listener deaf at once.
     private func restartMultitouch() {
         guard lock.withLock({ listening }) else { return }
-        stopMultitouch()
+        releaseDevices()
         startMultitouch()
     }
 
