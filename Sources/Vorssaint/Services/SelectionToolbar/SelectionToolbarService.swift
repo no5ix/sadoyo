@@ -322,6 +322,11 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         // excluding Bundle.main here incorrectly suppresses drags in Sadoyo's
         // own text controls as well as other legitimate selection surfaces.
         guard enabled else { return }
+        // A later drag may happen on a different display from the one that
+        // first created the panel. Refresh the screen bounds before reusing it,
+        // or the compact button can be positioned against a stale display frame.
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main
+        toolbarScreenFrame = screen?.frame ?? .zero
         if let toolbarPanel, toolbarPanel.isVisible {
             // A new drag is a new selection, not a request to dismiss the
             // previous toolbar. Reuse the panel, return it to compact mode and
@@ -343,8 +348,6 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         toolbarAnchor = point
         toolbarExpanded = false
         toolbarHovering = false
-        let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main
-        toolbarScreenFrame = screen?.frame ?? .zero
         let panel = FloatingActionPanel(contentRect: CGRect(x: 0, y: 0, width: 48, height: 50),
                                         styleMask: [.borderless], backing: .buffered, defer: false)
         panel.isOpaque = false
