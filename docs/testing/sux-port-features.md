@@ -63,8 +63,55 @@ carried over here as the evidence the next reader inherits.
   `Control+Option+Command+Shift+U` escape chord and the modifier remap, because
   both write a system-wide HID property that outlives the process.
 
+## Live macOS record, 2026-12-07 (merged onto this branch)
+
+- Branch `wt/copy-sux-gpt`, worktree `wt-copy-sux-mac`. The three features were
+  cherry-picked from `wt/copy-sux-mac-fn` (`2eb3951d`, `7853bc3c`, `f90fc7f7`,
+  `b6447ee9`, `8bfa26a8`, `7230c213`, `969e4c47`, and the localization and
+  documentation halves of `4acc1186`, `04e7ad5d`, `8a8d497d`). The source
+  branch's Spotify ad muter, X Clipboard History, and selection toolbar stayed
+  on that branch: this tree's catalog has 83 features, not 86.
+- Machine: Mac16,5 with the Apple M4 Max (arm64), macOS 27.2.1 (26B131), the
+  built-in display at 1728x1117 points at 2.0x and two 1920x1080 displays.
+- Focused suites on the merged tree: `trackpad-gestures: OK (95 checks)`,
+  `vim-keyboard: OK (44 checks)`, `features: OK (1348 checks)`,
+  `pointer-input: OK (1197 checks)`, `localization: OK (8970 checks)`,
+  `harness: OK (384 checks)`, `app-identity: OK (61 checks)`.
+- `./build.sh --test` on the merged tree: `TESTS FAILED (11 of 123942)`. The
+  same eleven fail at the pre-merge commit `95439615` - one `repository` check
+  at `RepositoryFeatureTests.swift:1686` and ten island checks in
+  `NotchHoverTests`, `NotchMusicVisibilityTests`, `NotchTests` and
+  `NotchSplashTests` - so none of them names a ported file, and the merged
+  tree's suite state equals the tree it was merged into.
+- One defect the merge exposed and fixed. `pointer-input`'s trackpad contract
+  failed three checks on the tree as it was handed over: the relay's wake and
+  hotplug rebuild ran the same function the last listener's stop runs, so it
+  cleared the `listening` flag the callbacks act on. The first wake worked and
+  every wake after it did nothing, which would leave the middle click, the
+  radial menu's tap and the two double taps quiet with their switches reading
+  on. The teardown is now split (`releaseDevices` stops the devices, only
+  `stopMultitouch` drops a listener) and the harness is stitched the way
+  production is; the contract is the regression test, and it fails on the tree
+  before the fix.
+- App build on the merged tree: `./build.sh` printed
+  `✓ Bundle ready: build/stage/Sadoyo.app` (1 min 29 s), signed with the
+  repository's self-signed identity `Vorssaint Utils Signing`,
+  `CFBundleIdentifier` `com.sadoyo.app`, short version 3.4.3.
+  `./build/Sadoyo --selftest` printed `SELFTEST OK` and exited 0.
+- The full `./build.sh --test` run takes 4 min 21 s on this machine.
+
 ## Not verified live
 
+- The Settings pages of the three features on this build, photographed. A
+  Release instance of the app was already running on this Mac
+  (`/Users/lynx/Documents/github/sadoyo/build/stage/Sadoyo.app`, the main
+  checkout), and this file's own environment note says a live pass needs a
+  single instance: a second Release instance shares the preferences domain and
+  loses the global hotkey registration to the first. The running instance was
+  left alone, so the pages, their switches, the shortcut recorder and the app
+  list are unphotographed on this tree. Peekaboo 4.5.0 answers on this machine
+  (three displays, unlocked session), so the pass needs only a maintainer to
+  quit their instance and rerun it.
 - Per-application automatic maximization on a real window, Cleaning Mode
   suppression, the Settings pages reached by clicking (the app's panels are
   borderless floating windows that the Accessibility and window APIs used by
