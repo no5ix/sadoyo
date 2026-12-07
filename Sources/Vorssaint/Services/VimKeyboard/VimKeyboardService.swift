@@ -147,6 +147,14 @@ final class VimKeyboardService: ObservableObject {
             return
         }
         isPausedForSecureInput = false
+        // Carbon can register a global shortcut without Accessibility, but
+        // macOS will not deliver the synthetic keystroke to the foreground app.
+        // Ask through the app's existing permission flow rather than silently
+        // making every registered shortcut appear broken.
+        guard AXIsProcessTrusted() else {
+            Permissions.shared.requestAccessibility()
+            return
+        }
         guard let binding = VimKeyboardSupport.binding(for: action) else { return }
         switch binding.output {
         case .stroke(let stroke):
@@ -170,9 +178,14 @@ final class VimKeyboardService: ObservableObject {
                                keyDown: false) else { return }
         // No forced character string: a string on a shortcut event breaks the
         // menu key-equivalent dispatch of the target application, so the key
-        // would arrive and do nothing.
-        down.flags = stroke.modifiers.cgFlags
-        up.flags = stroke.modifiers.cgFlags
+        // would arrive and do nothing. Navigation and keypad keys also need
+        // their native Fn/numeric-pad flags; modifiers alone make many of the
+        // emitted arrow and navigation keystrokes indistinguishable from the
+        // wrong physical key to the receiving application.
+        let flags = GlobalShortcut(keyCode: stroke.keyCode,
+                                   modifiers: stroke.modifiers).syntheticEventFlags
+        down.flags = flags
+        up.flags = flags
         down.post(tap: .cghidEventTap)
         up.post(tap: .cghidEventTap)
     }
