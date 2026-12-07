@@ -318,8 +318,21 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
     private func showToolbar(at point: CGPoint) {
         guard enabled, selectionOriginApp?.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
         if let toolbarPanel, toolbarPanel.isVisible {
-            if toolbarExpanded { hideToolbar() }
-            else { toolbarAnchor = point; positionToolbar(expanded: false) }
+            // A new drag is a new selection, not a request to dismiss the
+            // previous toolbar. Reuse the panel, return it to compact mode and
+            // anchor it to this drag so repeated selections always get a button.
+            toolbarHoverExit?.cancel()
+            toolbarHoverExit = nil
+            toolbarExpand?.cancel()
+            toolbarExpand = nil
+            toolbarExpiry?.cancel()
+            toolbarExpiry = nil
+            toolbarAnchor = point
+            toolbarExpanded = false
+            toolbarHovering = false
+            positionToolbar(expanded: false)
+            refreshToolbarView()
+            scheduleToolbarExpiry()
             return
         }
         toolbarAnchor = point
