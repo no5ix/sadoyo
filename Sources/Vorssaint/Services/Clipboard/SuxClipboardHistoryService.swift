@@ -551,20 +551,16 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         return result
     }
 
-    private func setPasteboard(_ entry: Entry, pathsOnly: Bool = false) -> Bool {
-        pasteboard.clearContents()
-        ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
+    private func setPasteboard(_ entry: Entry, pathsOnly: Bool = false, appendNewline: Bool = false) -> Bool {
         if pathsOnly, entry.type == "image" {
             guard let path = imagePathForPathPaste(entry) else { return false }
-            let result = pasteboard.setString(path, forType: .string)
-            ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
-            return result
+            return setPasteboardText(path + (appendNewline ? "\n" : ""))
         }
         if entry.type == "text", let text = entry.content {
-            let result = pasteboard.setString(text, forType: .string)
-            ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
-            return result
+            return setPasteboardText(text + (appendNewline ? "\n" : ""))
         }
+        pasteboard.clearContents()
+        ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
         if entry.type == "image", let path = entry.imagePath,
            let image = NSImage(contentsOfFile: path) {
             let result = pasteboard.writeObjects([image])
@@ -632,7 +628,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         // synthetic Cmd+V events (the first item could otherwise be repeated
         // by a target that had not observed the intermediate clipboard change).
         if !pathsOnly, list.allSatisfy({ $0.type == "text" && $0.content != nil }) {
-            let combined = list.compactMap(\.content).joined(separator: "\n")
+            let combined = list.compactMap(\.content).joined(separator: "\n") + "\n"
             let batch = Entry(id: UUID().uuidString, type: "text",
                               timestamp: Date(), content: combined)
             guard setPasteboard(batch) else { NSSound.beep(); return }
@@ -674,24 +670,32 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             return
         }
         let entry = list[index]
-        guard setPasteboard(entry, pathsOnly: pathsOnly) else {
+        // sux-mac appends a newline to text and path payloads before their one
+        // paste. A native image is different: paste the image, then paste a
+        // separate newline after it so the target can insert the next item.
+        let appendNewline = entry.type == "text" || pathsOnly
+        guard setPasteboard(entry, pathsOnly: pathsOnly, appendNewline: appendNewline) else {
             pasteStep(list, index: index + 1, generation: generation, pathsOnly: pathsOnly)
             return
         }
         postPasteShortcut()
-        DispatchQueue.main.asyncAfter(deadline: .now() + (entry.type == "image" ? 0.55 : 0.4)) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             guard let self, self.pasteGeneration == generation else { return }
-            if index + 1 < list.count {
-                guard self.setPasteboardText("\n") else {
-                    self.pasteStep(list, index: index + 1, generation: generation, pathsOnly: pathsOnly)
-                    return
-                }
+            let advance = {
+                self.pasteStep(list, index: index + 1, generation: generation, pathsOnly: pathsOnly)
+            }
+            guard entry.type == "image", !pathsOnly else {
+                advance()
+                return
+            }
+            guard self.setPasteboardText("\n") else {
+                advance()
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                guard self.pasteGeneration == generation else { return }
                 self.postPasteShortcut()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                    self.pasteStep(list, index: index + 1, generation: generation, pathsOnly: pathsOnly)
-                }
-            } else if let newest = self.entries.first {
-                _ = self.setPasteboard(newest)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: advance)
             }
         }
     }
