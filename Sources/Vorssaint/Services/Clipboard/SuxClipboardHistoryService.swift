@@ -596,7 +596,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
                 guard let self, self.pasteGeneration == generation else { return }
                 self.postPasteShortcut()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
                     guard let self, self.pasteGeneration == generation else { return }
                     if let newest = self.entries.first { _ = self.setPasteboard(newest) }
                 }
