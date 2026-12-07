@@ -442,12 +442,20 @@ def main():
                         "    func syncWithPreferences(", "    private func start(", "    func stop(",
                         "    private func handleLaunch(", "    private func handleMediaKeyEvent("])
           + "}\n}\n")
-    middle_click_lifecycle = "".join(
-        declaration("Sources/Vorssaint/Services/MiddleClick/MiddleClickService.swift", prefix)
+    # The trackpad lifecycle lives in the app's one MultitouchSupport listener
+    # (MultitouchContactRelay), so the lifecycle this contract runs is scraped
+    # from there; the middle click's own teardown is scraped from the service
+    # that drives the relay, which is what ties the two together.
+    relay_lifecycle = "".join(
+        declaration("Sources/Vorssaint/Services/Input/MultitouchContactRelay.swift", prefix)
         .replace("private ", "", 1) for prefix in [
             "    private func startMultitouch(", "    private func stopMultitouch(",
             "    private func restartMultitouch(", "    private func installHotplugObserver(",
-            "    private func removeObservers(", "    private func stop("])
+            "    private func removeObservers("])
+    middle_click_lifecycle = relay_lifecycle + declaration(
+        "Sources/Vorssaint/Services/MiddleClick/MiddleClickService.swift",
+        "    private func stop(").replace("private ", "", 1)
+    middle_click_lifecycle = middle_click_lifecycle.replace("MultitouchBridge.", "Multitouch.")
     for function in ["IONotificationPortCreate", "IONotificationPortSetDispatchQueue",
                      "IOServiceAddMatchingNotification", "IOServiceMatching", "IOIteratorNext",
                      "IOObjectRelease", "IONotificationPortDestroy"]:

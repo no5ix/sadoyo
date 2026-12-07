@@ -52,3 +52,4 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0017. The Splash reading starts when Sadoyo starts
 - 0018. The selection toolbar hands a failing AI prompt to a web page
 - 0019. An X Clipboard page belongs to the scope that asked for it, and its card menu is a rule
+- 0020. The trackpad contact stream has one listener

@@ -3,9 +3,9 @@
 
 import AppKit
 import ApplicationServices
+import Combine
 import CoreGraphics
 import Foundation
-import IOKit
 
 /// Middle-click emulation for trackpads: a three-finger PHYSICAL click (four
 /// while macOS three-finger drag owns three fingers) becomes a middle click
@@ -17,7 +17,14 @@ import IOKit
 /// degrades to the feature simply staying off. Requires Accessibility for
 /// the event tap. The same tap recognizer also opens the radial menu from a
 /// four-finger tap, so the service runs for either feature.
-final class MiddleClickService: ObservableObject {
+///
+/// The contacts come from `MultitouchContactRelay`, the app's one
+/// MultitouchSupport listener: the finger-count double taps read the same
+/// stream, and two listeners of that private framework would stop each other.
+/// A single-tap mode of this service stands down while a trackpad double tap
+/// owns the same finger count, because the double tap is built out of two of
+/// those single taps and its first one would fire this feature.
+final class MiddleClickService: ObservableObject, MultitouchContactListener {
     static let shared = MiddleClickService()
 
     @Published private(set) var isRunning = false
@@ -28,6 +35,10 @@ final class MiddleClickService: ObservableObject {
     /// Middle click started but MultitouchSupport gave it no touch device, so
     /// no contact can ever arrive. A pause or session switch clears it.
     @Published private(set) var touchDeviceMissing = false
+    /// Finger counts whose single tap this service leaves to a trackpad double
+    /// tap, for Settings to say so. `yieldedTapFingers` is the copy the
+    /// contact thread reads.
+    @Published private(set) var tapYieldedFingers: Set<Int> = []
 
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -39,12 +50,10 @@ final class MiddleClickService: ObservableObject {
     /// written on the main thread.
     private let dragLock = NSLock()
     private var dragGestureRefreshScheduled = false
-    /// Retains the MTDeviceRefs while listening; the framework hands out
-    /// CF objects owned by this array.
-    private var deviceList: CFArray?
-    private var observers: [Any] = []
-    private var hotplugPort: IONotificationPortRef?
-    private var hotplugIterators: [io_iterator_t] = []
+    /// The frames this service listens to, and the mirror of the relay's "no
+    /// touch device" answer. The relay owns the device list, the
+    /// registrations, the wake observer and the hotplug observers.
+    private var relayObservation: AnyCancellable?
     /// Whether presses are turned into middle clicks. Off while the service
     /// runs only for the radial menu's tap. Guarded by `tapStateLock`.
     private var middleClickOn = false
@@ -80,6 +89,9 @@ final class MiddleClickService: ObservableObject {
     // judged when every finger lifts.
     private var tapFingers = 0
     private var radialMenuTapFingers = 0
+    /// The finger counts whose single tap belongs to a trackpad double tap, so
+    /// this feature's own single tap stands down for them.
+    private var yieldedTapFingers: Set<Int> = []
     /// The finger count the current candidate started with: the larger count
     /// takes over when both taps are on and a fourth finger lands.
     private var tapCandidateFingers = 0
@@ -110,18 +122,26 @@ final class MiddleClickService: ObservableObject {
             && defaults.bool(forKey: DefaultsKey.middleClickEnabled)
         let tap = enabled ? Defaults.sanitizedMiddleClickTapFingers(
             defaults.integer(forKey: DefaultsKey.middleClickTapFingers)) : 0
+        let doubleTapFingers = TrackpadGestureService.doubleTapArmedFingers(
+            available: AppFeature.trackpadGestures.isAvailable, defaults: defaults)
         let radialMenuTap = MiddleClickSupport.radialMenuTapFingers(
             radialMenuWantsTap: AppFeature.radialMenu.isAvailable
                 && defaults.bool(forKey: DefaultsKey.radialMenuEnabled)
                 && RadialMenuSupport.decodeProfiles(defaults.data(forKey: DefaultsKey.radialMenuProfiles),
                                                     defaults: defaults).contains(where: \.trackpadTap),
-            middleClickTapFingers: tap)
+            middleClickTapFingers: tap,
+            trackpadDoubleTapFingers: doubleTapFingers)
+        let yielded = MiddleClickSupport.yieldedTapFingers(middleClickTapFingers: tap,
+                                                            radialMenuTapFingers: radialMenuTap,
+                                                            trackpadDoubleTapFingers: doubleTapFingers)
         tapStateLock.withLock { middleClickOn = enabled }
         stateLock.lock()
         tapFingers = tap
         radialMenuTapFingers = radialMenuTap
+        yieldedTapFingers = yielded
         resetTapCandidateLocked()
         stateLock.unlock()
+        tapYieldedFingers = yielded
         refreshDragGestureConflict()
         if SessionActivitySupport.tapShouldRun(
             featureWanted: enabled || radialMenuTap > 0,
@@ -187,7 +207,7 @@ final class MiddleClickService: ObservableObject {
 
     private func start() {
         guard tapStateLock.withLock({ tap }) == nil else { return }
-        guard Multitouch.available else {
+        guard MultitouchContactRelay.isAvailable else {
             touchDeviceMissing = true
             return
         }
@@ -220,8 +240,9 @@ final class MiddleClickService: ObservableObject {
         }
         CGEvent.tapEnable(tap: tap, enable: true)
 
+        // The wake and hotplug observers belong to the contact relay, which
+        // installs them for its first listener: this service is one.
         startMultitouch()
-        installObservers()
         isRunning = true
     }
 
@@ -242,7 +263,6 @@ final class MiddleClickService: ObservableObject {
             PointerTapRunLoop.remove(source, invalidating: port)
         }
         stopMultitouch()
-        removeObservers()
         tapStateLock.withLock {
             lastTransformEnd = nil
             suppressedButtonSequence = false
@@ -257,110 +277,31 @@ final class MiddleClickService: ObservableObject {
         touchDeviceMissing = false
     }
 
-    /// Trackpads come and go across sleep and Bluetooth: drop every contact
-    /// registration and rebuild from the current device list.
-    private func restartMultitouch() {
-        guard tapStateLock.withLock({ tap }) != nil else { return }
-        stopMultitouch()
-        startMultitouch()
-    }
-
+    /// The contacts are the shared relay's: subscribing starts the devices for
+    /// this service (and for every other listener that wants them), and the
+    /// published "no touch device" answer is mirrored here so the Mouse page
+    /// keeps naming the trackpad it cannot read.
     private func startMultitouch() {
-        guard deviceList == nil else { return }
-        guard let list = Multitouch.deviceList() else {
-            touchDeviceMissing = true
-            return
-        }
-        touchDeviceMissing = false
-        deviceList = list
-        for index in 0..<CFArrayGetCount(list) {
-            guard let device = CFArrayGetValueAtIndex(list, index) else { continue }
-            Multitouch.register(UnsafeMutableRawPointer(mutating: device), middleClickContactCallback)
-            Multitouch.start(UnsafeMutableRawPointer(mutating: device))
-        }
+        let relay = MultitouchContactRelay.shared
+        relay.subscribe(self)
+        relayObservation = relay.$touchDeviceMissing
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] missing in
+                self?.touchDeviceMissing = missing
+            }
+        touchDeviceMissing = relay.touchDeviceMissing
     }
 
     private func stopMultitouch() {
-        guard let list = deviceList else { return }
-        for index in 0..<CFArrayGetCount(list) {
-            guard let device = CFArrayGetValueAtIndex(list, index) else { continue }
-            Multitouch.stop(UnsafeMutableRawPointer(mutating: device))
-            Multitouch.register(UnsafeMutableRawPointer(mutating: device), nil)
-        }
-        deviceList = nil
-    }
-
-    private func installObservers() {
-        guard observers.isEmpty else { return }
-        let center = NSWorkspace.shared.notificationCenter
-        observers.append(center.addObserver(forName: NSWorkspace.didWakeNotification,
-                                            object: nil,
-                                            queue: .main) { [weak self] _ in
-            self?.restartMultitouch()
-        })
-        installHotplugObserver()
-    }
-
-    /// Rebuild on both arrivals and removals, so unplugging the last trackpad
-    /// releases its contacts and shows the same warning as starting without one.
-    /// If notification registration fails, the current trackpad still works.
-    private func installHotplugObserver() {
-        guard hotplugPort == nil else { return }
-        guard let port = IONotificationPortCreate(kIOMainPortDefault) else { return }
-        IONotificationPortSetDispatchQueue(port, DispatchQueue.main)
-        let context = Unmanaged.passUnretained(self).toOpaque()
-        var iterators: [io_iterator_t] = []
-        for notification in [kIOFirstMatchNotification, kIOTerminatedNotification] {
-            var iterator: io_iterator_t = 0
-            let result = IOServiceAddMatchingNotification(
-                port,
-                notification,
-                IOServiceMatching("AppleMultitouchDevice"),
-                { context, iterator in
-                    guard let context else { return }
-                    while case let entry = IOIteratorNext(iterator), entry != 0 {
-                        IOObjectRelease(entry)
-                    }
-                    let service = Unmanaged<MiddleClickService>.fromOpaque(context).takeUnretainedValue()
-                    service.restartMultitouch()
-                },
-                context,
-                &iterator
-            )
-            guard result == KERN_SUCCESS else {
-                if iterator != 0 { IOObjectRelease(iterator) }
-                for registered in iterators { IOObjectRelease(registered) }
-                IONotificationPortDestroy(port)
-                return
-            }
-            // Drain the existing devices or the notification never arms.
-            while case let entry = IOIteratorNext(iterator), entry != 0 {
-                IOObjectRelease(entry)
-            }
-            iterators.append(iterator)
-        }
-        hotplugPort = port
-        hotplugIterators = iterators
-    }
-
-    private func removeObservers() {
-        let center = NSWorkspace.shared.notificationCenter
-        for observer in observers {
-            center.removeObserver(observer)
-        }
-        observers = []
-        for iterator in hotplugIterators { IOObjectRelease(iterator) }
-        hotplugIterators.removeAll()
-        if let hotplugPort {
-            IONotificationPortDestroy(hotplugPort)
-            self.hotplugPort = nil
-        }
+        relayObservation?.cancel()
+        relayObservation = nil
+        MultitouchContactRelay.shared.unsubscribe(self)
     }
 
     // MARK: - Contact frames (multitouch callback thread)
 
-    fileprivate func contactFrame(fingerCount count: Int,
-                                  touches: UnsafeMutableRawPointer?) {
+    func multitouchContactFrame(fingerCount count: Int,
+                                touches: UnsafeMutableRawPointer?) {
         let now = ProcessInfo.processInfo.systemUptime
         var firedFingers: Int?
         stateLock.lock()
@@ -370,7 +311,7 @@ final class MiddleClickService: ObservableObject {
         if tapFingers > 0 || radialMenuTapFingers > 0 {
             // Touch geometry is read only while a tap option is on: with them
             // off (the default) the per-frame cost stays what it always was.
-            let geometry = Multitouch.touchGeometry(touches: touches, count: count)
+            let geometry = MultitouchBridge.touchGeometry(touches: touches, count: count)
             firedFingers = trackTapLocked(count: count, geometry: geometry, now: now)
         }
         let radialMenuFingers = radialMenuTapFingers
@@ -406,6 +347,7 @@ final class MiddleClickService: ObservableObject {
                                                          positionUnavailable: tapPositionUnavailable,
                                                          systemDragGestureEnabled: tapDragConflict,
                                                          tapFingers: tapCandidateFingers,
+                                                         doubleTapArmedFingers: yieldedTapFingers,
                                                          secondsSinceLastKeyDown: secondsSinceLastKeyDown)
             return fires ? tapCandidateFingers : nil
         }
@@ -679,113 +621,5 @@ final class MiddleClickService: ObservableObject {
         event.type = type
         event.setIntegerValueField(.mouseEventButtonNumber, value: 2)
         return event
-    }
-}
-
-// MARK: - MultitouchSupport bridge
-
-/// The raw contact callback: (device, touches, count, timestamp, frame).
-/// The finger count always feeds the press path; the touch records are read
-/// (two floats per touch, range-checked) only while the opt-in tap mode is
-/// on — see Multitouch.touchGeometry for the layout contract.
-private func middleClickContactCallback(_ device: UnsafeMutableRawPointer?,
-                                        _ touches: UnsafeMutableRawPointer?,
-                                        _ count: Int32,
-                                        _ timestamp: Double,
-                                        _ frame: Int32) -> Int32 {
-    MiddleClickService.shared.contactFrame(fingerCount: Int(count), touches: touches)
-    return 0
-}
-
-/// dlopen/dlsym bridge to MultitouchSupport. Everything is optional: a macOS
-/// build without the framework or its symbols makes `available` false and the
-/// feature stays off instead of crashing.
-private enum Multitouch {
-    typealias ContactCallback = @convention(c) (
-        UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, Int32, Double, Int32
-    ) -> Int32
-    private typealias CreateListFn = @convention(c) () -> Unmanaged<CFArray>?
-    private typealias RegisterFn = @convention(c) (UnsafeMutableRawPointer, ContactCallback?) -> Void
-    private typealias StartFn = @convention(c) (UnsafeMutableRawPointer, Int32) -> Void
-    private typealias StopFn = @convention(c) (UnsafeMutableRawPointer) -> Void
-
-    private static let handle: UnsafeMutableRawPointer? = dlopen(
-        "/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport",
-        RTLD_NOW
-    )
-
-    private static let createListFn: CreateListFn? = symbol("MTDeviceCreateList")
-    private static let registerFn: RegisterFn? = symbol("MTRegisterContactFrameCallback")
-    private static let startFn: StartFn? = symbol("MTDeviceStart")
-    private static let stopFn: StopFn? = symbol("MTDeviceStop")
-
-    static var available: Bool {
-        createListFn != nil && registerFn != nil && startFn != nil && stopFn != nil
-    }
-
-    static func deviceList() -> CFArray? {
-        guard let createListFn else { return nil }
-        let list = createListFn()?.takeRetainedValue()
-        guard let list, CFArrayGetCount(list) > 0 else { return nil }
-        return list
-    }
-
-    static func register(_ device: UnsafeMutableRawPointer, _ callback: ContactCallback?) {
-        registerFn?(device, callback)
-    }
-
-    static func start(_ device: UnsafeMutableRawPointer) {
-        startFn?(device, 0)
-    }
-
-    static func stop(_ device: UnsafeMutableRawPointer) {
-        stopFn?(device)
-    }
-
-    /// The canonical touch record layout every multitouch utility relies on
-    /// (96-byte stride; normalized position floats at offsets 32/36),
-    /// unchanged for over a decade. Only those two floats are read, and any
-    /// value outside the pad's normalized range means the layout moved: the
-    /// frame reports no position and tap detection stands down for the touch
-    /// instead of misfiring.
-    private static let touchStride = 96
-    private static let touchPositionXOffset = 32
-    private static let touchPositionYOffset = 36
-
-    /// Centroid plus spread (mean distance of the touches from the centroid):
-    /// the spread is what separates a still tap from a pinch, whose centroid
-    /// barely moves.
-    static func touchGeometry(touches: UnsafeMutableRawPointer?,
-                              count: Int) -> (center: (x: Float, y: Float), spread: Float)? {
-        guard let touches, count > 0 else { return nil }
-        var sumX: Float = 0
-        var sumY: Float = 0
-        for index in 0..<count {
-            let base = touches.advanced(by: index * touchStride)
-            let x = base.loadUnaligned(fromByteOffset: touchPositionXOffset, as: Float.self)
-            let y = base.loadUnaligned(fromByteOffset: touchPositionYOffset, as: Float.self)
-            guard x.isFinite, y.isFinite,
-                  x >= -0.2, x <= 1.2, y >= -0.2, y <= 1.2 else { return nil }
-            sumX += x
-            sumY += y
-        }
-        let centerX = sumX / Float(count)
-        let centerY = sumY / Float(count)
-        var spread: Float = 0
-        for index in 0..<count {
-            let base = touches.advanced(by: index * touchStride)
-            let x = base.loadUnaligned(fromByteOffset: touchPositionXOffset, as: Float.self)
-            let y = base.loadUnaligned(fromByteOffset: touchPositionYOffset, as: Float.self)
-            let dx = x - centerX
-            let dy = y - centerY
-            spread += (dx * dx + dy * dy).squareRoot()
-        }
-        spread /= Float(count)
-        return ((centerX, centerY), spread)
-    }
-
-    private static func symbol<T>(_ name: String) -> T? {
-        guard let handle, let raw = dlsym(handle, name) else { return nil }
-        return unsafeBitCast(raw, to: T.self)
     }
 }

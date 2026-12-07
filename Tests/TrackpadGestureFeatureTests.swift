@@ -16,6 +16,7 @@ enum TrackpadGestureFeatureTests {
         testRotation(suite)
         testZones(suite)
         testEditors(suite)
+        testFingerCountDoubleTaps(suite)
         testAutoMaximizeRules(suite)
     }
 
@@ -265,5 +266,160 @@ enum TrackpadGestureFeatureTests {
                      "a half-width window is not maximized")
         suite.expect(!AppAutoMaximizeSupport.isAlreadyMaximized(window: .zero, target: good),
                      "a window with no size is not maximized")
+    }
+
+    // MARK: - The finger-count double taps
+
+    private static func testFingerCountDoubleTaps(_ suite: TestSuite) {
+        // The counts are the gesture's identity: an accumulator that recognized
+        // any count would fire a shortcut for the other gesture's taps.
+        suite.expect(TrackpadGesture.threeFingerDoubleTap.doubleTapFingerCount == 3
+                        && TrackpadGesture.fourFingerDoubleTap.doubleTapFingerCount == 4
+                        && TrackpadGesture.middleClick.doubleTapFingerCount == nil
+                        && TrackpadGesture.closeWindow.doubleTapFingerCount == nil
+                        && TrackpadGesture.quitApplication.doubleTapFingerCount == nil,
+                     "only the double taps carry a finger count")
+
+        // The numbers are the middle-click tap mode's: two features that
+        // disagree about what a tap is would make the pad feel broken.
+        suite.expect(TrackpadGestureSupport.doubleTapMaxTapDuration == 0.35
+                        && TrackpadGestureSupport.doubleTapMovementLimit == 0.03
+                        && TrackpadGestureSupport.doubleTapSpreadChangeLimit == 0.04
+                        && TrackpadGestureSupport.doubleTapMaxGap == 0.30,
+                     "the tap and gap limits are the numbers written in the source")
+
+        var taps = TrackpadGestureSupport.DoubleTapAccumulator(fingers: 3)
+
+        // The pair: the first tap waits, the second one inside the gap fires.
+        suite.expect(tap(&taps, fingers: 3, start: 0, duration: 0.12) == .firstTap,
+                     "the first tap of a pair is only the first tap")
+        suite.expect(tap(&taps, fingers: 3, start: 0.25, duration: 0.12) == .fired,
+                     "the second tap inside the gap sends the shortcut")
+
+        // One firing per gesture: the third tap starts a new pair, so three
+        // taps in a row send one shortcut and not two.
+        suite.expect(tap(&taps, fingers: 3, start: 0.50, duration: 0.12) == .firstTap,
+                     "a third tap does not fire the gesture again")
+
+        // The gap is the whole difference between a double tap and two taps.
+        taps.reset()
+        suite.expect(tap(&taps, fingers: 3, start: 0, duration: 0.12) == .firstTap,
+                     "first tap of the slow pair")
+        suite.expect(tap(&taps, fingers: 3, start: 0.60, duration: 0.12) == .firstTap,
+                     "a tap after the gap starts a new pair, it does not fire")
+
+        // A touch that lasts is a rest or a press, and it must not be kept as
+        // the first half of a pair either.
+        taps.reset()
+        suite.expect(tap(&taps, fingers: 3, start: 0, duration: 0.50) == .notATap,
+                     "a long touch is not a tap")
+        suite.expect(tap(&taps, fingers: 3, start: 0.60, duration: 0.12) == .firstTap,
+                     "the quick tap after a rest starts a new pair")
+
+        // A swipe is macOS's own (four fingers sideways is a Space switch) and a
+        // pinch is Launchpad and show-desktop: neither may send a shortcut.
+        taps.reset()
+        suite.expect(tap(&taps, fingers: 3, start: 0, duration: 0.12, movement: 0.2) == .notATap,
+                     "a swipe is not a tap")
+        suite.expect(tap(&taps, fingers: 3, start: 0.25, duration: 0.12) == .firstTap,
+                     "the swipe did not fire a shortcut with the tap after it")
+        taps.reset()
+        suite.expect(tap(&taps, fingers: 3, start: 0, duration: 0.12, spreadChange: 0.2) == .notATap,
+                     "a pinch is not a tap")
+
+        // A fifth finger on a four-finger gesture, and a finger lifting out of a
+        // three-finger one: in both cases the fingers on the pad are not the
+        // gesture's count, so nothing is recognized.
+        taps.reset()
+        suite.expect(tap(&taps, fingers: 3, start: 0, duration: 0.12) == .firstTap,
+                     "first tap before the extra finger")
+        _ = taps.consume(fingerCount: 4, geometry: (center: (x: 0.5, y: 0.5), spread: 0.1), at: 0.2)
+        suite.expect(tap(&taps, fingers: 3, start: 0.30, duration: 0.12) == .firstTap,
+                     "a finger that joined breaks the pair")
+        taps.reset()
+        _ = taps.consume(fingerCount: 3, geometry: (center: (x: 0.5, y: 0.5), spread: 0.1), at: 0)
+        _ = taps.consume(fingerCount: 2, geometry: (center: (x: 0.5, y: 0.5), spread: 0.1), at: 0.05)
+        suite.expect(taps.consume(fingerCount: 0, geometry: nil, at: 0.10) == .notATap,
+                     "a touch that lost a finger is not a tap")
+
+        // Unreadable touch geometry stands down: a shortcut must never be typed
+        // on a touch that was guessed at.
+        taps.reset()
+        _ = taps.consume(fingerCount: 3, geometry: nil, at: 0)
+        suite.expect(taps.consume(fingerCount: 0, geometry: nil, at: 0.10) == .notATap,
+                     "a touch whose positions could not be read is not a tap")
+
+        // The two counts are judged apart. A four-finger double tap must not be
+        // seen by the three-finger accumulator, and the four-finger one sees it.
+        var three = TrackpadGestureSupport.DoubleTapAccumulator(fingers: 3)
+        var four = TrackpadGestureSupport.DoubleTapAccumulator(fingers: 4)
+        suite.expect(tap(&three, fingers: 4, start: 0, duration: 0.12) == .idle
+                        && tap(&three, fingers: 4, start: 0.25, duration: 0.12) == .idle,
+                     "the three-finger gesture never fires for four fingers")
+        suite.expect(tap(&four, fingers: 4, start: 0, duration: 0.12) == .firstTap
+                        && tap(&four, fingers: 4, start: 0.25, duration: 0.12) == .fired,
+                     "the four-finger gesture fires on its own taps")
+
+        // A double tap is built out of two single taps, so the middle click's
+        // tap mode and the radial menu's tap give the count up: their first tap
+        // would fire in the middle of the gesture the user aimed at a shortcut.
+        suite.expect(!MiddleClickSupport.tapShouldFire(duration: 0.15, maxMovement: 0.01,
+                                                       maxSpreadChange: 0.01,
+                                                       exceededFingerCount: false,
+                                                       buttonPressedDuring: false,
+                                                       positionUnavailable: false,
+                                                       systemDragGestureEnabled: false,
+                                                       tapFingers: 3,
+                                                       doubleTapArmedFingers: [3]),
+                     "a three-finger middle-click tap stands down for the double tap")
+        suite.expect(MiddleClickSupport.tapShouldFire(duration: 0.15, maxMovement: 0.01,
+                                                      maxSpreadChange: 0.01,
+                                                      exceededFingerCount: false,
+                                                      buttonPressedDuring: false,
+                                                      positionUnavailable: false,
+                                                      systemDragGestureEnabled: false,
+                                                      tapFingers: 4,
+                                                      doubleTapArmedFingers: [3]),
+                     "the other finger count keeps its middle-click tap")
+        suite.expect(MiddleClickSupport.radialMenuTapFingers(radialMenuWantsTap: true,
+                                                             middleClickTapFingers: 0,
+                                                             trackpadDoubleTapFingers: [4]) == 0,
+                     "the four-finger radial-menu tap stands down for the double tap")
+        suite.expect(MiddleClickSupport.radialMenuTapFingers(radialMenuWantsTap: true,
+                                                             middleClickTapFingers: 0,
+                                                             trackpadDoubleTapFingers: [3]) == 4,
+                     "a three-finger double tap leaves the four-finger wheel alone")
+        suite.expect(MiddleClickSupport.yieldedTapFingers(middleClickTapFingers: 3,
+                                                          radialMenuTapFingers: 0,
+                                                          trackpadDoubleTapFingers: [3]) == [3]
+                        && MiddleClickSupport.yieldedTapFingers(middleClickTapFingers: 0,
+                                                                radialMenuTapFingers: 4,
+                                                                trackpadDoubleTapFingers: [4]) == [4],
+                     "Settings can name the single taps that gave way")
+        suite.expect(MiddleClickSupport.yieldedTapFingers(middleClickTapFingers: 3,
+                                                          radialMenuTapFingers: 4,
+                                                          trackpadDoubleTapFingers: [4]) == [4]
+                        && MiddleClickSupport.yieldedTapFingers(middleClickTapFingers: 4,
+                                                                radialMenuTapFingers: 0,
+                                                                trackpadDoubleTapFingers: [3]) == [],
+                     "only a single tap that exists and matches the count yields")
+    }
+
+    /// One tap: the fingers land, the pad is watched while they rest, and the
+    /// pad empties. Returns what the accumulator made of it.
+    @discardableResult
+    private static func tap(_ accumulator: inout TrackpadGestureSupport.DoubleTapAccumulator,
+                            fingers: Int,
+                            start: TimeInterval,
+                            duration: TimeInterval,
+                            movement: Float = 0,
+                            spreadChange: Float = 0) -> TrackpadDoubleTapOutcome {
+        _ = accumulator.consume(fingerCount: fingers,
+                                geometry: (center: (x: 0.5, y: 0.5), spread: 0.1),
+                                at: start)
+        _ = accumulator.consume(fingerCount: fingers,
+                                geometry: (center: (x: 0.5 + movement, y: 0.5), spread: 0.1 + spreadChange),
+                                at: start + max(duration - 0.01, 0.005))
+        return accumulator.consume(fingerCount: 0, geometry: nil, at: start + duration)
     }
 }
