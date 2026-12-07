@@ -307,7 +307,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             }
         }
 
-        let legacyPinnedURL = legacyRoot.appendingPathComponent("pinned/pinned-history.json")
+        let legacyPinnedURL = legacyRoot.appendingPathComponent("pinned", isDirectory: true).appendingPathComponent("pinned-history.json")
         if let data = try? Data(contentsOf: legacyPinnedURL),
            let records = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
             for record in records {
