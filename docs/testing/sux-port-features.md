@@ -1,0 +1,96 @@
+# Testing the Features Ported from su-x
+
+This covers the three capabilities brought over from the Hammerspoon
+configuration in `sux-mac`: unified trackpad gestures, per-application
+automatic maximization, and the global Vim keyboard. The spoon's Spotify
+advertisement muter, X Clipboard History, and floating selection toolbar are
+not part of this port and are not tested here.
+
+## What the automated suite proves
+
+- `./build.sh --test-suite=trackpad-gestures` runs `Tests/TrackpadGestureFeatureTests.swift`
+  over `TrackpadGestureSupport` and `AppAutoMaximizeSupport`: the one gesture
+  gate, the rotation tolerance, the dead zone, the shared middle click, the F12
+  editor behaviour, the three- and four-finger double taps and the shortcut they
+  replay, and the maximizer's bundle-identifier allowlist, its launch delay, its
+  retry ladder, and the decision to maximize. It cannot prove that a finger on
+  real glass produces the event; only a hand can.
+- `./build.sh --test-suite=pointer-input` runs the `MiddleClickTrackpad` harness,
+  which drives the production trackpad lifecycle - `MultitouchContactRelay`'s
+  device list, registration, wake observer, hotplug observers, and the middle
+  click's teardown - with IOKit, `MultitouchSupport` and the event tap replaced
+  by doubles, so the relay's start-and-stop rules are checked without a device.
+- `./build.sh --test-suite=vim-keyboard` runs `Tests/VimKeyboardFeatureTests.swift`
+  over the actions, their default chords, the keycap labels, the rule that every
+  section the page draws has rows under it, the storage round-trip and the
+  fallback when a stored value is unusable, the conflict rules (a binding that
+  needs a modifier, a reserved chord, an action already owned), the mapping
+  table's ownership helpers, and the refusal of a foreign table.
+- `--test-suite=features`, `localization`, `harness`, and `app-identity` cover the
+  catalog (83 features, the pinned declaration order), presets, release aliases,
+  the hub entries, and a non-empty localized field in all fifteen languages.
+- `--test-suite=features`, `localization`, `harness`, and `app-identity` cover the
+  catalog (83 features, the pinned declaration order), presets, release aliases,
+  the hub entries, and a non-empty localized field in all fifteen languages.
+
+## Live macOS record, 2026-12-06 (the source branch)
+
+Recorded on `wt/copy-sux-mac-fn` while the three features were being ported,
+carried over here as the evidence the next reader inherits.
+
+- Bundle under test: `build/stage.noindex/Sadoyo (Developer).app`, whose
+  `CFBundleIdentifier` is `com.sadoyo.app.dev`, running as
+  `.../Contents/MacOS/SadoyoDeveloper`. The Release bundle
+  `build/stage/Sadoyo.app` (`com.sadoyo.app`) was built separately.
+- Machine: MacBook Pro with Apple M4 Max (arm64), macOS 27.2.1, one built-in
+  display at 1728x1117 points at 2.0x, one Space, no full-screen application.
+- Permissions: Accessibility is granted to the Developer bundle, which is what
+  let the posted keystrokes run. Automation consent for Apple Events from the
+  driving shell was not granted (every AppleScript against TextEdit timed out at
+  `-1712`), so text state was read from screenshots rather than from the
+  scripting selection API.
+- `./build/SadoyoDeveloper --selftest` printed `SELFTEST OK` and exited 0.
+- Global Vim keyboard, driven by Peekaboo 4.5.0 keystrokes into TextEdit
+  (`/tmp/vimtest.txt`, three lines, first line "alpha beta gamma"):
+  1. caret sent to the document start, then `Control+,` (line start) and
+     `Control+Shift+.` (select to line end): the whole first line was
+     highlighted (`/tmp/v1.png/keep-0001.png`).
+  2. caret sent to the document start, then `Control+O` (word right) and
+     `Control+Shift+,` (select to line start): exactly `alpha` was highlighted
+     (`/tmp/v2.png/keep-0001.png`).
+  So a Carbon hotkey, a `CGEvent` posted at the HID tap, and a motion with a
+  selection modifier all reached the focused application. Not exercised: the
+  `Control+Option+Command+Shift+U` escape chord and the modifier remap, because
+  both write a system-wide HID property that outlives the process.
+
+## Not verified live
+
+- Per-application automatic maximization on a real window, Cleaning Mode
+  suppression, the Settings pages reached by clicking (the app's panels are
+  borderless floating windows that the Accessibility and window APIs used by
+  Peekaboo refuse: `reason=layer != 0`, `accessibilityIncomplete`), and physical
+  trackpad gestures, which no API can inject.
+- The three- and four-finger double taps on real glass: the finger count, the
+  two-tap window, and the shortcut replayed into the application in front. The
+  relay's device registration and its hotplug observers are exercised only by
+  the suite's rules, not by a hand.
+- The Vim keyboard's modifier remap and its escape chord, both of which write a
+  system-wide `UserKeyMapping` table that outlives the process, and the refusal
+  shown when another tool already owns that table.
+
+## Environment notes found while testing
+
+- Running the Release app and the Developer app at the same time means one of
+  them loses a global hotkey registration, because a Carbon chord is registered
+  system-wide once. A live pass needs a single instance: the Release app was quit
+  for the pass and relaunched afterwards.
+
+## Known limitations, stated plainly
+
+- Only the dead-zone gate of the original trackpad configuration is ported: the
+  edge-swipe and hot-corner actions are not implemented.
+- The automatic maximizer's seed list contains only bundle identifiers verified on
+  this machine, so an unlisted application must be added by the user.
+- The Vim keyboard's keystrokes are suppressed while secure input is held (a
+  password field), which is the intended boundary and is why a keystroke can look
+  dead inside a login dialog.

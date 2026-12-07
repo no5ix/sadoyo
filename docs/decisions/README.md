@@ -48,4 +48,5 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0013. The page the island draws is the page it is sized for
 - 0014. The measured past is appended a reading at a time
 - 0015. A drag that begins on the island's capture controls belongs to the region under them
+- 0016. The Vim keyboard shares one global key mapping table with Super Key
 - 0017. The trackpad contact stream has one listener
