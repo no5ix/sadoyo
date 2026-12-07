@@ -344,8 +344,8 @@ extension VimKeyboardStrings {
         resetAllAction: "Rendre toutes les touches d’origine",
         conflictsFooter: "Deux lignes ne peuvent pas partager une combinaison. La ligne du haut garde la touche, l’autre n’est pas enregistrée.",
         reservedFooter: "Control Option Command Shift U appartient à la touche de secours. Aucune ligne ne peut la prendre.",
-        unusableFooter: "Les lignes signalées ici ne sont pas enregistrées : leur combinaison n’a pas de modificateur, une autre ligne l’utilise, ou c’est la touche de secours.",
-        refusedFooter: "Cette ligne n’est enregistrée nulle part : une autre application répond déjà à cette touche, donc l’enfoncer fait ce que veut cette application. Enregistrez la ligne sur une combinaison qu’aucune autre n’utilise.",
+        unusableFooter: "Les lignes signalées ici ne sont pas enregistrées : leur combinaison n’a pas de modificateur, une autre ligne l’utilise, ou c’est la touche de secours.",
+        refusedFooter: "Cette ligne n’est enregistrée nulle part : une autre application répond déjà à cette touche, donc l’enfoncer fait ce que veut cette application. Enregistrez la ligne sur une combinaison qu’aucune autre n’utilise.",
         runningFooter: "Fonctionne maintenant. Les touches vont à l’app au premier plan, et une touche modifiée est relue au prochain lancement.",
         offFooter: "Arrêté. Aucune touche n’est prise à aucune app."
     )

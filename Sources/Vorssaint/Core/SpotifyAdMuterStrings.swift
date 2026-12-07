@@ -220,7 +220,7 @@ extension SpotifyAdMuterStrings {
         notRunningFooter: "Arrêté. Spotify garde le volume où vous l’avez laissé, et la touche d’apprentissage n’est pas enregistrée.",
         runningFooter: "Surveille Spotify maintenant. Une publicité reconnue disparaît en 0,6 s et votre volume revient en 0,8 s.",
         unavailableFooter: "Spotify n’est pas ouvert, il n’y a rien à couper. Sadoyo n’écrit aucun volume et ne touche aucun périphérique de sortie.",
-        accessibilityFooter: "La touche qui retient une publicité a besoin de l’accessibilité. Le volume est le volume propre de Spotify, réglé par Apple Events, macOS demande donc l’autorisation d’automatisation pour Spotify ; rien n’est écrit tant que vous ne l’accordez pas.",
+        accessibilityFooter: "La touche qui retient une publicité a besoin de l’accessibilité. Le volume est le volume propre de Spotify, réglé par Apple Events, macOS demande donc l’autorisation d’automatisation pour Spotify ; rien n’est écrit tant que vous ne l’accordez pas.",
         resetAction: "Tout oublier",
         learnedTitle: "Publicité retenue"
     )
