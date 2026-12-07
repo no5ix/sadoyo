@@ -132,7 +132,9 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
     private var toolbarScreenFrame = CGRect.zero
     private var toolbarExpiry: DispatchWorkItem?
     private var toolbarExpand: DispatchWorkItem?
+    private var toolbarHoverExit: DispatchWorkItem?
     private var toolbarHovering = false
+    private var dragGeneration = 0
     private var toolbarCapturePending = false
     private var resultPanel: NSPanel?
     private var resultModel: SelectionResultModel?
@@ -206,33 +208,32 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
             switch type {
             case .leftMouseDown:
                 let point = NSEvent.mouseLocation
-                DispatchQueue.main.async {
-                    SuxClipboardHistoryService.shared.dismissIfOutside(point)
-                    if service.toolbarPanel?.frame.contains(point) == true
-                        || SuxClipboardHistoryService.shared.isPointInsidePanel(point) {
-                        service.mouseDownPoint = nil
-                        service.mouseDragDistance = 0
-                        return
-                    }
-                    service.mouseDownPoint = point
+                service.dragGeneration += 1
+                SuxClipboardHistoryService.shared.dismissIfOutside(point)
+                if service.toolbarPanel?.frame.contains(point) == true
+                    || SuxClipboardHistoryService.shared.isPointInsidePanel(point) {
+                    service.mouseDownPoint = nil
                     service.mouseDragDistance = 0
-                    service.selectionOriginApp = NSWorkspace.shared.frontmostApplication
+                    return Unmanaged.passUnretained(event)
                 }
+                service.mouseDownPoint = point
+                service.mouseDragDistance = 0
+                service.selectionOriginApp = NSWorkspace.shared.frontmostApplication
             case .leftMouseDragged:
                 let point = NSEvent.mouseLocation
-                DispatchQueue.main.async {
-                    guard let start = service.mouseDownPoint else { return }
+                if let start = service.mouseDownPoint {
                     let dx = point.x - start.x
                     let dy = point.y - start.y
                     service.mouseDragDistance = max(service.mouseDragDistance, sqrt(dx * dx + dy * dy))
                 }
             case .leftMouseUp:
-                DispatchQueue.main.async {
-                    let didDrag = service.mouseDragDistance >= 4
-                    service.mouseDownPoint = nil
-                    service.mouseDragDistance = 0
-                    guard didDrag else { return }
+                let didDrag = service.mouseDragDistance >= 4
+                let generation = service.dragGeneration
+                service.mouseDownPoint = nil
+                service.mouseDragDistance = 0
+                if didDrag {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        guard service.dragGeneration == generation else { return }
                         service.showToolbar(at: NSEvent.mouseLocation)
                     }
                 }
@@ -254,8 +255,10 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
     func stop() {
         toolbarExpiry?.cancel()
         toolbarExpand?.cancel()
+        toolbarHoverExit?.cancel()
         toolbarExpiry = nil
         toolbarExpand = nil
+        toolbarHoverExit = nil
         permissionRetryTimer?.invalidate()
         permissionRetryTimer = nil
         if let eventTap {
@@ -363,25 +366,50 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         let y = toolbarAnchor.y + height + 12 <= toolbarScreenFrame.maxY
             ? toolbarAnchor.y + 12
             : toolbarAnchor.y - height - 12
-        panel.setFrame(CGRect(x: x, y: y, width: width, height: height), display: true, animate: true)
+        // Avoid animating the panel frame: AppKit/SwiftUI can briefly report a
+        // pointer exit while the content is being resized, which used to dismiss it.
+        panel.setFrame(CGRect(x: x, y: y, width: width, height: height), display: true, animate: false)
     }
 
     private func toolbarHoverChanged(_ hovering: Bool) {
-        toolbarHovering = hovering
-        toolbarExpand?.cancel()
-        toolbarExpand = nil
+        toolbarHoverExit?.cancel()
+        toolbarHoverExit = nil
         if hovering {
+            toolbarHovering = true
+            toolbarExpand?.cancel()
+            toolbarExpand = nil
             toolbarExpiry?.cancel()
+            toolbarExpiry = nil
             if !toolbarExpanded {
-                let work = DispatchWorkItem { [weak self] in self?.setToolbarExpanded(true) }
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self, self.toolbarHovering else { return }
+                    self.setToolbarExpanded(true)
+                }
                 toolbarExpand = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
             }
-        } else if toolbarExpanded {
-            hideToolbar()
-        } else {
-            scheduleToolbarExpiry()
+            return
         }
+
+        // Hover can momentarily exit during an NSPanel resize. Verify the
+        // pointer against the final panel frame before deciding to dismiss.
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let panel = self.toolbarPanel, panel.isVisible else { return }
+            if panel.frame.contains(NSEvent.mouseLocation) {
+                self.toolbarHovering = true
+                return
+            }
+            self.toolbarHovering = false
+            self.toolbarExpand?.cancel()
+            self.toolbarExpand = nil
+            if self.toolbarExpanded {
+                self.hideToolbar()
+            } else {
+                self.scheduleToolbarExpiry()
+            }
+        }
+        toolbarHoverExit = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
     }
 
     private func setToolbarExpanded(_ expanded: Bool) {
@@ -403,8 +431,10 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
     private func hideToolbar() {
         toolbarExpiry?.cancel()
         toolbarExpand?.cancel()
+        toolbarHoverExit?.cancel()
         toolbarExpiry = nil
         toolbarExpand = nil
+        toolbarHoverExit = nil
         toolbarPanel?.orderOut(nil)
         toolbarPanel = nil
         toolbarHost = nil
