@@ -609,6 +609,17 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
 
     private func paste(_ list: [Entry], pathsOnly: Bool = false) {
         guard !list.isEmpty, let first = list.first else { return }
+        // Match sux-mac's all-or-nothing validation for path batches: do not
+        // start pasting a range and discover halfway through that an image path
+        // has disappeared or a text entry has no payload.
+        if pathsOnly {
+            let valid = list.allSatisfy { entry in
+                if entry.type == "text" { return entry.content != nil }
+                if entry.type == "image" { return imagePathForPathPaste(entry) != nil }
+                return false
+            }
+            guard valid else { NSSound.beep(); return }
+        }
         pasteGeneration += 1
         let generation = pasteGeneration
         let target = targetApplication
@@ -876,16 +887,18 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         case "deselectItem":
             selectedIDs.removeAll { $0 == uid }
             renderPanel()
-        case "pasteSelected":
-            let map = selectedEntryMap()
-            paste(selected.compactMap { map[$0] }.sorted { $0.timestamp == $1.timestamp ? $0.id < $1.id : $0.timestamp < $1.timestamp })
-        case "pasteSelectedOrder":
-            let map = selectedEntryMap()
-            paste(selected.compactMap { map[$0] })
-        case "pasteSelectedPaths", "pasteSelectedOrderPaths":
-            let map = selectedEntryMap()
-            let chosen = selected.compactMap { map[$0] }
-            paste(action == "pasteSelectedPaths" ? chosen.sorted { $0.timestamp < $1.timestamp } : chosen, pathsOnly: true)
+        case "pasteSelected", "pasteSelectedOrder", "pasteSelectedPaths", "pasteSelectedOrderPaths":
+            guard let chosen = resolveSelectedEntries(selected) else {
+                NSSound.beep()
+                return
+            }
+            let selectionOrder = action == "pasteSelectedOrder" || action == "pasteSelectedOrderPaths"
+            let pathsOnly = action == "pasteSelectedPaths" || action == "pasteSelectedOrderPaths"
+            let ordered = selectionOrder ? chosen : chosen.sorted {
+                if $0.timestamp != $1.timestamp { return $0.timestamp < $1.timestamp }
+                return ($0.sourceID ?? $0.id) < ($1.sourceID ?? $1.id)
+            }
+            paste(ordered, pathsOnly: pathsOnly)
         case "pasteAllFrom", "pasteAllFromPaths":
             let visibleUIDs = body["visibleUIDs"] as? [String] ?? []
             guard let range = visibleRange(uids: visibleUIDs, startUID: uid), !range.isEmpty else {
@@ -938,6 +951,20 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         var result = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
         for pin in pins { result[pin.sourceID ?? pin.id] = pin }
         return result
+    }
+
+    /// The source implementation refuses a multi-paste if any selected UID
+    /// cannot be resolved. Never silently paste only a subset of the selection.
+    private func resolveSelectedEntries(_ uids: [String]) -> [Entry]? {
+        guard !uids.isEmpty else { return nil }
+        let map = selectedEntryMap()
+        var seen = Set<String>()
+        var result: [Entry] = []
+        for uid in uids where seen.insert(uid).inserted {
+            guard let entry = map[uid] else { return nil }
+            result.append(entry)
+        }
+        return result.count == Set(uids).count ? result : nil
     }
 
     private func renderPanel() {
