@@ -68,6 +68,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
     private var targetApplication: NSRunningApplication?
     private var panel: NSPanel?
     private var webView: WKWebView?
+    private var hasLoadedPanelHTML = false
     private var outsideClickMonitor: Any?
     private var localClickMonitor: Any?
     private var closeWorkItem: DispatchWorkItem?
@@ -129,7 +130,16 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         panel.alphaValue = 1
         panel.orderFrontRegardless()
         panel.makeKey()
-        webView.loadHTMLString(panelHTML(), baseURL: rootURL)
+        if !hasLoadedPanelHTML {
+            hasLoadedPanelHTML = true
+            webView.loadHTMLString(panelHTML(), baseURL: rootURL)
+        } else {
+            // Keep the WebView alive between presentations. Reloading the full
+            // document replays its entry animation and briefly exposes stale
+            // content, which looks like a double flash when the panel opens.
+            evaluate("document.getElementById('clipboard-panel-shell')?.classList.remove('panel-leave')")
+            renderPanel()
+        }
         installDismissMonitors(for: panel)
     }
 
@@ -563,15 +573,48 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
     }
 
     private func paste(_ list: [Entry], pathsOnly: Bool = false) {
-        guard !list.isEmpty else { return }
+        guard !list.isEmpty, let first = list.first else { return }
         pasteGeneration += 1
         let generation = pasteGeneration
         let target = targetApplication
         selectedIDs.removeAll()
         closePanel()
-        guard let first = list.first, setPasteboard(first, pathsOnly: pathsOnly) else { NSSound.beep(); return }
-        guard let target, !target.isTerminated else { return }
-        guard AXIsProcessTrusted() else { Permissions.shared.requestAccessibility(); return }
+
+        // A text batch has one unambiguous result: the entries in the requested
+        // order, separated by the same newlines the multi-step path inserts.
+        // Paste it once instead of racing several pasteboard rewrites and
+        // synthetic Cmd+V events (the first item could otherwise be repeated
+        // by a target that had not observed the intermediate clipboard change).
+        if !pathsOnly, list.allSatisfy({ $0.type == "text" && $0.content != nil }) {
+            let combined = list.compactMap(\.content).joined(separator: "\n")
+            let batch = Entry(id: UUID().uuidString, type: "text",
+                              timestamp: Date(), content: combined)
+            guard setPasteboard(batch) else { NSSound.beep(); return }
+            guard let target, !target.isTerminated else { return }
+            guard AXIsProcessTrusted() else { Permissions.shared.requestAccessibility(); return }
+            target.activate(options: [])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                guard let self, self.pasteGeneration == generation else { return }
+                self.postPasteShortcut()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    guard let self, self.pasteGeneration == generation else { return }
+                    if let newest = self.entries.first { _ = self.setPasteboard(newest) }
+                }
+            }
+            return
+        }
+
+        // Do not pre-write the first item here. pasteStep owns each item write
+        // immediately before its one paste event, after the target is active.
+        guard let target, !target.isTerminated else {
+            guard setPasteboard(first, pathsOnly: pathsOnly) else { NSSound.beep(); return }
+            return
+        }
+        guard AXIsProcessTrusted() else {
+            _ = setPasteboard(first, pathsOnly: pathsOnly)
+            Permissions.shared.requestAccessibility()
+            return
+        }
         target.activate(options: [])
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             guard let self, self.pasteGeneration == generation else { return }
