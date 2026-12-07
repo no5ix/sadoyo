@@ -501,8 +501,10 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         entries.removeAll()
         pins.removeAll()
         lastText = ""
-        try? fileManager.removeItem(at: rootURL)
-        try? fileManager.createDirectory(at: rootURL, withIntermediateDirectories: true)
+        persistQueue.sync {
+            try? fileManager.removeItem(at: rootURL)
+            try? fileManager.createDirectory(at: rootURL, withIntermediateDirectories: true)
+        }
         persistPins()
         selectedIDs.removeAll()
         visibleEntries.removeAll()
@@ -529,7 +531,8 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
     private func setPasteboard(_ entry: Entry, pathsOnly: Bool = false) -> Bool {
         pasteboard.clearContents()
         ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
-        if pathsOnly, let path = imagePathForPathPaste(entry) {
+        if pathsOnly, entry.type == "image" {
+            guard let path = imagePathForPathPaste(entry) else { return false }
             let result = pasteboard.setString(path, forType: .string)
             ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
             return result
@@ -540,8 +543,8 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             return result
         }
         if entry.type == "image", let path = entry.imagePath,
-           let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-            let result = pasteboard.setData(data, forType: .png)
+           let image = NSImage(contentsOfFile: path) {
+            let result = pasteboard.writeObjects([image])
             ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
             return result
         }
