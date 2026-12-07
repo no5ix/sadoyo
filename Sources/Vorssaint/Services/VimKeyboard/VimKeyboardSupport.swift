@@ -162,14 +162,10 @@ enum VimKeyboardSupport {
 
     /// The whole table, in the order the page shows it.
     static let bindings: [VimKeyboardBinding] = [
-        // System: the two chords the rest of the app cannot offer. Each emits
-        // the keystroke the frontmost application already answers, so the row
-        // has to emit the chord the applications agree on: Command Z is the
-        // undo of every Cocoa document, while Command Shift Z is its redo and
-        // does nothing at all in a document with nothing to redo.
+        // System: Ctrl+G emits the native redo shortcut used by macOS apps.
         VimKeyboardBinding(action: .undo,
                            defaultShortcut: shortcut(kVK_ANSI_G, [.control]),
-                           output: .stroke(VimKeyStroke([.command], Int64(kVK_ANSI_Z), "Z")),
+                           output: .stroke(VimKeyStroke([.command, .shift], Int64(kVK_ANSI_Z), "Z")),
                            category: .system),
         VimKeyboardBinding(action: .toggleComment,
                            defaultShortcut: shortcut(kVK_ANSI_B, [.control]),
