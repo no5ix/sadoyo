@@ -1002,6 +1002,13 @@ enum DefaultsKey {
     static let trackpadGesturesCloseWindowEnabled = "trackpadGesturesCloseWindowEnabled"
     static let trackpadGesturesQuitAppEnabled = "trackpadGesturesQuitAppEnabled"
 
+    // The Vim-like global keyboard. The feature switch and the modifier remap
+    // are separate on purpose: the shortcuts post keystrokes, the remap changes
+    // what the keyboard reports for every application on this Mac, and the
+    // second one outlives this process until it is cleared.
+    static let vimKeyboardEnabled = "vimKeyboardEnabled"
+    static let vimKeyboardModifierRemapEnabled = "vimKeyboardModifierRemapEnabled"
+
     // Maximizing an app's first window as it launches.
     static let appAutoMaximizeEnabled = "appAutoMaximizeEnabled"
     static let appAutoMaximizeApps = "appAutoMaximizeApps"  // [bundle id]
@@ -1343,6 +1350,8 @@ enum Defaults {
         DefaultsKey.trackpadGesturesMiddleClickEnabled: false,
         DefaultsKey.trackpadGesturesCloseWindowEnabled: false,
         DefaultsKey.trackpadGesturesQuitAppEnabled: false,
+        DefaultsKey.vimKeyboardEnabled: false,
+        DefaultsKey.vimKeyboardModifierRemapEnabled: false,
         DefaultsKey.appAutoMaximizeEnabled: false,
         DefaultsKey.appAutoMaximizeApps: AppAutoMaximizeSupport.defaultBundleIDs,
         DefaultsKey.previewSize: "normal",

@@ -223,6 +223,9 @@ struct MetricsTests {
             ("trackpad-gestures", {
                 TrackpadGestureFeatureTests.run(suite)
             }),
+            ("vim-keyboard", {
+                VimKeyboardFeatureTests.run(suite)
+            }),
             ("launcher", { QuickLauncherContract.run(suite) }),
             ("dock-autohide", {
                 DockPreviewPositionTests.run(suite)
