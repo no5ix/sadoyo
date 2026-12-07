@@ -960,7 +960,8 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         let map = selectedEntryMap()
         var seen = Set<String>()
         var result: [Entry] = []
-        for uid in uids where seen.insert(uid).inserted {
+        for uid in uids {
+            guard seen.insert(uid).inserted else { continue }
             guard let entry = map[uid] else { return nil }
             result.append(entry)
         }
