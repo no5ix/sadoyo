@@ -201,14 +201,6 @@ struct ClipboardSettings: View {
             Text(text.shortcutCaption)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            // Not disabled with capture off: the window still opens on the
-            // saved items, like the button below.
-            Picker(text.historyLayout, selection: $historyLayout) {
-                Text(text.historyLayoutList).tag(ClipboardHistoryLayout.list)
-                Text(text.historyLayoutCards).tag(ClipboardHistoryLayout.cards)
-            }
-            .pickerStyle(.segmented)
-            Toggle(text.showSourceAppIconsInList, isOn: $showSourceAppIcons)
             Button {
                 ClipboardHistoryService.shared.showHistoryWindow()
             } label: {
