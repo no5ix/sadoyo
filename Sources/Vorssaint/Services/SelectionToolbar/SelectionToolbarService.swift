@@ -11,7 +11,7 @@ import SwiftUI
 
 /// Native implementation of sux-mac's floating selection toolbar and its
 /// Ctrl+V AI replacement workflow.
-final class SelectionToolbarService: ObservableObject, NSWindowDelegate {
+final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegate {
     static let shared = SelectionToolbarService()
 
     struct AIAction: Identifiable {
@@ -151,7 +151,7 @@ final class SelectionToolbarService: ObservableObject, NSWindowDelegate {
         return value
     }
 
-    private init() {}
+    private override init() { super.init() }
 
     func syncWithPreferences() {
         if AppFeature.clipboardHistory.isAvailable && enabled {
@@ -355,7 +355,7 @@ final class SelectionToolbarService: ObservableObject, NSWindowDelegate {
     }
 
     private func positionToolbar(expanded: Bool) {
-        guard let panel else { return }
+        guard let panel = toolbarPanel else { return }
         let width: CGFloat = expanded ? min(500, max(480, toolbarScreenFrame.width - 24)) : 48
         let height: CGFloat = 50
         let x = min(max(toolbarScreenFrame.minX + 8, toolbarAnchor.x - width / 2),
@@ -427,7 +427,7 @@ final class SelectionToolbarService: ObservableObject, NSWindowDelegate {
         toolbarCapturePending = true
         hideToolbar()
         let origin = selectionOriginApp
-        let original = snapshotPasteboard()
+        let original: [[(String, Data)]] = snapshotPasteboard()
         let originalCount = pasteboard.changeCount
 
         let sendCopy = { [weak self] in
@@ -447,7 +447,7 @@ final class SelectionToolbarService: ObservableObject, NSWindowDelegate {
         }
     }
 
-    private func readCapturedSelection(action: String, original: [(String, Data)], originalCount: Int, attempt: Int) {
+    private func readCapturedSelection(action: String, original: [[(String, Data)]], originalCount: Int, attempt: Int) {
         DispatchQueue.main.asyncAfter(deadline: .now() + (attempt == 1 ? 0.18 : 0.12)) { [weak self] in
             guard let self else { return }
             let count = self.pasteboard.changeCount
@@ -688,7 +688,8 @@ final class SelectionToolbarService: ObservableObject, NSWindowDelegate {
         let system = AXUIElementCreateSystemWide()
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let element = focused as? AXUIElement else { return false }
+              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
+        let element = unsafeBitCast(focused, to: AXUIElement.self)
         var roleValue: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleValue) == .success,
               let role = roleValue as? String else { return false }
