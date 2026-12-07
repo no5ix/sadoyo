@@ -22,7 +22,7 @@ enum VimKeyboardFeatureTests {
 
     private static func testTable(_ suite: TestSuite) {
         let bindings = VimKeyboardSupport.bindings
-        suite.expect(bindings.count == 41, "the table is the original's actions, less its two screenshot chords")
+        suite.expect(bindings.count == 47, "the table is the original's actions, less its two screenshot chords")
         suite.expect(Set(bindings.map(\.action)).count == bindings.count,
                      "no action appears twice in the table")
         suite.expect(Set(bindings.map(\.defaultShortcut)).count == bindings.count,
@@ -93,6 +93,38 @@ enum VimKeyboardFeatureTests {
                      "no row posts the system screenshot key")
         suite.expect(bindings.allSatisfy { VimKeyboardAction(rawValue: $0.action.rawValue) != nil },
                      "every row names an action the table can act on")
+
+        // A character row types text, so the glyph is the whole row: a shifted
+        // pair that emits the plain glyph writes the wrong character into the
+        // user's document. These six are the original's number-row and slash
+        // bindings, Control 9, Control 0 and Control Slash with their Shift pairs.
+        func typed(_ action: VimKeyboardAction) -> String? {
+            guard case .character(let text)? = VimKeyboardSupport.binding(for: action)?.output else { return nil }
+            return text
+        }
+        func chord(_ keyCode: Int, _ modifiers: GlobalShortcutModifiers) -> GlobalShortcut {
+            GlobalShortcut(keyCode: Int64(keyCode), modifiers: modifiers)
+        }
+        suite.expect(typed(.openBracket) == "[" && typed(.openBrace) == "{"
+                        && typed(.closeBracket) == "]" && typed(.closeBrace) == "}"
+                        && typed(.backslash) == "\\" && typed(.pipe) == "|",
+                     "the six character rows type the six characters they are named for")
+        suite.expect(VimKeyboardSupport.binding(for: .openBracket)?.defaultShortcut == chord(kVK_ANSI_9, [.control])
+                        && VimKeyboardSupport.binding(for: .openBrace)?.defaultShortcut
+                            == chord(kVK_ANSI_9, [.control, .shift])
+                        && VimKeyboardSupport.binding(for: .closeBracket)?.defaultShortcut
+                            == chord(kVK_ANSI_0, [.control])
+                        && VimKeyboardSupport.binding(for: .closeBrace)?.defaultShortcut
+                            == chord(kVK_ANSI_0, [.control, .shift])
+                        && VimKeyboardSupport.binding(for: .backslash)?.defaultShortcut
+                            == chord(kVK_ANSI_Slash, [.control])
+                        && VimKeyboardSupport.binding(for: .pipe)?.defaultShortcut
+                            == chord(kVK_ANSI_Slash, [.control, .shift]),
+                     "the six character rows ship on the keys the original bound them on")
+        suite.expect(Set([VimKeyboardAction.openBracket, .openBrace, .closeBracket,
+                          .closeBrace, .backslash, .pipe]
+                        .map { VimKeyboardSupport.binding(for: $0)?.category }) == [.characters],
+                     "the six character rows are filed under the characters section")
 
         // A macro is a sequence, and the sequence is the feature: select all,
         // select all, extend, delete. One step missing deletes the selection

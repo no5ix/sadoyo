@@ -64,6 +64,16 @@ enum VimKeyboardAction: String, CaseIterable, Codable, Identifiable {
     case underscore
     case exclamation
     case tilde
+    // The original's remaining character keys. Control 9 and 0 type the two
+    // brackets, their Shift pair the two braces, Control Slash the backslash
+    // and its Shift pair the pipe: the six characters a US layout puts behind
+    // a key the movement hand cannot reach with a pinky.
+    case openBracket
+    case openBrace
+    case closeBracket
+    case closeBrace
+    case backslash
+    case pipe
 
     var id: String { rawValue }
 
