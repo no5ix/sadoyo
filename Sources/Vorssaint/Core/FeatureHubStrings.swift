@@ -1207,7 +1207,7 @@ extension FeatureHubStrings {
         descMouseNavigation: "Les boutons latéraux vont en arrière et en avant",
         descMiddleClick: "Le clic à trois doigts devient un clic du milieu",
         titleTrackpadGestures: "Gestes du trackpad",
-        descTrackpadGestures: "Double appui et cercles à deux doigts, doubles appuis par nombre de doigts : clic du milieu, fermeture, sortie, raccourcis",
+        descTrackpadGestures: "Double appui et cercles à deux doigts, doubles appuis par nombre de doigts : clic du milieu, fermeture, sortie, raccourcis",
         titleVimKeyboard: "Clavier Vim",
         descVimKeyboard: "Déplacement, sélection et suppression avec les touches Ctrl, Verrouillage majuscule en touche de déplacement",
         descKeyboardDebounce: "Ignore les doubles frappes accidentelles",

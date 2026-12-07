@@ -217,7 +217,7 @@ extension TrackpadGestureStrings {
         fourFingerDoubleTapCaption: "Deux appuis rapides à quatre doigts, sans bouger. Les balayages à quatre doigts restent ceux de macOS, et un appui unique à quatre doigts cesse d’ouvrir le menu radial pendant que ceci est activé.",
         shortcutLabel: "Raccourci à envoyer",
         shortcutUnset: "Enregistrer un raccourci",
-        shortcutCaption: "Quand le geste se déclenche, les touches sont tapées dans l’app au premier plan exactement comme si vous les pressiez. Rien n’est repris : la combinaison reste la touche de l’app elle-même.",
+        shortcutCaption: "Quand le geste se déclenche, les touches sont tapées dans l’app au premier plan exactement comme si vous les pressiez. Rien n’est repris : la combinaison reste la touche de l’app elle-même.",
         singleTapYields: "Un appui unique avec ce nombre de doigts est laissé au double appui pendant qu’il est activé.",
         noTouchDevice: "Aucun appareil tactile trouvé, les doubles appuis par nombre de doigts ne peuvent donc pas lire le trackpad.",
         accessibilityPrompt: "Les gestes du trackpad ont besoin de l’accessibilité pour lire le flux de gestes.",
