@@ -1001,6 +1001,13 @@ enum DefaultsKey {
     static let trackpadGesturesMiddleClickEnabled = "trackpadGesturesMiddleClickEnabled"
     static let trackpadGesturesCloseWindowEnabled = "trackpadGesturesCloseWindowEnabled"
     static let trackpadGesturesQuitAppEnabled = "trackpadGesturesQuitAppEnabled"
+    // A three- or four-finger double tap sends the recorded shortcut. The
+    // shortcut is never registered as a hot key: it is only ever typed when the
+    // gesture fires, so an empty value means the gesture does nothing.
+    static let trackpadGesturesThreeFingerDoubleTapEnabled = "trackpadGesturesThreeFingerDoubleTapEnabled"
+    static let trackpadGesturesThreeFingerDoubleTapShortcut = "trackpadGesturesThreeFingerDoubleTapShortcut"  // GlobalShortcut storage value
+    static let trackpadGesturesFourFingerDoubleTapEnabled = "trackpadGesturesFourFingerDoubleTapEnabled"
+    static let trackpadGesturesFourFingerDoubleTapShortcut = "trackpadGesturesFourFingerDoubleTapShortcut"  // GlobalShortcut storage value
 
     // The Vim-like global keyboard. The feature switch and the modifier remap
     // are separate on purpose: the shortcuts post keystrokes, the remap changes
@@ -1350,6 +1357,10 @@ enum Defaults {
         DefaultsKey.trackpadGesturesMiddleClickEnabled: false,
         DefaultsKey.trackpadGesturesCloseWindowEnabled: false,
         DefaultsKey.trackpadGesturesQuitAppEnabled: false,
+        DefaultsKey.trackpadGesturesThreeFingerDoubleTapEnabled: false,
+        DefaultsKey.trackpadGesturesThreeFingerDoubleTapShortcut: "",
+        DefaultsKey.trackpadGesturesFourFingerDoubleTapEnabled: false,
+        DefaultsKey.trackpadGesturesFourFingerDoubleTapShortcut: "",
         DefaultsKey.vimKeyboardEnabled: false,
         DefaultsKey.vimKeyboardModifierRemapEnabled: false,
         DefaultsKey.appAutoMaximizeEnabled: false,

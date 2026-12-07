@@ -4200,10 +4200,11 @@ private final class PointerInputTestClock {
     }
 }
 
-/// Runs the production lifecycle and notification callbacks with IOKit,
-/// MultitouchSupport and the event tap replaced by doubles.
+/// Runs the production trackpad lifecycle (the relay's device and notification
+/// code, plus the middle click's teardown) with IOKit, MultitouchSupport and
+/// the event tap replaced by doubles.
 enum MiddleClickTrackpadContract {
-    static let middleClickContactCallback = "contact"
+    static let multitouchContactCallback = "contact"
     enum Multitouch {
         static var devices: CFArray?
         static func deviceList() -> CFArray? { devices }
@@ -4274,14 +4275,19 @@ enum MiddleClickTrackpadContract {
         typealias CGEvent = EventTap
         typealias NSWorkspace = Workspace
         typealias MiddleClickService = Service
+        typealias MultitouchContactRelay = Service
         var deviceList: CFArray?
         var touchDeviceMissing = false
         var isRunning = false
+        /// The relay restarts the devices for a listener that wants them, and
+        /// stops restarting the moment it stops: a fixture starts subscribed.
+        var listening = true
         var tap: Int? = 1
         var runLoopSource: CFRunLoopSource?
         var observers: [Any] = []
         var hotplugPort: Int?
         var hotplugIterators: [io_iterator_t] = []
+        let lock = NSLock()
         let tapStateLock = NSLock()
         let stateLock = NSLock()
         var lastTransformEnd: TimeInterval?

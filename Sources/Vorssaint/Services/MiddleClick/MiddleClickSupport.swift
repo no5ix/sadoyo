@@ -77,6 +77,13 @@ enum MiddleClickSupport {
     /// the user's chosen count (3 or 4); with the system three-finger drag
     /// gesture enabled a three-finger tap belongs to macOS, so only the
     /// four-finger option stays available.
+    ///
+    /// `doubleTapArmedFingers` are the counts a trackpad finger-count double tap
+    /// is switched on for. A double tap is built out of two single taps, so the
+    /// first one of every pair would fire this tap mode as well: a user who put
+    /// a shortcut on the three-finger double tap would get a middle click in the
+    /// middle of it. The single tap therefore stands down for those counts, and
+    /// Settings says so on both pages.
     static func tapShouldFire(duration: TimeInterval,
                               maxMovement: Float,
                               maxSpreadChange: Float,
@@ -85,8 +92,10 @@ enum MiddleClickSupport {
                               positionUnavailable: Bool,
                               systemDragGestureEnabled: Bool,
                               tapFingers: Int,
+                              doubleTapArmedFingers: Set<Int> = [],
                               secondsSinceLastKeyDown: TimeInterval = .infinity) -> Bool {
         guard tapFingers == 3 || tapFingers == 4 else { return false }
+        guard !doubleTapArmedFingers.contains(tapFingers) else { return false }
         guard !exceededFingerCount, !buttonPressedDuring, !positionUnavailable else { return false }
         guard secondsSinceLastKeyDown >= tapKeyboardIdle else { return false }
         guard duration > 0, duration <= tapMaxDuration else { return false }
@@ -99,8 +108,26 @@ enum MiddleClickSupport {
     /// The finger count whose tap opens the radial menu, or 0 for none. Only
     /// four fingers: macOS keeps no gesture of its own there, while three
     /// belong to Look Up and three-finger drag. A middle click already set to
-    /// four fingers keeps them, so turning this on never changes it.
-    static func radialMenuTapFingers(radialMenuWantsTap: Bool, middleClickTapFingers: Int) -> Int {
-        radialMenuWantsTap && middleClickTapFingers != 4 ? 4 : 0
+    /// four fingers keeps them, so turning this on never changes it. A
+    /// four-finger trackpad double tap takes the count for the same reason the
+    /// middle-click tap yields it: its first tap would open the wheel.
+    static func radialMenuTapFingers(radialMenuWantsTap: Bool,
+                                     middleClickTapFingers: Int,
+                                     trackpadDoubleTapFingers: Set<Int> = []) -> Int {
+        guard radialMenuWantsTap, middleClickTapFingers != 4,
+              !trackpadDoubleTapFingers.contains(4) else { return 0 }
+        return 4
+    }
+
+    /// The finger counts whose single tap is configured here (as a middle click
+    /// or as the radial menu's tap) and is therefore handed to a trackpad
+    /// double tap. Settings shows the note on the rows that give way.
+    static func yieldedTapFingers(middleClickTapFingers: Int,
+                                  radialMenuTapFingers: Int,
+                                  trackpadDoubleTapFingers: Set<Int>) -> Set<Int> {
+        var configured: Set<Int> = []
+        if middleClickTapFingers == 3 || middleClickTapFingers == 4 { configured.insert(middleClickTapFingers) }
+        if radialMenuTapFingers == 4 { configured.insert(4) }
+        return configured.intersection(trackpadDoubleTapFingers)
     }
 }

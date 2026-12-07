@@ -8,11 +8,19 @@ import CoreGraphics
 import Foundation
 
 /// The trackpad gestures: a two-finger double-tap middle-clicks, a clockwise
-/// two-finger circle closes the current window, and a counterclockwise circle
-/// quits the current application. All three are read from ONE event tap on the
-/// trackpad's gesture stream, which is the whole point of keeping them in one
-/// feature: a second tap in the same stream would make every gesture depend on
-/// which of two callbacks sees the event first.
+/// two-finger circle closes the current window, a counterclockwise circle quits
+/// the current application, and a three- or four-finger double tap sends a
+/// shortcut the user recorded. The system-stream gestures are read from ONE
+/// event tap on the trackpad's gesture stream, which is the whole point of
+/// keeping them in one feature: a second tap in the same stream would make every
+/// gesture depend on which of two callbacks sees the event first.
+///
+/// The two double taps are the exceptions to "macOS's own gestures": the system
+/// stream has nothing that counts fingers, so their contacts come from
+/// `MultitouchContactRelay`, the app's one MultitouchSupport listener, and
+/// `TrackpadGestureSupport.DoubleTapAccumulator` assembles a tap out of the
+/// frames. That is also why a single-tap mode of the middle click or the radial
+/// menu stands down while a double tap owns the same finger count.
 ///
 /// The gestures are macOS's own, not imitations: System Settings → Trackpad →
 /// More Gestures decides when the system reports a `smartMagnify` (the
@@ -29,7 +37,7 @@ import Foundation
 /// The middle click is MiddleClickService's, posted through it, so the pointer
 /// exception list, the bounce guard and the three- and four-finger press paths
 /// stay in one place. Requires Accessibility.
-final class TrackpadGestureService: ObservableObject {
+final class TrackpadGestureService: ObservableObject, MultitouchContactListener {
     static let shared = TrackpadGestureService()
 
     @Published private(set) var isRunning = false
@@ -41,6 +49,13 @@ final class TrackpadGestureService: ObservableObject {
     private let stateLock = NSLock()
     private var gestures: Set<TrackpadGesture> = []
     private var rotation = TrackpadGestureSupport.RotationAccumulator()
+    /// The finger counts a double tap is switched on for, and the recognizer
+    /// state of each. Guarded by `stateLock`: frames arrive on the
+    /// multitouch callback thread while the main thread arms and tears down.
+    private var doubleTapFingers: Set<Int> = []
+    private var doubleTapAccumulators: [Int: TrackpadGestureSupport.DoubleTapAccumulator] = [:]
+    /// Listening to `MultitouchContactRelay` for the double taps' contacts.
+    private var contactsSubscribed = false
     /// Full frames of every screen in the coordinate space
     /// `CGEvent.location` arrives in. Screen changes are rare and a
     /// per-frame `NSScreen` walk does not belong in an event callback.
@@ -70,29 +85,97 @@ final class TrackpadGestureService: ObservableObject {
         if defaults.bool(forKey: DefaultsKey.trackpadGesturesQuitAppEnabled) {
             enabled.insert(.quitApplication)
         }
+        if defaults.bool(forKey: DefaultsKey.trackpadGesturesThreeFingerDoubleTapEnabled) {
+            enabled.insert(.threeFingerDoubleTap)
+        }
+        if defaults.bool(forKey: DefaultsKey.trackpadGesturesFourFingerDoubleTapEnabled) {
+            enabled.insert(.fourFingerDoubleTap)
+        }
         return enabled
+    }
+
+    /// The finger counts a double tap is armed for. The middle click's tap mode
+    /// and the radial menu's tap ask this before they fire, because a double tap
+    /// is made of two of their single taps: the first tap of every pair would
+    /// middle-click or open the wheel in the middle of a gesture the user aimed
+    /// at a shortcut.
+    static func doubleTapArmedFingers(available: Bool,
+                                      defaults: UserDefaults = .standard) -> Set<Int> {
+        Set(enabledGestures(available: available, defaults: defaults).compactMap(\.doubleTapFingerCount))
+    }
+
+    /// The defaults key holding the shortcut one double tap sends.
+    static func doubleTapShortcutKey(fingers: Int) -> String {
+        fingers == 4 ? DefaultsKey.trackpadGesturesFourFingerDoubleTapShortcut
+                     : DefaultsKey.trackpadGesturesThreeFingerDoubleTapShortcut
+    }
+
+    /// The shortcut recorded for a double tap, or nil when it has none. Bare
+    /// keys are allowed here, unlike a global hotkey: nothing is registered,
+    /// the combination is only ever typed at the trackpad's command, so a plain
+    /// `w` is a legitimate thing to type on a four-finger double tap.
+    static func doubleTapShortcut(fingers: Int, defaults: UserDefaults = .standard) -> GlobalShortcut? {
+        let stored = defaults.string(forKey: doubleTapShortcutKey(fingers: fingers)) ?? ""
+        return GlobalShortcut(storageValue: stored, requiringModifier: false)
     }
 
     func syncWithPreferences() {
         let gestures = Self.enabledGestures(available: AppFeature.trackpadGestures.isAvailable)
+        let doubleTapFingers = Set(gestures.compactMap(\.doubleTapFingerCount))
         stateLock.lock()
         self.gestures = gestures
+        self.doubleTapFingers = doubleTapFingers
+        doubleTapAccumulators.removeAll()
         rotation.reset()
         stateLock.unlock()
+        let accessibilityGranted = AXIsProcessTrusted()
+        let sessionIsActive = SessionActivity.shared.isActive
         if SessionActivitySupport.tapShouldRun(
             featureWanted: !gestures.isEmpty,
-            accessibilityGranted: AXIsProcessTrusted(),
-            sessionIsActive: SessionActivity.shared.isActive
+            accessibilityGranted: accessibilityGranted,
+            sessionIsActive: sessionIsActive
         ) {
             start()
         } else {
             stop()
         }
+        // The double taps live on the contacts, not on the gesture stream, so
+        // they are subscribed to separately: they need the relay, Accessibility
+        // (the shortcut is a synthesized keystroke) and the active session.
+        syncContacts(wanted: !doubleTapFingers.isEmpty,
+                     accessibilityGranted: accessibilityGranted,
+                     sessionIsActive: sessionIsActive)
+        // A single tap whose count this feature's double tap now owns has to
+        // stand down, and it can only learn that here.
+        MiddleClickService.shared.syncWithPreferences()
+    }
+
+    private func syncContacts(wanted: Bool,
+                              accessibilityGranted: Bool,
+                              sessionIsActive: Bool) {
+        let shouldRun = SessionActivitySupport.tapShouldRun(
+            featureWanted: wanted,
+            accessibilityGranted: accessibilityGranted,
+            sessionIsActive: sessionIsActive
+        )
+        stateLock.lock()
+        let changed = contactsSubscribed != shouldRun
+        contactsSubscribed = shouldRun
+        stateLock.unlock()
+        guard changed else { return }
+        if shouldRun {
+            MultitouchContactRelay.shared.subscribe(self)
+        } else {
+            MultitouchContactRelay.shared.unsubscribe(self)
+        }
     }
 
     /// Force-stops everything regardless of preference, for Cleaning Mode and
     /// the permission reset, which must not leave a tap in the gesture stream.
-    func suspend() { stop() }
+    func suspend() {
+        stop()
+        syncContacts(wanted: false, accessibilityGranted: false, sessionIsActive: false)
+    }
 
     // MARK: - Lifecycle
 
@@ -132,6 +215,8 @@ final class TrackpadGestureService: ObservableObject {
             runLoopSource = nil
             gestures = []
             rotation.reset()
+            doubleTapFingers = []
+            doubleTapAccumulators.removeAll()
             return current
         }
         if let port {
@@ -261,6 +346,43 @@ final class TrackpadGestureService: ObservableObject {
         }
     }
 
+    // MARK: - The finger-count double taps (multitouch callback thread)
+
+    /// Every contact frame goes to each finger count that is switched on, and
+    /// each count judges it on its own: a frame carrying three fingers is a
+    /// four-finger gesture's disqualification, never a four-finger tap. The
+    /// shortcut goes out on the main thread, away from the framework callback.
+    func multitouchContactFrame(fingerCount: Int, touches: UnsafeMutableRawPointer?) {
+        let armed = stateLock.withLock { doubleTapFingers }
+        guard !armed.isEmpty else { return }
+        let geometry = MultitouchBridge.touchGeometry(touches: touches, count: fingerCount)
+        let now = ProcessInfo.processInfo.systemUptime
+        var fired: Int?
+        stateLock.lock()
+        for fingers in armed.sorted() {
+            var accumulator = doubleTapAccumulators[fingers]
+                ?? TrackpadGestureSupport.DoubleTapAccumulator(fingers: fingers)
+            let outcome = accumulator.consume(fingerCount: fingerCount, geometry: geometry, at: now)
+            doubleTapAccumulators[fingers] = accumulator
+            if outcome == .fired {
+                fired = fingers
+                break
+            }
+        }
+        stateLock.unlock()
+        guard let fired else { return }
+        DispatchQueue.main.async { Self.sendDoubleTapShortcut(fingers: fired) }
+    }
+
+    /// The double tap's job: type the shortcut the user recorded for it, into
+    /// the application in front, exactly as the keyboard would. A shortcut is
+    /// never registered as a hot key here, so the combination stays the
+    /// application's own: the trackpad only presses it.
+    static func sendDoubleTapShortcut(fingers: Int) {
+        guard let shortcut = doubleTapShortcut(fingers: fingers) else { return }
+        postShortcut(shortcut)
+    }
+
     // MARK: - The double-tap
 
     /// A two-finger double-tap in an editor is not a middle click: there the
@@ -313,6 +435,29 @@ final class TrackpadGestureService: ObservableObject {
         up.flags = flags
         down.post(tap: .cgSessionEventTap)
         up.post(tap: .cgSessionEventTap)
+    }
+
+    /// A recorded combination goes out as a virtual key plus every flag a real
+    /// press of it carries: the arrows, the F row and the keypad reach the
+    /// system with the function and numeric-pad flags on, and a synthesized
+    /// press without them matches no system-wide shortcut at all (issue #401).
+    /// It enters where the keyboard's own presses enter, so a shortcut
+    /// belonging to the system or to another app answers as it does for a
+    /// finger.
+    private static func postShortcut(_ shortcut: GlobalShortcut) {
+        guard shortcut.hasUsableKeyCode else { return }
+        let source = CGEventSource(stateID: .hidSystemState)
+        guard let down = CGEvent(keyboardEventSource: source,
+                                 virtualKey: CGKeyCode(shortcut.keyCode),
+                                 keyDown: true),
+              let up = CGEvent(keyboardEventSource: source,
+                               virtualKey: CGKeyCode(shortcut.keyCode),
+                               keyDown: false) else { return }
+        let flags = shortcut.syntheticEventFlags
+        down.flags = flags
+        up.flags = flags
+        down.post(tap: .cghidEventTap)
+        up.post(tap: .cghidEventTap)
     }
 
     private static func postLeftClick(at pointer: CGPoint) {
