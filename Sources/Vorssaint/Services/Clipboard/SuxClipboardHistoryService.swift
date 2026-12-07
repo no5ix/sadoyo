@@ -4,6 +4,7 @@
 import AppKit
 import ApplicationServices
 import Combine
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -555,8 +556,8 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         guard let source = CGEventSource(stateID: .hidSystemState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false) else { return }
-        down.flags = .maskCommand
-        up.flags = .maskCommand
+        down.flags = CGEventFlags.maskCommand
+        up.flags = CGEventFlags.maskCommand
         down.post(tap: .cghidEventTap)
         up.post(tap: .cghidEventTap)
     }
