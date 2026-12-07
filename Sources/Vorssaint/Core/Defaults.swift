@@ -580,6 +580,11 @@ enum DefaultsKey {
     static let clipboardHistoryWindowHeight = "clipboardHistoryWindowHeight"
     static let clipboardHistoryMenuBarPreview = "clipboardHistoryMenuBarPreview" // show latest copy next to the menu bar icon
     static let clipboardHistoryMenuBarPreviewLength = "clipboardHistoryMenuBarPreviewLength" // characters shown before truncating
+    static let selectionToolbarEnabled = "selectionToolbarEnabled"
+    static let selectionToolbarProvider = "selectionToolbarProvider"
+    static let selectionToolbarLocalAIBaseURL = "selectionToolbarLocalAIBaseURL"
+    static let selectionToolbarLocalAIModel = "selectionToolbarLocalAIModel"
+    static let selectionToolbarLocalAIKey = "selectionToolbarLocalAIKey"
 
     // Auto clear: wipes the system pasteboard on a delay or on sleep and lock.
     // Deliberately outside the clipboardHistory family, since it clears the
@@ -1828,6 +1833,11 @@ enum Defaults {
         DefaultsKey.clipboardHistoryWindowHeight: 0.0,
         DefaultsKey.clipboardHistoryMenuBarPreview: false,
         DefaultsKey.clipboardHistoryMenuBarPreviewLength: Defaults.defaultClipboardMenuBarPreviewLength,
+        DefaultsKey.selectionToolbarEnabled: true,
+        DefaultsKey.selectionToolbarProvider: "local",
+        DefaultsKey.selectionToolbarLocalAIBaseURL: "http://127.0.0.1:8000/v1",
+        DefaultsKey.selectionToolbarLocalAIModel: "Qwen3-4B-Instruct-2507-4bit",
+        DefaultsKey.selectionToolbarLocalAIKey: "",
         DefaultsKey.clipboardAutoClearOnDelay: false,
         DefaultsKey.clipboardAutoClearDelay: Defaults.defaultClipboardAutoClearDelay,
         DefaultsKey.clipboardAutoClearOnSleep: false,

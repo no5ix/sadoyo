@@ -271,7 +271,11 @@ final class FeatureRuntime: ObservableObject {
             SnippetLibraryService.shared.syncWithPreferences()
         },
         .clipboardHistory: {
+            // Subscribe before starting the native pasteboard watcher so the
+            // first capture after launch cannot race past the Sux history store.
+            SuxClipboardHistoryService.shared.syncWithPreferences()
             ClipboardHistoryService.shared.syncWithPreferences()
+            SelectionToolbarService.shared.syncWithPreferences()
             // Auto clear rides the clipboard feature's availability but not its
             // capture toggle: uninstalling the feature stops it, turning history
             // off does not.

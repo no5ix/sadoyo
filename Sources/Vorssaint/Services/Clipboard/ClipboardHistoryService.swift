@@ -1256,35 +1256,15 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     func toggleHistoryWindow() {
-        if NotchSupport.routesClipboardWindow(), NotchService.shared.showClipboard(toggle: true) { return }
-        if panel?.isVisible == true {
-            hideHistoryWindow()
-        } else {
-            showHistoryWindow()
-        }
+        SuxClipboardHistoryService.shared.togglePanel()
     }
 
     func showHistoryWindow(preferNotch: Bool = true) {
-        if preferNotch, NotchSupport.routesClipboardWindow(), NotchService.shared.showClipboard() { return }
-        let panel = ensurePanel()
-        rememberPasteTarget()
-        refreshQuickLayout()
-        quickWindowPresentationID = UUID()
-        quickQuery = ""
-        clearQuickBatchSelection()
-        resetQuickSelection()
-        position(panel)
-        installKeyMonitor(for: panel)
-        installDismissMonitors(for: panel)
-        // A copy made just before opening is read while the panel does not
-        // hold the keys yet, so it keeps the app it came from.
-        captureIfChanged()
-        panel.alphaValue = 1
-        panel.orderFrontRegardless()
-        panel.makeKey()
+        SuxClipboardHistoryService.shared.showPanel()
     }
 
     func hideHistoryWindow() {
+        SuxClipboardHistoryService.shared.hidePanel()
         // What was copied in the panel is read now, as the panel's, so a copy
         // made right after in the app behind is credited to that app.
         if panel?.isVisible == true { captureIfChanged(historyPanelClosing: true) }

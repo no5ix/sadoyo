@@ -12,6 +12,7 @@ struct ClipboardSettings: View {
     @State private var clearingIDs: [UUID: Date]?
     @AppStorage(DefaultsKey.pastePlainEnabled) private var pastePlainEnabled = false
     @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var enabled = false
+    @AppStorage(DefaultsKey.selectionToolbarEnabled) private var selectionToolbarEnabled = true
     @AppStorage(DefaultsKey.clipboardHistoryLimit) private var limit = 50
     @AppStorage(DefaultsKey.clipboardHistoryRetentionDays) private var retentionDays = 0
     @AppStorage(DefaultsKey.clipboardHistoryFilterSensitiveText) private var skipSensitive = false
@@ -45,7 +46,7 @@ struct ClipboardSettings: View {
                 Section {
                     Toggle(text.enable, isOn: $enabled)
                         .onChange(of: enabled) { _, _ in
-                            ClipboardHistoryService.shared.syncWithPreferences()
+                            FeatureRuntime.shared.sync([.clipboardHistory])
                         }
                     Text(text.caption)
                         .font(.caption)
@@ -63,6 +64,21 @@ struct ClipboardSettings: View {
 
                 clipboardShortcutSection
                 clipboardMenuBarPreviewSection
+
+                Section {
+                    Toggle("Floating text-selection toolbar", isOn: $selectionToolbarEnabled)
+                        .onChange(of: selectionToolbarEnabled) { _, _ in
+                            SelectionToolbarService.shared.syncWithPreferences()
+                        }
+                    Text("Show the compact selection trigger after a mouse drag. Hover to expand it into copy, cut, AI, and web-search actions.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if selectionToolbarEnabled, !permissions.accessibility {
+                        PermissionRow(kind: .accessibility)
+                    }
+                } header: {
+                    Text("Selection Toolbar")
+                }
 
                 Section {
                     Toggle(text.includeImagesFiles, isOn: $includeImagesFiles)
@@ -212,11 +228,10 @@ struct ClipboardSettings: View {
             .pickerStyle(.segmented)
             Toggle(text.showSourceAppIconsInList, isOn: $showSourceAppIcons)
             Button {
-                ClipboardHistoryService.shared.showHistoryWindow()
+                SuxClipboardHistoryService.shared.showPanel()
             } label: {
                 Label(text.shortcut, systemImage: "doc.on.clipboard")
             }
-            .disabled(history.entries.isEmpty)
         }
     }
 
