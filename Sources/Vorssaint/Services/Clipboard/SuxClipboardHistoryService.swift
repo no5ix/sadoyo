@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 import WebKit
 
 /// Native port of sux-mac's day-partitioned clipboard history.
-final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMessageHandler, NSWindowDelegate {
+final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigationDelegate, NSWindowDelegate {
     static let shared = SuxClipboardHistoryService()
 
     @Published private(set) var itemCount = 0
@@ -69,6 +69,8 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
     private var webView: WKWebView?
     private var outsideClickMonitor: Any?
     private var localClickMonitor: Any?
+    private var closeWorkItem: DispatchWorkItem?
+    private var panelDragOffset: NSPoint?
     private var pasteGeneration = 0
     private var captureInFlight = false
     private var syntheticCaptureSuppressionUntil = Date.distantPast
@@ -109,6 +111,8 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
 
     func showPanel() {
         guard AppFeature.clipboardHistory.isAvailable else { return }
+        closeWorkItem?.cancel()
+        closeWorkItem = nil
         rememberPasteTarget()
         cleanupExpiredDays()
         startCapture()
@@ -129,7 +133,9 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
     }
 
     private func startCapture() {
-        guard captureSubscription == nil else { return }
+        guard AppFeature.clipboardHistory.isAvailable,
+              UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryEnabled),
+              captureSubscription == nil else { return }
         captureSubscription = ClipboardHistoryService.shared.capturedEntry
             .sink { [weak self] sourceEntry in
                 DispatchQueue.main.async { self?.capture(sourceEntry) }
@@ -205,6 +211,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         entries.append(entry)
         entries.sort { $0.timestamp > $1.timestamp }
         persistDay(entry.dateKey)
+        lastText = entries.first?.type == "text" ? (entries.first?.content ?? "") : ""
         updateCounts()
         if panel?.isVisible == true {
             visibleEntries = currentCollection()
@@ -388,6 +395,12 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         let old = entries.filter { $0.timestamp < cutoff }
         let oldIDs = Set(old.map(\.id))
         entries.removeAll { oldIDs.contains($0.id) }
+        for entry in old {
+            if let path = entry.imagePath { try? fileManager.removeItem(atPath: path) }
+            if let path = entry.thumbnailPath { try? fileManager.removeItem(atPath: path) }
+        }
+        lastText = entries.first?.type == "text" ? (entries.first?.content ?? "") : ""
+        updateCounts()
         for key in Set(old.map(\.dateKey)) {
             let url = dayURL(key)
             let remaining = entries.filter { $0.dateKey == key }
@@ -431,10 +444,10 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         }
         let typed = kindFilter == "all" ? base : base.filter { $0.type == kindFilter }
         guard !query.isEmpty else { return typed }
-        let needle = query.localizedLowercase
+        let needle = query.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
         return typed.filter {
             let searchable = ($0.content ?? "") + " " + $0.displayStamp + " " + ($0.type == "image" ? "[image]" : "[text]")
-            return searchable.localizedLowercase.contains(needle)
+            return searchable.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current).contains(needle)
         }
     }
 
@@ -487,6 +500,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
     private func clearAll() {
         entries.removeAll()
         pins.removeAll()
+        lastText = ""
         try? fileManager.removeItem(at: rootURL)
         try? fileManager.createDirectory(at: rootURL, withIntermediateDirectories: true)
         persistPins()
@@ -506,10 +520,16 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         targetApplication = app
     }
 
+    private func imagePathForPathPaste(_ entry: Entry) -> String? {
+        if let source = entry.sourceImagePath, fileManager.fileExists(atPath: source) { return source }
+        if let image = entry.imagePath, fileManager.fileExists(atPath: image) { return image }
+        return nil
+    }
+
     private func setPasteboard(_ entry: Entry, pathsOnly: Bool = false) -> Bool {
         pasteboard.clearContents()
         ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
-        if pathsOnly, let path = entry.sourceImagePath ?? entry.imagePath {
+        if pathsOnly, let path = imagePathForPathPaste(entry) {
             let result = pasteboard.setString(path, forType: .string)
             ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
             return result
@@ -594,6 +614,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.setValue(false, forKey: "drawsBackground")
+        view.navigationDelegate = self
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 980, height: 783),
                             styleMask: [.titled, .closable, .fullSizeContentView, .nonactivatingPanel],
                             backing: .buffered, defer: false)
@@ -604,7 +625,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
         panel.standardWindowButton(.zoomButton)?.isHidden = true
         panel.isReleasedWhenClosed = false
-        panel.isMovableByWindowBackground = true
+        panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
@@ -628,10 +649,43 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
 
     private func installDismissMonitors(for panel: NSPanel) {
         removeDismissMonitors()
-        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self, weak panel] event in
+        localClickMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseDragged, .leftMouseUp]
+        ) { [weak self, weak panel] event in
             guard let self, let panel, panel.isVisible else { return event }
-            if event.window !== panel, !panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) {
-                self.closePanel()
+            switch event.type {
+            case .leftMouseDown:
+                if event.window === panel {
+                    let bounds = panel.contentView?.bounds ?? .zero
+                    let point = event.locationInWindow
+                    if point.y >= bounds.maxY - 42, point.x < bounds.maxX - 180 {
+                        let mouse = NSEvent.mouseLocation
+                        self.panelDragOffset = NSPoint(x: mouse.x - panel.frame.minX,
+                                                        y: mouse.y - panel.frame.minY)
+                    }
+                } else if !panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) {
+                    self.closePanel()
+                }
+            case .leftMouseDragged:
+                if let offset = self.panelDragOffset {
+                    let mouse = NSEvent.mouseLocation
+                    var origin = NSPoint(x: mouse.x - offset.x, y: mouse.y - offset.y)
+                    if let screen = panel.screen ?? NSScreen.main {
+                        let visible = screen.visibleFrame
+                        origin.x = min(max(visible.minX, origin.x), visible.maxX - panel.frame.width)
+                        origin.y = min(max(visible.minY, origin.y), visible.maxY - panel.frame.height)
+                    }
+                    panel.setFrameOrigin(origin)
+                }
+            case .leftMouseUp:
+                self.panelDragOffset = nil
+            case .rightMouseDown, .otherMouseDown:
+                if event.window !== panel,
+                   !panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) {
+                    self.closePanel()
+                }
+            default:
+                break
             }
             return event
         }
@@ -658,14 +712,34 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         closePanel()
     }
 
-    private func closePanel() {
+    private func closePanel(animated: Bool = true) {
         removeDismissMonitors()
-        panel?.orderOut(nil)
         targetApplication = nil
         selectedIDs.removeAll()
+        panelDragOffset = nil
+        guard let panel, panel.isVisible else { return }
+        closeWorkItem?.cancel()
+        guard animated, webView != nil else {
+            panel.orderOut(nil)
+            panel.alphaValue = 1
+            closeWorkItem = nil
+            return
+        }
+        evaluate("document.getElementById('clipboard-panel-shell')?.classList.add('panel-leave')")
+        let work = DispatchWorkItem { [weak self] in
+            self?.panel?.orderOut(nil)
+            self?.panel?.alphaValue = 1
+            self?.closeWorkItem = nil
+        }
+        closeWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14, execute: work)
     }
 
-    func windowWillClose(_ notification: Notification) { closePanel() }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        renderPanel()
+    }
+
+    func windowWillClose(_ notification: Notification) { closePanel(animated: false) }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
@@ -720,7 +794,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             renderPanel()
         case "pasteSelected":
             let map = selectedEntryMap()
-            paste(selected.compactMap { map[$0] }.sorted { $0.timestamp < $1.timestamp })
+            paste(selected.compactMap { map[$0] }.sorted { $0.timestamp == $1.timestamp ? $0.id < $1.id : $0.timestamp < $1.timestamp })
         case "pasteSelectedOrder":
             let map = selectedEntryMap()
             paste(selected.compactMap { map[$0] })
@@ -730,12 +804,10 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             paste(action == "pasteSelectedPaths" ? chosen.sorted { $0.timestamp < $1.timestamp } : chosen, pathsOnly: true)
         case "pasteAllFrom":
             guard visibleEntries.indices.contains(index) else { return }
-            let start = visibleEntries[index]
-            paste(visibleEntries.filter { $0.timestamp >= start.timestamp }.sorted { $0.timestamp < $1.timestamp })
+            paste(Array(visibleEntries[0...index].reversed()))
         case "pasteAllFromPaths":
             guard visibleEntries.indices.contains(index) else { return }
-            let start = visibleEntries[index]
-            paste(visibleEntries.filter { $0.timestamp >= start.timestamp }.sorted { $0.timestamp < $1.timestamp }, pathsOnly: true)
+            paste(Array(visibleEntries[0...index].reversed()), pathsOnly: true)
         case "preview":
             guard visibleEntries.indices.contains(index) else { return }
             let entry = visibleEntries[index]
@@ -750,7 +822,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
                 evaluate("window.showPreview && window.showPreview(\(Self.jsLiteral(preview)));")
             }
         case "copyPath", "pastePath":
-            guard visibleEntries.indices.contains(index), let path = visibleEntries[index].sourceImagePath ?? visibleEntries[index].imagePath else { return }
+            guard visibleEntries.indices.contains(index), let path = imagePathForPathPaste(visibleEntries[index]) else { return }
             _ = pasteboard.setString(path, forType: .string)
             ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
             if action == "pastePath", let targetApplication, !targetApplication.isTerminated {
@@ -785,7 +857,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
 
     private func renderPanel() {
         guard panel?.isVisible == true else { return }
-        evaluate("window.updateCards && window.updateCards(\(Self.jsLiteral(cardsHTML())));")
+        evaluate("window.updateCards && window.updateCards(\(Self.jsLiteral(cardsHTML())), \(visibleEntries.count));")
     }
 
     private func cardsHTML() -> String {
@@ -802,9 +874,13 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
                 preview = "<div class='text-preview'>\(Self.htmlEscape(entry.content.map { String($0.prefix(350)) } ?? "[Image]"))</div>"
             }
             let selected = selectedIDs.contains(entry.sourceID ?? entry.id) ? " checked" : ""
-            return "<article class='item \(entry.type)-item' tabindex='0' data-index='\(index)' data-uid='\(uid)' data-kind='\(entry.type)' data-pinned='\(pinned)' data-top-marked='\(entry.topMarkedAt != nil)'><div class='card-meta-row'><input type='checkbox' data-uid='\(uid)'\(selected)><span class='stamp'>\(entry.displayStamp)</span><span class='pin-mark'>\(pinned ? "📍" : "")\(entry.topMarkedAt == nil ? "" : "⬆️")</span></div>\(preview)</article>"
+            let selectionOrder = selectedIDs.firstIndex(of: entry.sourceID ?? entry.id).map { String($0 + 1) } ?? ""
+            let pinMark = pinned ? "📍" : ""
+            let topMark = entry.topMarkedAt == nil ? "" : "⬆️"
+            let selectionClass = selected.isEmpty ? "" : " selected multi-selected"
+            return "<article class='item \(entry.type)-item\(selectionClass)' tabindex='0' data-index='\(index)' data-uid='\(uid)' data-kind='\(entry.type)' data-pinned='\(pinned)' data-top-marked='\(entry.topMarkedAt != nil)'><div class='card-meta-row'><input class='card-select-checkbox' type='checkbox' data-uid='\(uid)'\(selected)><span class='selection-order'>\(selectionOrder)</span><span class='stamp'>\(entry.displayStamp)</span><span class='card-indicators'><span class='pin-mark'>\(pinMark)</span><span class='top-mark'>\(topMark)</span></span></div>\(preview)</article>"
         }.joined()
-        let more = visibleEntries.count > pageEntries.count ? "<button class='action' data-action='loadMore'>Load more</button>" : ""
+        let more = visibleEntries.count > pageEntries.count ? "<div class='load-more-wrap'><button class='action' data-action='loadMore'>Load more</button></div>" : ""
         return cards + more
     }
 
@@ -819,40 +895,225 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         return """
         <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
         <style>
-        :root{color-scheme:light dark;--panel-bg:#1d1f24;--panel-fg:#f5f6f8;--header-bg:#202329;--border:#3c4049;--control-bg:#15171b;--card-bg:#272a31;--button-bg:#30343d;--muted:#aab0bd;--accent:#7da6ff;--selected-bg:#293b55}
-        @media(prefers-color-scheme:light){:root{--panel-bg:#f5f6f8;--panel-fg:#202124;--header-bg:#fff;--border:#d8dbe2;--control-bg:#e5e7eb;--card-bg:#fff;--button-bg:#edf0f5;--muted:#626b79;--accent:#2463eb;--selected-bg:#c8d9fb}}
-        *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;color:var(--panel-fg);font:13px -apple-system,BlinkMacSystemFont,sans-serif}
-        #shell{display:flex;flex-direction:column;width:100%;height:100%;border-radius:18px;overflow:hidden;background:var(--panel-bg);box-shadow:0 10px 30px rgba(0,0,0,.22)}
-        header{padding:14px 16px 12px;background:var(--header-bg)}.top{display:flex;align-items:center;justify-content:space-between;gap:14px}.header-tools{display:flex;gap:7px}h1{margin:0;font-size:14px;font-weight:650}
-        input#search{width:100%;margin-top:10px;padding:9px 11px;border:0;border-radius:9px;background:var(--control-bg);color:var(--panel-fg);font-size:13px;outline:none}
-        .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.action{border:0;border-radius:8px;padding:7px 10px;background:var(--button-bg);color:var(--panel-fg);font-size:12px;cursor:pointer}.action[aria-pressed=true]{background:var(--selected-bg)}
-        main{flex:1;min-height:0;overflow:auto;padding:16px 12px;display:flex;flex-direction:column;gap:12px}
-        #items{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;align-content:start}
-        .item{min-width:0;overflow:hidden;border-radius:12px;background:var(--card-bg);padding:10px}.card-meta-row{display:flex;align-items:center;gap:8px;min-height:26px;margin:-10px -10px 9px;padding:6px 10px}.card-meta-row input{width:15px;height:15px;margin:0;accent-color:#3478e5}.stamp{flex:1;text-align:center;color:var(--muted);font-size:10px}.pin-mark{width:18px;text-align:right}
-        .image-item .preview{width:100%;height:160px;object-fit:contain;display:block;background:var(--control-bg);border-radius:7px}.text-preview{min-height:70px;max-height:120px;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.45}
-        footer{display:flex;justify-content:space-between;gap:12px;padding:8px 16px;color:var(--muted);background:var(--panel-bg);font-size:11px}
-        .danger{color:#dc2626}.item:hover,.item.selected{background:var(--selected-bg)}.empty{padding:40px;text-align:center;color:var(--muted)}
-        #preview{display:none;position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.34);align-items:center;justify-content:center;padding:16px}#preview.open{display:flex}#preview pre{max-width:720px;max-height:80vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:16px;color:var(--panel-fg)}#preview img{display:none;max-width:90%;max-height:85%;object-fit:contain;background:var(--card-bg);border-radius:12px;padding:8px}
-        #context{display:none;position:fixed;z-index:100;min-width:250px;padding:5px;border:1px solid var(--border);border-radius:8px;background:var(--card-bg);box-shadow:0 8px 28px rgba(0,0,0,.45)}#context button{display:block;width:100%;border:0;border-radius:5px;background:transparent;color:var(--panel-fg);text-align:left;padding:9px 10px;font:13px -apple-system,sans-serif}#context button:hover{background:var(--selected-bg)}
-        </style></head><body><div id="shell"><header><div class="top"><h1>Clipboard History</h1><div class="header-tools"><button class="action danger" data-action="clearAll">⚠️ Clear All</button><button class="action" data-action="reloadSoftware">↻ Restart</button></div></div>
+:root {
+  color-scheme: light dark;
+  --panel-bg: #1d1f24;
+  --panel-fg: #f5f6f8;
+  --header-bg: #202329;
+  --border: #3c4049;
+  --control-bg: #15171b;
+  --control-border: #454a55;
+  --card-bg: #272a31;
+  --card-border: #414650;
+  --button-bg: #30343d;
+  --button-border: #4a505b;
+  --muted: #aab0bd;
+  --subtle: #8e96a5;
+  --accent: #7da6ff;
+  --selected-bg: #293b55;
+  --filter-selected-bg: #e6e8ec;
+  --filter-selected-fg: #202329;
+  --selected-border: #8cb1ff;
+  --footer-bg: #1d1f24;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --panel-bg: #f5f6f8;
+    --panel-fg: #202124;
+    --header-bg: #ffffff;
+    --border: #d8dbe2;
+    --control-bg: #e5e7eb;
+    --control-border: #c8ccd4;
+    --card-bg: #ffffff;
+    --card-border: #d5d9e0;
+    --button-bg: #edf0f5;
+    --button-border: #d0d5de;
+    --muted: #626b79;
+    --subtle: #697386;
+    --accent: #2463eb;
+    --selected-bg: #c8d9fb;
+    --filter-selected-bg: #454a55;
+    --filter-selected-fg: #ffffff;
+    --selected-border: #5d8df7;
+    --footer-bg: #f5f6f8;
+  }
+}
+* { box-sizing: border-box; }
+html, body { width:100%; height:100%; margin:0; overflow:hidden; background:transparent; }
+body {
+  background:transparent;
+  color:var(--panel-fg);
+  font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+  display:flex;
+  flex-direction:column;
+}
+#clipboard-panel-shell {
+  display:flex;
+  flex-direction:column;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+  border:0;
+  border-radius:18px;
+  background:var(--panel-bg);
+  box-shadow:0 10px 30px rgba(0,0,0,.22);
+  clip-path:inset(0 round 18px);
+  isolation:isolate;
+}
+#clipboard-panel-shell > header,
+#clipboard-panel-shell > main,
+#clipboard-panel-shell > footer { min-width:0; }
+/* Panel open/close animation. The native window is borderless and transparent,
+   so the shell - the only painted surface - fades and settles in place. Lua
+   drives these classes: the window is shown on the enter state, the transition
+   is armed on the next tick, and the close teardown waits for the leave. */
+#clipboard-panel-shell.panel-enter { opacity:0; transform:scale(.965) translateY(10px); }
+#clipboard-panel-shell.panel-enter-active { transition:opacity 150ms ease-out, transform 220ms cubic-bezier(.22,.72,.24,1); opacity:1; transform:none; }
+#clipboard-panel-shell.panel-leave { transition:opacity 120ms ease-in, transform 140ms ease-in; opacity:0; transform:scale(.985) translateY(6px); }
+@media (prefers-reduced-motion: reduce) {
+  #clipboard-panel-shell.panel-enter,
+  #clipboard-panel-shell.panel-enter-active,
+  #clipboard-panel-shell.panel-leave { transition:none; opacity:1; transform:none; }
+}
+header { flex:0 0 auto; position:relative; z-index:5; padding:14px 16px 12px; background:var(--header-bg); }
+.top { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+h1 { margin:0; font-size:14px; font-weight:650; cursor:move; user-select:none; }
+.header-tools { display:flex; align-items:center; gap:10px; margin-left:auto; }
+.header-clear,.header-reload { flex-shrink:0; }
+.count { color:var(--muted); font-size:12px; white-space:nowrap; }
+#clipboard-title { cursor:move; user-select:none; -webkit-user-select:none; }
+#clipboard-panel-shell.dragging { cursor:grabbing; }
+input { width:100%; margin-top:10px; padding:9px 11px; border-radius:9px; border:0; background:var(--control-bg); color:var(--panel-fg); font-size:13px; outline:none; box-shadow:none; }
+input:focus, input:focus-visible { border:0; background:var(--selected-bg); outline:0; box-shadow:none; }
+main:focus { outline:none; }
+.item:focus-visible { outline:2px solid var(--selected-border); outline-offset:2px; }
+.item[hidden], .load-more-wrap[hidden], .empty[hidden] { display:none!important; }
+.actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+/* Separate date filters from content-type filters. */
+.filter-separator { display:block; flex:0 0 1px; width:1px; height:24px; align-self:center; margin:0 3px; background:var(--muted); opacity:.55; }
+.action { border:0; border-radius:8px; padding:7px 10px; background:var(--button-bg); color:var(--panel-fg); cursor:pointer; font-size:12px; box-shadow:none; }
+.action:hover, .action:focus, .action:focus-visible { background:var(--selected-bg); outline:0; box-shadow:none; }
+.action.primary { background:#3267d6; color:#ffffff; }
+.action.filter-button[aria-pressed="true"] { background:var(--filter-selected-bg); color:var(--filter-selected-fg); }
+.action.danger { color:#dc2626; font-weight:700; }
+@media (prefers-color-scheme: dark) {
+  .action.danger { color:#fb923c; }
+}
+@media (prefers-color-scheme: light) {
+  .action.danger { color:#dc2626; }
+}
+.image-detail { pointer-events:auto; width:min(92vw,1120px); height:min(86vh,900px); max-width:calc(100vw - 24px); max-height:calc(100vh - 24px); padding:34px 12px 12px; }
+
+main { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; scroll-padding-block:16px; padding:16px 12px; display:flex; flex-direction:column; align-items:stretch; gap:12px; }
+#clipboard-items.item-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); grid-auto-rows:min-content; gap:12px; align-items:start; align-content:start; }
+
+/* Tab focuses the results container to enable arrow-key navigation. Keep that
+   container focus invisible; individual cards retain their own focus/selection
+   outlines so the blue border never wraps the entire grid. */
+#clipboard-items:focus,
+#clipboard-items:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+.load-more-wrap { flex:0 0 auto; width:100%; display:flex; justify-content:flex-start; }
+.item { position:relative; cursor:default; }
+.item, .item * { cursor:default; }
+.item:hover { background:var(--selected-bg); }
+/* This overlay lives directly under body, outside the scrolling grid and its
+   stacking contexts. Its z-index intentionally exceeds the fixed header. */
+body > #clipboard-preview-overlay { display:none; position:fixed; inset:auto; z-index:2147483647; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.34); box-sizing:border-box; border-radius:18px; overflow:hidden; clip-path:inset(0 round 18px); isolation:isolate; }
+body > #clipboard-preview-overlay.open { display:flex; }
+body > #clipboard-preview-overlay .manual-preview { display:none; position:relative; inset:auto; transform:none; margin:auto; width:min(720px, calc(100vw - 32px)); max-width:calc(100vw - 32px); max-height:calc(100vh - 32px); padding:16px; color:var(--panel-fg); background:var(--card-bg); border:1px solid var(--card-border); border-radius:12px; box-shadow:0 18px 48px rgba(0,0,0,.85); overflow:auto; box-sizing:border-box; flex:none; }
+body > #clipboard-preview-overlay .manual-preview.open { display:block; }
+#clipboard-preview-overlay .manual-preview-title { color:var(--muted); font-size:12px; margin-bottom:10px; }
+#clipboard-preview-overlay .manual-preview-content { max-height:calc(100vh - 96px); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; font-size:14px; line-height:1.55; user-select:text; }
+body > #clipboard-preview-overlay .manual-preview.image-detail { display:none; width:min(1120px, calc(100vw - 32px)); height:calc(100vh - 64px); max-height:calc(100vh - 64px); padding:14px; overflow:hidden; box-sizing:border-box; }
+body > #clipboard-preview-overlay .manual-preview.image-detail.open { display:flex; flex-direction:column; align-items:center; justify-content:center; }
+body > #clipboard-preview-overlay .manual-preview.image-detail img { display:block; width:100%; height:100%; min-width:0; min-height:0; max-width:100%; max-height:100%; object-fit:contain; border-radius:5px; margin:0 auto; flex:1 1 auto; }
+.item { font:inherit; width:100%; min-width:0; color:inherit; text-align:left; border:0; border-radius:12px; background:var(--card-bg); padding:10px; cursor:default; overflow:hidden; }
+#clipboard-items .item { position:relative; margin:0; border:0; outline:0; }
+#clipboard-items .item:focus,
+#clipboard-items .item:focus-visible { outline:0; }
+#clipboard-items .item.selected,
+#clipboard-items .item:focus,
+#clipboard-items .item:focus-visible,
+#clipboard-items .item:focus-within { z-index:1; background:var(--selected-bg); box-shadow:none; }
+#clipboard-items .item:hover:not(.selected):not(:focus):not(:focus-visible):not(:focus-within) {
+  background:color-mix(in srgb, var(--selected-bg) 42%, var(--card-bg));
+}
+/* Explicit pointer-hover state keeps hover feedback reliable in the native WebView. */
+#clipboard-items .item.pointer-hover:not(.selected):not(:focus):not(:focus-visible):not(:focus-within) {
+  background:color-mix(in srgb, var(--selected-bg) 42%, var(--card-bg));
+}
+.actions .filter-button.pointer-hover:not([aria-pressed="true"]) {
+  background:var(--selected-bg);
+}
+.card-meta-row { position:relative; display:grid; grid-template-columns:16px 22px minmax(0,1fr) auto; column-gap:5px; align-items:center; box-sizing:border-box; width:calc(100% + 20px); min-height:26px; margin:-10px -10px 9px; padding:6px 10px; border-radius:12px 12px 0 0; background:transparent; cursor:pointer; transition:background-color .12s ease; }
+.card-meta-row:hover { background:transparent; }
+.card-meta-row:focus-within { outline:0; }
+.card-meta-row .stamp { position:static; grid-column:3; grid-row:1; justify-self:center; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; transform:none; margin:0; text-align:center; white-space:nowrap; pointer-events:none; }
+.card-select-checkbox { -webkit-appearance:none; appearance:none; box-sizing:border-box; display:inline-grid; place-content:center; grid-column:1; grid-row:1; justify-self:start; width:15px; height:15px; margin:0; padding:0; border:0; border-radius:4px; background:var(--control-bg); color:#fff; cursor:pointer; z-index:2; }
+.card-select-checkbox:checked { border:0; border-radius:4px; background:#3478e5; }
+.card-select-checkbox:checked::after { content:""; width:7px; height:4px; border:solid #fff; border-width:0 0 2px 2px; transform:rotate(-45deg) translate(1px,-1px); }
+.card-select-checkbox:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.card-meta-row .selection-order { grid-column:2; grid-row:1; justify-self:start; min-width:0; color:var(--text); font-size:11px; line-height:1; white-space:nowrap; }
+.card-meta-row .selection-order { box-sizing:border-box; width:22px; min-width:22px; }
+.card-meta-row .selection-order:empty { visibility:hidden; }
+.card-meta-row .pin-mark { font-size:12px; line-height:1.1; }
+.image-item .meta { padding-top:0; padding-bottom:9px; }
+.image-item .preview { width:100%; height:160px; max-width:100%; object-fit:contain; object-position:center center; display:block; background:var(--control-bg); border-radius:7px; }
+.image-item .preview { aspect-ratio:auto; }
+.image-item .preview:not([src]), .image-item .preview[src=""] { object-fit:contain; }
+.text-preview { overflow-wrap:anywhere; word-break:break-word; }
+.preview.placeholder { display:flex; align-items:center; justify-content:center; color:var(--muted); }
+.meta { padding:9px 2px 1px; }
+.kind { font-size:10px; letter-spacing:.12em; color:var(--accent); font-weight:700; }
+/* Pinned cards carry a corner marker beside the type label. It is decorative
+   and click-through, so selection, click-to-paste, keyboard navigation, and the
+   context menu keep working exactly as on ordinary cards. */
+/* Reserve a fixed slot for each indicator. Selection only changes the
+   checkmark visibility; the pin never shifts when a pinned card is selected. */
+.card-indicators { position:static; grid-column:4; grid-row:1; justify-self:end; display:flex; align-items:center; justify-content:flex-end; gap:3px; min-width:0; pointer-events:none; user-select:none; }
+.card-indicators > .multi-select-mark,
+.card-indicators > .pin-mark { flex:0 0 16px; width:16px; height:16px; box-sizing:border-box; }
+.card-indicators > .multi-select-mark { display:inline-flex; visibility:hidden; align-items:center; justify-content:center; border-radius:50%; background:#2878e8; color:#fff; font-size:13px; font-weight:700; line-height:1; box-shadow:0 1px 4px rgba(0,0,0,.35); }
+.card-indicators > .multi-select-mark[style*="display: none"] { display:inline-flex !important; visibility:hidden; }
+.card-indicators > .multi-select-mark[style*="display: inline-flex"] { visibility:visible; }
+.card-indicators > .pin-mark { display:inline-flex; align-items:center; justify-content:center; font-size:12px; line-height:1.1; }
+.card-indicators > .top-mark { display:inline-flex; flex:0 0 16px; width:16px; height:16px; align-items:center; justify-content:center; font-size:12px; line-height:1.1; }
+.item .meta { padding-right:52px; }
+.item.multi-selected { background:var(--selected-bg); }
+.stamp { color:var(--muted); font-size:10px; margin:0; }
+.text-preview { margin-top:10px; min-height:70px; max-height:120px; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal; font-size:13px; line-height:1.45; }
+.hint { color:var(--subtle); font-size:10px; margin-top:8px; }
+.empty { color:var(--muted); text-align:center; padding:40px 12px; grid-column:1/-1; }
+footer { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 16px; color:var(--muted); background:var(--footer-bg); font-size:11px; }
+footer .count { margin-left:auto; }
+body.keyboard-mode #search { outline:0; box-shadow:none; }
+
+#context{display:none;position:fixed;z-index:2147483647;min-width:250px;padding:5px;border:1px solid var(--border);border-radius:9px;background:var(--card-bg);box-shadow:0 8px 28px rgba(0,0,0,.45)}#context button{display:block;width:100%;border:0;border-radius:6px;background:transparent;color:var(--panel-fg);text-align:left;padding:9px 10px;font:13px -apple-system,sans-serif;cursor:pointer}#context button:hover{background:var(--selected-bg)}.preview-close{position:absolute;top:7px;right:7px;z-index:2;border:0;border-radius:6px;padding:5px 8px;background:var(--button-bg);color:var(--panel-fg);cursor:pointer}
+        </style></head><body><div id="clipboard-panel-shell"><header><div class="top"><h1 id="clipboard-title">Clipboard History</h1><div class="header-tools"><button class="action danger header-clear" data-action="clearAll">⚠️ Clear All</button><button class="action header-reload" data-action="reloadSoftware">↻ Restart</button></div></div>
         <input id="search" placeholder="Search clipboard history here... Press Enter to search." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-        <div class="actions"><button class="action filter-button" data-scope="pinned">📍</button><button class="action filter-button" data-scope="">All</button>\(dates)<span style="width:1px;background:var(--muted);opacity:.5"></span><button class="action filter-button" data-kind="text">Text</button><button class="action filter-button" data-kind="image">Images</button></div></header>
-        <main><div id="items">\(cardsHTML())</div></main><footer><span>Tab: next result · Shift+Tab: previous · Arrow keys: navigate · Click: paste · Esc: close</span><span id="count">\(visibleEntries.count) matching items</span></footer></div><div id="preview"><pre></pre><img alt="Clipboard image preview"></div><div id="context"></div>
+        <div class="actions"><button class="action filter-button" data-scope="pinned">📍</button><button class="action filter-button" data-scope="" aria-pressed="true">All</button>\(dates)<span class="filter-separator"></span><button class="action filter-button" data-kind="text">Text</button><button class="action filter-button" data-kind="image">Images</button></div></header>
+        <main><div id="clipboard-items" class="item-grid">\(cardsHTML())</div></main><footer><span>Tab: next result · Shift+Tab: previous · Arrow keys: navigate · Click: paste · Esc: close</span><span class="count" id="count">\(visibleEntries.count) matching items</span></footer></div>
+        <div id="clipboard-preview-overlay"><div class="manual-preview text-detail"><button class="preview-close" type="button">✕</button><div class="manual-preview-title">Clipboard text</div><div class="manual-preview-content"></div></div><div class="manual-preview image-detail"><button class="preview-close" type="button">✕</button><img alt="Clipboard image preview"></div></div><div id="context"></div>
         <script>
         const bridge=(action,p={})=>{try{window.webkit.messageHandlers.clipboardHistory.postMessage({action,...p})}catch(e){}};
-        let query='',kind='all',scope='',selected=[],selectedKinds={};const items=document.getElementById('items'),search=document.getElementById('search'),menu=document.getElementById('context');
-        function updateCards(html){items.innerHTML=html;items.querySelectorAll('.item').forEach(x=>x.tabIndex=0);document.getElementById('count').textContent=items.querySelectorAll('.item').length+' matching items'}window.updateCards=updateCards;
-        window.showPreview=text=>{const p=document.getElementById('preview');p.querySelector('img').style.display='none';p.querySelector('pre').style.display='block';p.querySelector('pre').textContent=text;p.classList.add('open')};window.showImagePreview=src=>{const p=document.getElementById('preview');p.querySelector('pre').style.display='none';p.querySelector('img').style.display='block';p.querySelector('img').src=src;p.classList.add('open')};
+        let query='',kind='all',scope='',selected=[],selectedKinds={};const items=document.getElementById('clipboard-items'),search=document.getElementById('search'),menu=document.getElementById('context'),shell=document.getElementById('clipboard-panel-shell'),preview=document.getElementById('clipboard-preview-overlay'),textPreview=preview.querySelector('.text-detail'),imagePreview=preview.querySelector('.image-detail');
+        function updateCards(html,count){items.innerHTML=html;items.querySelectorAll('.item').forEach(x=>x.tabIndex=0);document.getElementById('count').textContent=(count??items.querySelectorAll('.item').length)+' matching items'}window.updateCards=updateCards;shell.classList.add('panel-enter');requestAnimationFrame(()=>{shell.classList.add('panel-enter-active');shell.classList.remove('panel-enter')});
+        window.showPreview=text=>{textPreview.querySelector('.manual-preview-content').textContent=text;textPreview.classList.add('open');imagePreview.classList.remove('open');preview.classList.add('open')};window.showImagePreview=src=>{imagePreview.querySelector('img').src=src;imagePreview.classList.add('open');textPreview.classList.remove('open');preview.classList.add('open')};
         document.querySelectorAll('[data-scope]').forEach(b=>b.addEventListener('click',()=>{scope=b.dataset.scope;document.querySelectorAll('[data-scope]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));bridge('scope',{dateKey:scope})}));
         document.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',()=>{kind=b.dataset.kind===kind?'all':b.dataset.kind;document.querySelectorAll('[data-kind]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind===kind)));bridge('filter',{kind})}));
-        search.addEventListener('keydown',e=>{if(e.key==='Enter'){query=search.value.trim();bridge('search',{query})}if(e.key==='Escape'&&search.value){search.value='';query='';bridge('search',{query})}});
+        search.addEventListener('keydown',e=>{if(e.key==='Enter'){query=search.value.trim();bridge('search',{query})}if(e.key==='Escape'&&search.value){e.preventDefault();e.stopPropagation();search.value='';query='';bridge('search',{query})}});
         function menuFor(card,x,y){const index=Number(card.dataset.index);const pinned=card.dataset.pinned==='true';const selectedImages=selected.some(id=>selectedKinds[id]==='image');const options=[['preview','👁️ Preview'],['copyHistoryEntry','📋 Copy'],['pin',pinned?'📌 Unpin':'📍 Pin'],...(pinned?[['top','⬆️ Top']]:[]),...(pinned&&card.dataset.topMarked==='true'?[['removeTop','⬇️ Remove from Top']]:[]),['pasteAllFrom','🧴 Paste from Current to First'],...(selected.length?[['pasteSelected','📥 Paste All Selected'],['pasteSelectedOrder','🔢 Paste Selected in Selection Order']]:[]),...(card.dataset.kind==='image'?[['copyPath','📋 Copy Path'],['pastePath','🖼️ Paste Path'],...(selectedImages?[['pasteSelectedPaths','🖼️ Paste All Selected Paths'],['pasteSelectedOrderPaths','🔢 Paste Selected Paths in Order']]:[]),['pasteAllFromPaths','🖼️ Paste Paths from Current to First']]:[])];menu.innerHTML=options.map(([a,l])=>'<button data-context-action="'+a+'">'+l+'</button>').join('');menu.style.display='block';menu.style.left=Math.min(x,innerWidth-270)+'px';menu.style.top=Math.min(y,innerHeight-menu.offsetHeight-8)+'px';menu.dataset.index=String(index);menu.querySelectorAll('button').forEach(b=>b.onclick=()=>{bridge(b.dataset.contextAction,{index,uids:selected});menu.style.display='none'})}
         document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b){if(b.dataset.action==='clearAll'&&!confirm('Delete all clipboard history and pinned items?'))return;bridge(b.dataset.action,{index:Number(b.closest('.item')?.dataset.index||0),uids:selected});return}const cb=e.target.closest('input[type=checkbox]');if(cb){const id=cb.dataset.uid;if(cb.checked){if(!selected.includes(id)){if(selected.length>=99){alert('You can select up to 99 clipboard items');cb.checked=false;return}selected.push(id)}selectedKinds[id]=cb.closest('.item')?.dataset.kind||'text';bridge('selectItem',{uid:id})}else{selected=selected.filter(x=>x!==id);delete selectedKinds[id];bridge('deselectItem',{uid:id})}return}const meta=e.target.closest('.card-meta-row');if(meta){const card=meta.closest('.item');const cb=meta.querySelector('input[type=checkbox]');if(card&&cb){const id=cb.dataset.uid;if(selected.includes(id)){selected=selected.filter(x=>x!==id);delete selectedKinds[id];cb.checked=false;bridge('deselectItem',{uid:id})}else{if(selected.length>=99){alert('You can select up to 99 clipboard items');return}selected.push(id);selectedKinds[id]=card.dataset.kind||'text';cb.checked=true;bridge('selectItem',{uid:id})}return}}const card=e.target.closest('.item');if(card){bridge('paste',{index:Number(card.dataset.index)})}if(!e.target.closest('#context'))menu.style.display='none'});
         document.addEventListener('contextmenu',e=>{const card=e.target.closest('.item');if(!card)return;e.preventDefault();menuFor(card,e.clientX,e.clientY)});
         menu.addEventListener('contextmenu',e=>e.preventDefault());
-        document.getElementById('preview').addEventListener('click',e=>{if(e.target.id==='preview')e.currentTarget.classList.remove('open')});
+        preview.addEventListener('click',e=>{if(e.target===preview||e.target.closest('.preview-close')){preview.classList.remove('open');textPreview.classList.remove('open');imagePreview.classList.remove('open')}});
         document.addEventListener('keydown',e=>{
-          if(e.key==='Escape'){if(menu.style.display==='block'){menu.style.display='none';return}const p=document.getElementById('preview');if(p.classList.contains('open')){p.classList.remove('open');return}bridge('close');return}
+          if(e.key==='Escape'){if(menu.style.display==='block'){menu.style.display='none';return}if(preview.classList.contains('open')){preview.classList.remove('open');textPreview.classList.remove('open');imagePreview.classList.remove('open');return}bridge('close');return}
           const cards=[...items.querySelectorAll('.item')];
           if(!cards.length)return;
           const active=document.activeElement;
