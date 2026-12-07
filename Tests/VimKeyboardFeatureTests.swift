@@ -77,15 +77,15 @@ enum VimKeyboardFeatureTests {
         suite.expect(strokes(.selectWordRight)?.modifiers == [.option, .shift],
                      "select word right adds Shift to the motion")
 
-        // The system rows post a keystroke the frontmost application answers. A
-        // row that emits the redo chord while it is read as undo is a row the
-        // user calls dead: in a document with nothing to redo, the redo chord
-        // does nothing at all. The original's two screenshot chords posted
-        // macOS's own screenshot keys and are gone; this app has a Screenshot
-        // feature of its own, with its own rows.
-        suite.expect(strokes(.undo)?.modifiers == [.command]
+        // Ctrl+G is the native redo action: keep its shipped trigger and emit
+        // Command Shift Z, rather than the old Command Z undo chord.
+        let redoBinding = bindings.first { $0.action == .undo }
+        suite.expect(redoBinding?.defaultShortcut.keyCode == Int64(kVK_ANSI_G)
+                        && redoBinding?.defaultShortcut.modifiers == [.control],
+                     "Ctrl+G remains the default trigger")
+        suite.expect(strokes(.undo)?.modifiers == [.command, .shift]
                         && strokes(.undo)?.keyCode == Int64(kVK_ANSI_Z),
-                     "undo posts Command Z, the undo every document answers")
+                     "Ctrl+G posts Command Shift Z, the native redo chord")
         suite.expect(strokes(.toggleComment)?.modifiers == [.command]
                         && strokes(.toggleComment)?.keyCode == Int64(kVK_ANSI_Slash),
                      "toggle comment posts Command slash, the chord the editors answer")
