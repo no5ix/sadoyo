@@ -896,207 +896,207 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             return "<button class='action filter-button' data-scope='\(key)'>\(label)</button>"
         }.joined()
         return """
-        <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+                <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
         <style>
-:root {
-  color-scheme: light dark;
-  --panel-bg: #1d1f24;
-  --panel-fg: #f5f6f8;
-  --header-bg: #202329;
-  --border: #3c4049;
-  --control-bg: #15171b;
-  --control-border: #454a55;
-  --card-bg: #272a31;
-  --card-border: #414650;
-  --button-bg: #30343d;
-  --button-border: #4a505b;
-  --muted: #aab0bd;
-  --subtle: #8e96a5;
-  --accent: #7da6ff;
-  --selected-bg: #293b55;
-  --filter-selected-bg: #e6e8ec;
-  --filter-selected-fg: #202329;
-  --selected-border: #8cb1ff;
-  --footer-bg: #1d1f24;
-}
-@media (prefers-color-scheme: light) {
-  :root {
-    --panel-bg: #f5f6f8;
-    --panel-fg: #202124;
-    --header-bg: #ffffff;
-    --border: #d8dbe2;
-    --control-bg: #e5e7eb;
-    --control-border: #c8ccd4;
-    --card-bg: #ffffff;
-    --card-border: #d5d9e0;
-    --button-bg: #edf0f5;
-    --button-border: #d0d5de;
-    --muted: #626b79;
-    --subtle: #697386;
-    --accent: #2463eb;
-    --selected-bg: #c8d9fb;
-    --filter-selected-bg: #454a55;
-    --filter-selected-fg: #ffffff;
-    --selected-border: #5d8df7;
-    --footer-bg: #f5f6f8;
-  }
-}
-* { box-sizing: border-box; }
-html, body { width:100%; height:100%; margin:0; overflow:hidden; background:transparent; }
-body {
-  background:transparent;
-  color:var(--panel-fg);
-  font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
-  display:flex;
-  flex-direction:column;
-}
-#clipboard-panel-shell {
-  display:flex;
-  flex-direction:column;
-  width:100%;
-  height:100%;
-  min-width:0;
-  min-height:0;
-  overflow:hidden;
-  border:0;
-  border-radius:18px;
-  background:var(--panel-bg);
-  box-shadow:0 10px 30px rgba(0,0,0,.22);
-  clip-path:inset(0 round 18px);
-  isolation:isolate;
-}
-#clipboard-panel-shell > header,
-#clipboard-panel-shell > main,
-#clipboard-panel-shell > footer { min-width:0; }
-/* Panel open/close animation. The native window is borderless and transparent,
-   so the shell - the only painted surface - fades and settles in place. Lua
-   drives these classes: the window is shown on the enter state, the transition
-   is armed on the next tick, and the close teardown waits for the leave. */
-#clipboard-panel-shell.panel-enter { opacity:0; transform:scale(.965) translateY(10px); }
-#clipboard-panel-shell.panel-enter-active { transition:opacity 150ms ease-out, transform 220ms cubic-bezier(.22,.72,.24,1); opacity:1; transform:none; }
-#clipboard-panel-shell.panel-leave { transition:opacity 120ms ease-in, transform 140ms ease-in; opacity:0; transform:scale(.985) translateY(6px); }
-@media (prefers-reduced-motion: reduce) {
-  #clipboard-panel-shell.panel-enter,
-  #clipboard-panel-shell.panel-enter-active,
-  #clipboard-panel-shell.panel-leave { transition:none; opacity:1; transform:none; }
-}
-header { flex:0 0 auto; position:relative; z-index:5; padding:14px 16px 12px; background:var(--header-bg); }
-.top { display:flex; align-items:center; justify-content:space-between; gap:14px; }
-h1 { margin:0; font-size:14px; font-weight:650; cursor:move; user-select:none; }
-.header-tools { display:flex; align-items:center; gap:10px; margin-left:auto; }
-.header-clear,.header-reload { flex-shrink:0; }
-.count { color:var(--muted); font-size:12px; white-space:nowrap; }
-#clipboard-title { cursor:move; user-select:none; -webkit-user-select:none; }
-#clipboard-panel-shell.dragging { cursor:grabbing; }
-input { width:100%; margin-top:10px; padding:9px 11px; border-radius:9px; border:0; background:var(--control-bg); color:var(--panel-fg); font-size:13px; outline:none; box-shadow:none; }
-input:focus, input:focus-visible { border:0; background:var(--selected-bg); outline:0; box-shadow:none; }
-main:focus { outline:none; }
-.item:focus-visible { outline:2px solid var(--selected-border); outline-offset:2px; }
-.item[hidden], .load-more-wrap[hidden], .empty[hidden] { display:none!important; }
-.actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
-/* Separate date filters from content-type filters. */
-.filter-separator { display:block; flex:0 0 1px; width:1px; height:24px; align-self:center; margin:0 3px; background:var(--muted); opacity:.55; }
-.action { border:0; border-radius:8px; padding:7px 10px; background:var(--button-bg); color:var(--panel-fg); cursor:pointer; font-size:12px; box-shadow:none; }
-.action:hover, .action:focus, .action:focus-visible { background:var(--selected-bg); outline:0; box-shadow:none; }
-.action.primary { background:#3267d6; color:#ffffff; }
-.action.filter-button[aria-pressed="true"] { background:var(--filter-selected-bg); color:var(--filter-selected-fg); }
-.action.danger { color:#dc2626; font-weight:700; }
-@media (prefers-color-scheme: dark) {
-  .action.danger { color:#fb923c; }
-}
-@media (prefers-color-scheme: light) {
-  .action.danger { color:#dc2626; }
-}
-.image-detail { pointer-events:auto; width:min(92vw,1120px); height:min(86vh,900px); max-width:calc(100vw - 24px); max-height:calc(100vh - 24px); padding:34px 12px 12px; }
+        :root {
+        color-scheme: light dark;
+        --panel-bg: #1d1f24;
+        --panel-fg: #f5f6f8;
+        --header-bg: #202329;
+        --border: #3c4049;
+        --control-bg: #15171b;
+        --control-border: #454a55;
+        --card-bg: #272a31;
+        --card-border: #414650;
+        --button-bg: #30343d;
+        --button-border: #4a505b;
+        --muted: #aab0bd;
+        --subtle: #8e96a5;
+        --accent: #7da6ff;
+        --selected-bg: #293b55;
+        --filter-selected-bg: #e6e8ec;
+        --filter-selected-fg: #202329;
+        --selected-border: #8cb1ff;
+        --footer-bg: #1d1f24;
+        }
+        @media (prefers-color-scheme: light) {
+        :root {
+        --panel-bg: #f5f6f8;
+        --panel-fg: #202124;
+        --header-bg: #ffffff;
+        --border: #d8dbe2;
+        --control-bg: #e5e7eb;
+        --control-border: #c8ccd4;
+        --card-bg: #ffffff;
+        --card-border: #d5d9e0;
+        --button-bg: #edf0f5;
+        --button-border: #d0d5de;
+        --muted: #626b79;
+        --subtle: #697386;
+        --accent: #2463eb;
+        --selected-bg: #c8d9fb;
+        --filter-selected-bg: #454a55;
+        --filter-selected-fg: #ffffff;
+        --selected-border: #5d8df7;
+        --footer-bg: #f5f6f8;
+        }
+        }
+        * { box-sizing: border-box; }
+        html, body { width:100%; height:100%; margin:0; overflow:hidden; background:transparent; }
+        body {
+        background:transparent;
+        color:var(--panel-fg);
+        font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+        display:flex;
+        flex-direction:column;
+        }
+        #clipboard-panel-shell {
+        display:flex;
+        flex-direction:column;
+        width:100%;
+        height:100%;
+        min-width:0;
+        min-height:0;
+        overflow:hidden;
+        border:0;
+        border-radius:18px;
+        background:var(--panel-bg);
+        box-shadow:0 10px 30px rgba(0,0,0,.22);
+        clip-path:inset(0 round 18px);
+        isolation:isolate;
+        }
+        #clipboard-panel-shell > header,
+        #clipboard-panel-shell > main,
+        #clipboard-panel-shell > footer { min-width:0; }
+        /* Panel open/close animation. The native window is borderless and transparent,
+        so the shell - the only painted surface - fades and settles in place. Lua
+        drives these classes: the window is shown on the enter state, the transition
+        is armed on the next tick, and the close teardown waits for the leave. */
+        #clipboard-panel-shell.panel-enter { opacity:0; transform:scale(.965) translateY(10px); }
+        #clipboard-panel-shell.panel-enter-active { transition:opacity 150ms ease-out, transform 220ms cubic-bezier(.22,.72,.24,1); opacity:1; transform:none; }
+        #clipboard-panel-shell.panel-leave { transition:opacity 120ms ease-in, transform 140ms ease-in; opacity:0; transform:scale(.985) translateY(6px); }
+        @media (prefers-reduced-motion: reduce) {
+        #clipboard-panel-shell.panel-enter,
+        #clipboard-panel-shell.panel-enter-active,
+        #clipboard-panel-shell.panel-leave { transition:none; opacity:1; transform:none; }
+        }
+        header { flex:0 0 auto; position:relative; z-index:5; padding:14px 16px 12px; background:var(--header-bg); }
+        .top { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+        h1 { margin:0; font-size:14px; font-weight:650; cursor:move; user-select:none; }
+        .header-tools { display:flex; align-items:center; gap:10px; margin-left:auto; }
+        .header-clear,.header-reload { flex-shrink:0; }
+        .count { color:var(--muted); font-size:12px; white-space:nowrap; }
+        #clipboard-title { cursor:move; user-select:none; -webkit-user-select:none; }
+        #clipboard-panel-shell.dragging { cursor:grabbing; }
+        input { width:100%; margin-top:10px; padding:9px 11px; border-radius:9px; border:0; background:var(--control-bg); color:var(--panel-fg); font-size:13px; outline:none; box-shadow:none; }
+        input:focus, input:focus-visible { border:0; background:var(--selected-bg); outline:0; box-shadow:none; }
+        main:focus { outline:none; }
+        .item:focus-visible { outline:2px solid var(--selected-border); outline-offset:2px; }
+        .item[hidden], .load-more-wrap[hidden], .empty[hidden] { display:none!important; }
+        .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+        /* Separate date filters from content-type filters. */
+        .filter-separator { display:block; flex:0 0 1px; width:1px; height:24px; align-self:center; margin:0 3px; background:var(--muted); opacity:.55; }
+        .action { border:0; border-radius:8px; padding:7px 10px; background:var(--button-bg); color:var(--panel-fg); cursor:pointer; font-size:12px; box-shadow:none; }
+        .action:hover, .action:focus, .action:focus-visible { background:var(--selected-bg); outline:0; box-shadow:none; }
+        .action.primary { background:#3267d6; color:#ffffff; }
+        .action.filter-button[aria-pressed="true"] { background:var(--filter-selected-bg); color:var(--filter-selected-fg); }
+        .action.danger { color:#dc2626; font-weight:700; }
+        @media (prefers-color-scheme: dark) {
+        .action.danger { color:#fb923c; }
+        }
+        @media (prefers-color-scheme: light) {
+        .action.danger { color:#dc2626; }
+        }
+        .image-detail { pointer-events:auto; width:min(92vw,1120px); height:min(86vh,900px); max-width:calc(100vw - 24px); max-height:calc(100vh - 24px); padding:34px 12px 12px; }
 
-main { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; scroll-padding-block:16px; padding:16px 12px; display:flex; flex-direction:column; align-items:stretch; gap:12px; }
-#clipboard-items.item-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); grid-auto-rows:min-content; gap:12px; align-items:start; align-content:start; }
+        main { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; scroll-padding-block:16px; padding:16px 12px; display:flex; flex-direction:column; align-items:stretch; gap:12px; }
+        #clipboard-items.item-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); grid-auto-rows:min-content; gap:12px; align-items:start; align-content:start; }
 
-/* Tab focuses the results container to enable arrow-key navigation. Keep that
-   container focus invisible; individual cards retain their own focus/selection
-   outlines so the blue border never wraps the entire grid. */
-#clipboard-items:focus,
-#clipboard-items:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
-}
-.load-more-wrap { flex:0 0 auto; width:100%; display:flex; justify-content:flex-start; }
-.item { position:relative; cursor:default; }
-.item, .item * { cursor:default; }
-.item:hover { background:var(--selected-bg); }
-/* This overlay lives directly under body, outside the scrolling grid and its
-   stacking contexts. Its z-index intentionally exceeds the fixed header. */
-body > #clipboard-preview-overlay { display:none; position:fixed; inset:auto; z-index:2147483647; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.34); box-sizing:border-box; border-radius:18px; overflow:hidden; clip-path:inset(0 round 18px); isolation:isolate; }
-body > #clipboard-preview-overlay.open { display:flex; }
-body > #clipboard-preview-overlay .manual-preview { display:none; position:relative; inset:auto; transform:none; margin:auto; width:min(720px, calc(100vw - 32px)); max-width:calc(100vw - 32px); max-height:calc(100vh - 32px); padding:16px; color:var(--panel-fg); background:var(--card-bg); border:1px solid var(--card-border); border-radius:12px; box-shadow:0 18px 48px rgba(0,0,0,.85); overflow:auto; box-sizing:border-box; flex:none; }
-body > #clipboard-preview-overlay .manual-preview.open { display:block; }
-#clipboard-preview-overlay .manual-preview-title { color:var(--muted); font-size:12px; margin-bottom:10px; }
-#clipboard-preview-overlay .manual-preview-content { max-height:calc(100vh - 96px); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; font-size:14px; line-height:1.55; user-select:text; }
-body > #clipboard-preview-overlay .manual-preview.image-detail { display:none; width:min(1120px, calc(100vw - 32px)); height:calc(100vh - 64px); max-height:calc(100vh - 64px); padding:14px; overflow:hidden; box-sizing:border-box; }
-body > #clipboard-preview-overlay .manual-preview.image-detail.open { display:flex; flex-direction:column; align-items:center; justify-content:center; }
-body > #clipboard-preview-overlay .manual-preview.image-detail img { display:block; width:100%; height:100%; min-width:0; min-height:0; max-width:100%; max-height:100%; object-fit:contain; border-radius:5px; margin:0 auto; flex:1 1 auto; }
-.item { font:inherit; width:100%; min-width:0; color:inherit; text-align:left; border:0; border-radius:12px; background:var(--card-bg); padding:10px; cursor:default; overflow:hidden; }
-#clipboard-items .item { position:relative; margin:0; border:0; outline:0; }
-#clipboard-items .item:focus,
-#clipboard-items .item:focus-visible { outline:0; }
-#clipboard-items .item.selected,
-#clipboard-items .item:focus,
-#clipboard-items .item:focus-visible,
-#clipboard-items .item:focus-within { z-index:1; background:var(--selected-bg); box-shadow:none; }
-#clipboard-items .item:hover:not(.selected):not(:focus):not(:focus-visible):not(:focus-within) {
-  background:color-mix(in srgb, var(--selected-bg) 42%, var(--card-bg));
-}
-/* Explicit pointer-hover state keeps hover feedback reliable in the native WebView. */
-#clipboard-items .item.pointer-hover:not(.selected):not(:focus):not(:focus-visible):not(:focus-within) {
-  background:color-mix(in srgb, var(--selected-bg) 42%, var(--card-bg));
-}
-.actions .filter-button.pointer-hover:not([aria-pressed="true"]) {
-  background:var(--selected-bg);
-}
-.card-meta-row { position:relative; display:grid; grid-template-columns:16px 22px minmax(0,1fr) auto; column-gap:5px; align-items:center; box-sizing:border-box; width:calc(100% + 20px); min-height:26px; margin:-10px -10px 9px; padding:6px 10px; border-radius:12px 12px 0 0; background:transparent; cursor:pointer; transition:background-color .12s ease; }
-.card-meta-row:hover { background:transparent; }
-.card-meta-row:focus-within { outline:0; }
-.card-meta-row .stamp { position:static; grid-column:3; grid-row:1; justify-self:center; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; transform:none; margin:0; text-align:center; white-space:nowrap; pointer-events:none; }
-.card-select-checkbox { -webkit-appearance:none; appearance:none; box-sizing:border-box; display:inline-grid; place-content:center; grid-column:1; grid-row:1; justify-self:start; width:15px; height:15px; margin:0; padding:0; border:0; border-radius:4px; background:var(--control-bg); color:#fff; cursor:pointer; z-index:2; }
-.card-select-checkbox:checked { border:0; border-radius:4px; background:#3478e5; }
-.card-select-checkbox:checked::after { content:""; width:7px; height:4px; border:solid #fff; border-width:0 0 2px 2px; transform:rotate(-45deg) translate(1px,-1px); }
-.card-select-checkbox:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.card-meta-row .selection-order { grid-column:2; grid-row:1; justify-self:start; min-width:0; color:var(--text); font-size:11px; line-height:1; white-space:nowrap; }
-.card-meta-row .selection-order { box-sizing:border-box; width:22px; min-width:22px; }
-.card-meta-row .selection-order:empty { visibility:hidden; }
-.card-meta-row .pin-mark { font-size:12px; line-height:1.1; }
-.image-item .meta { padding-top:0; padding-bottom:9px; }
-.image-item .preview { width:100%; height:160px; max-width:100%; object-fit:contain; object-position:center center; display:block; background:var(--control-bg); border-radius:7px; }
-.image-item .preview { aspect-ratio:auto; }
-.image-item .preview:not([src]), .image-item .preview[src=""] { object-fit:contain; }
-.text-preview { overflow-wrap:anywhere; word-break:break-word; }
-.preview.placeholder { display:flex; align-items:center; justify-content:center; color:var(--muted); }
-.meta { padding:9px 2px 1px; }
-.kind { font-size:10px; letter-spacing:.12em; color:var(--accent); font-weight:700; }
-/* Pinned cards carry a corner marker beside the type label. It is decorative
-   and click-through, so selection, click-to-paste, keyboard navigation, and the
-   context menu keep working exactly as on ordinary cards. */
-/* Reserve a fixed slot for each indicator. Selection only changes the
-   checkmark visibility; the pin never shifts when a pinned card is selected. */
-.card-indicators { position:static; grid-column:4; grid-row:1; justify-self:end; display:flex; align-items:center; justify-content:flex-end; gap:3px; min-width:0; pointer-events:none; user-select:none; }
-.card-indicators > .multi-select-mark,
-.card-indicators > .pin-mark { flex:0 0 16px; width:16px; height:16px; box-sizing:border-box; }
-.card-indicators > .multi-select-mark { display:inline-flex; visibility:hidden; align-items:center; justify-content:center; border-radius:50%; background:#2878e8; color:#fff; font-size:13px; font-weight:700; line-height:1; box-shadow:0 1px 4px rgba(0,0,0,.35); }
-.card-indicators > .multi-select-mark[style*="display: none"] { display:inline-flex !important; visibility:hidden; }
-.card-indicators > .multi-select-mark[style*="display: inline-flex"] { visibility:visible; }
-.card-indicators > .pin-mark { display:inline-flex; align-items:center; justify-content:center; font-size:12px; line-height:1.1; }
-.card-indicators > .top-mark { display:inline-flex; flex:0 0 16px; width:16px; height:16px; align-items:center; justify-content:center; font-size:12px; line-height:1.1; }
-.item .meta { padding-right:52px; }
-.item.multi-selected { background:var(--selected-bg); }
-.stamp { color:var(--muted); font-size:10px; margin:0; }
-.text-preview { margin-top:10px; min-height:70px; max-height:120px; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal; font-size:13px; line-height:1.45; }
-.hint { color:var(--subtle); font-size:10px; margin-top:8px; }
-.empty { color:var(--muted); text-align:center; padding:40px 12px; grid-column:1/-1; }
-footer { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 16px; color:var(--muted); background:var(--footer-bg); font-size:11px; }
-footer .count { margin-left:auto; }
-body.keyboard-mode #search { outline:0; box-shadow:none; }
+        /* Tab focuses the results container to enable arrow-key navigation. Keep that
+        container focus invisible; individual cards retain their own focus/selection
+        outlines so the blue border never wraps the entire grid. */
+        #clipboard-items:focus,
+        #clipboard-items:focus-visible {
+        outline: none !important;
+        box-shadow: none !important;
+        }
+        .load-more-wrap { flex:0 0 auto; width:100%; display:flex; justify-content:flex-start; }
+        .item { position:relative; cursor:default; }
+        .item, .item * { cursor:default; }
+        .item:hover { background:var(--selected-bg); }
+        /* This overlay lives directly under body, outside the scrolling grid and its
+        stacking contexts. Its z-index intentionally exceeds the fixed header. */
+        body > #clipboard-preview-overlay { display:none; position:fixed; inset:auto; z-index:2147483647; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.34); box-sizing:border-box; border-radius:18px; overflow:hidden; clip-path:inset(0 round 18px); isolation:isolate; }
+        body > #clipboard-preview-overlay.open { display:flex; }
+        body > #clipboard-preview-overlay .manual-preview { display:none; position:relative; inset:auto; transform:none; margin:auto; width:min(720px, calc(100vw - 32px)); max-width:calc(100vw - 32px); max-height:calc(100vh - 32px); padding:16px; color:var(--panel-fg); background:var(--card-bg); border:1px solid var(--card-border); border-radius:12px; box-shadow:0 18px 48px rgba(0,0,0,.85); overflow:auto; box-sizing:border-box; flex:none; }
+        body > #clipboard-preview-overlay .manual-preview.open { display:block; }
+        #clipboard-preview-overlay .manual-preview-title { color:var(--muted); font-size:12px; margin-bottom:10px; }
+        #clipboard-preview-overlay .manual-preview-content { max-height:calc(100vh - 96px); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; font-size:14px; line-height:1.55; user-select:text; }
+        body > #clipboard-preview-overlay .manual-preview.image-detail { display:none; width:min(1120px, calc(100vw - 32px)); height:calc(100vh - 64px); max-height:calc(100vh - 64px); padding:14px; overflow:hidden; box-sizing:border-box; }
+        body > #clipboard-preview-overlay .manual-preview.image-detail.open { display:flex; flex-direction:column; align-items:center; justify-content:center; }
+        body > #clipboard-preview-overlay .manual-preview.image-detail img { display:block; width:100%; height:100%; min-width:0; min-height:0; max-width:100%; max-height:100%; object-fit:contain; border-radius:5px; margin:0 auto; flex:1 1 auto; }
+        .item { font:inherit; width:100%; min-width:0; color:inherit; text-align:left; border:0; border-radius:12px; background:var(--card-bg); padding:10px; cursor:default; overflow:hidden; }
+        #clipboard-items .item { position:relative; margin:0; border:0; outline:0; }
+        #clipboard-items .item:focus,
+        #clipboard-items .item:focus-visible { outline:0; }
+        #clipboard-items .item.selected,
+        #clipboard-items .item:focus,
+        #clipboard-items .item:focus-visible,
+        #clipboard-items .item:focus-within { z-index:1; background:var(--selected-bg); box-shadow:none; }
+        #clipboard-items .item:hover:not(.selected):not(:focus):not(:focus-visible):not(:focus-within) {
+        background:color-mix(in srgb, var(--selected-bg) 42%, var(--card-bg));
+        }
+        /* Explicit pointer-hover state keeps hover feedback reliable in the native WebView. */
+        #clipboard-items .item.pointer-hover:not(.selected):not(:focus):not(:focus-visible):not(:focus-within) {
+        background:color-mix(in srgb, var(--selected-bg) 42%, var(--card-bg));
+        }
+        .actions .filter-button.pointer-hover:not([aria-pressed="true"]) {
+        background:var(--selected-bg);
+        }
+        .card-meta-row { position:relative; display:grid; grid-template-columns:16px 22px minmax(0,1fr) auto; column-gap:5px; align-items:center; box-sizing:border-box; width:calc(100% + 20px); min-height:26px; margin:-10px -10px 9px; padding:6px 10px; border-radius:12px 12px 0 0; background:transparent; cursor:pointer; transition:background-color .12s ease; }
+        .card-meta-row:hover { background:transparent; }
+        .card-meta-row:focus-within { outline:0; }
+        .card-meta-row .stamp { position:static; grid-column:3; grid-row:1; justify-self:center; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; transform:none; margin:0; text-align:center; white-space:nowrap; pointer-events:none; }
+        .card-select-checkbox { -webkit-appearance:none; appearance:none; box-sizing:border-box; display:inline-grid; place-content:center; grid-column:1; grid-row:1; justify-self:start; width:15px; height:15px; margin:0; padding:0; border:0; border-radius:4px; background:var(--control-bg); color:#fff; cursor:pointer; z-index:2; }
+        .card-select-checkbox:checked { border:0; border-radius:4px; background:#3478e5; }
+        .card-select-checkbox:checked::after { content:""; width:7px; height:4px; border:solid #fff; border-width:0 0 2px 2px; transform:rotate(-45deg) translate(1px,-1px); }
+        .card-select-checkbox:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+        .card-meta-row .selection-order { grid-column:2; grid-row:1; justify-self:start; min-width:0; color:var(--text); font-size:11px; line-height:1; white-space:nowrap; }
+        .card-meta-row .selection-order { box-sizing:border-box; width:22px; min-width:22px; }
+        .card-meta-row .selection-order:empty { visibility:hidden; }
+        .card-meta-row .pin-mark { font-size:12px; line-height:1.1; }
+        .image-item .meta { padding-top:0; padding-bottom:9px; }
+        .image-item .preview { width:100%; height:160px; max-width:100%; object-fit:contain; object-position:center center; display:block; background:var(--control-bg); border-radius:7px; }
+        .image-item .preview { aspect-ratio:auto; }
+        .image-item .preview:not([src]), .image-item .preview[src=""] { object-fit:contain; }
+        .text-preview { overflow-wrap:anywhere; word-break:break-word; }
+        .preview.placeholder { display:flex; align-items:center; justify-content:center; color:var(--muted); }
+        .meta { padding:9px 2px 1px; }
+        .kind { font-size:10px; letter-spacing:.12em; color:var(--accent); font-weight:700; }
+        /* Pinned cards carry a corner marker beside the type label. It is decorative
+        and click-through, so selection, click-to-paste, keyboard navigation, and the
+        context menu keep working exactly as on ordinary cards. */
+        /* Reserve a fixed slot for each indicator. Selection only changes the
+        checkmark visibility; the pin never shifts when a pinned card is selected. */
+        .card-indicators { position:static; grid-column:4; grid-row:1; justify-self:end; display:flex; align-items:center; justify-content:flex-end; gap:3px; min-width:0; pointer-events:none; user-select:none; }
+        .card-indicators > .multi-select-mark,
+        .card-indicators > .pin-mark { flex:0 0 16px; width:16px; height:16px; box-sizing:border-box; }
+        .card-indicators > .multi-select-mark { display:inline-flex; visibility:hidden; align-items:center; justify-content:center; border-radius:50%; background:#2878e8; color:#fff; font-size:13px; font-weight:700; line-height:1; box-shadow:0 1px 4px rgba(0,0,0,.35); }
+        .card-indicators > .multi-select-mark[style*="display: none"] { display:inline-flex !important; visibility:hidden; }
+        .card-indicators > .multi-select-mark[style*="display: inline-flex"] { visibility:visible; }
+        .card-indicators > .pin-mark { display:inline-flex; align-items:center; justify-content:center; font-size:12px; line-height:1.1; }
+        .card-indicators > .top-mark { display:inline-flex; flex:0 0 16px; width:16px; height:16px; align-items:center; justify-content:center; font-size:12px; line-height:1.1; }
+        .item .meta { padding-right:52px; }
+        .item.multi-selected { background:var(--selected-bg); }
+        .stamp { color:var(--muted); font-size:10px; margin:0; }
+        .text-preview { margin-top:10px; min-height:70px; max-height:120px; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal; font-size:13px; line-height:1.45; }
+        .hint { color:var(--subtle); font-size:10px; margin-top:8px; }
+        .empty { color:var(--muted); text-align:center; padding:40px 12px; grid-column:1/-1; }
+        footer { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 16px; color:var(--muted); background:var(--footer-bg); font-size:11px; }
+        footer .count { margin-left:auto; }
+        body.keyboard-mode #search { outline:0; box-shadow:none; }
 
-#context{display:none;position:fixed;z-index:2147483647;min-width:250px;padding:5px;border:1px solid var(--border);border-radius:9px;background:var(--card-bg);box-shadow:0 8px 28px rgba(0,0,0,.45)}#context button{display:block;width:100%;border:0;border-radius:6px;background:transparent;color:var(--panel-fg);text-align:left;padding:9px 10px;font:13px -apple-system,sans-serif;cursor:pointer}#context button:hover{background:var(--selected-bg)}.preview-close{position:absolute;top:7px;right:7px;z-index:2;border:0;border-radius:6px;padding:5px 8px;background:var(--button-bg);color:var(--panel-fg);cursor:pointer}
+        #context{display:none;position:fixed;z-index:2147483647;min-width:250px;padding:5px;border:1px solid var(--border);border-radius:9px;background:var(--card-bg);box-shadow:0 8px 28px rgba(0,0,0,.45)}#context button{display:block;width:100%;border:0;border-radius:6px;background:transparent;color:var(--panel-fg);text-align:left;padding:9px 10px;font:13px -apple-system,sans-serif;cursor:pointer}#context button:hover{background:var(--selected-bg)}.preview-close{position:absolute;top:7px;right:7px;z-index:2;border:0;border-radius:6px;padding:5px 8px;background:var(--button-bg);color:var(--panel-fg);cursor:pointer}
         </style></head><body><div id="clipboard-panel-shell"><header><div class="top"><h1 id="clipboard-title">Clipboard History</h1><div class="header-tools"><button class="action danger header-clear" data-action="clearAll">⚠️ Clear All</button><button class="action header-reload" data-action="reloadSoftware">↻ Restart</button></div></div>
         <input id="search" placeholder="Search clipboard history here... Press Enter to search." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
         <div class="actions"><button class="action filter-button" data-scope="pinned">📍</button><button class="action filter-button" data-scope="" aria-pressed="true">All</button>\(dates)<span class="filter-separator"></span><button class="action filter-button" data-kind="text">Text</button><button class="action filter-button" data-kind="image">Images</button></div></header>
