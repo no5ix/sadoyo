@@ -316,7 +316,12 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
     }
 
     private func showToolbar(at point: CGPoint) {
-        guard enabled, selectionOriginApp?.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+        // Match the original drag-triggered behavior: any real drag in a
+        // frontmost application may show the compact affordance. The native
+        // panel is non-activating, so the source app remains the selection owner;
+        // excluding Bundle.main here incorrectly suppresses drags in Sadoyo's
+        // own text controls as well as other legitimate selection surfaces.
+        guard enabled else { return }
         if let toolbarPanel, toolbarPanel.isVisible {
             // A new drag is a new selection, not a request to dismiss the
             // previous toolbar. Reuse the panel, return it to compact mode and
