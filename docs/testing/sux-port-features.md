@@ -15,7 +15,7 @@ the floating selection toolbar.
   the bundle-identifier allowlist, the decision to maximize, and the window
   resolver's fallbacks.
 - `./build.sh --test-suite=vim-keyboard` runs `Tests/VimKeyboardFeatureTests.swift`
-  over the 41 actions, their default chords, the keycap labels, the rule that
+  over the 47 actions, their default chords, the keycap labels, the rule that
   every section the page draws has rows under it, the storage
   round-trip and the fallback when a stored value is unusable, the conflict rules
   (a binding that needs a modifier, a reserved chord, an action already owned),

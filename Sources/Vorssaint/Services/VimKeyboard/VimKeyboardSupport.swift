@@ -339,6 +339,29 @@ enum VimKeyboardSupport {
         VimKeyboardBinding(action: .tilde,
                            defaultShortcut: shortcut(kVK_ANSI_Quote, [.control, .shift]),
                            output: .character("~"), category: .characters),
+
+        // The brackets, braces, backslash and pipe of the original's character
+        // block. The number row and the slash are the keys that carry them on a
+        // US layout, so the chords are the keys themselves, and the Shift pair
+        // of each chord gives the shifted character, as the original binds it.
+        VimKeyboardBinding(action: .openBracket,
+                           defaultShortcut: shortcut(kVK_ANSI_9, [.control]),
+                           output: .character("["), category: .characters),
+        VimKeyboardBinding(action: .openBrace,
+                           defaultShortcut: shortcut(kVK_ANSI_9, [.control, .shift]),
+                           output: .character("{"), category: .characters),
+        VimKeyboardBinding(action: .closeBracket,
+                           defaultShortcut: shortcut(kVK_ANSI_0, [.control]),
+                           output: .character("]"), category: .characters),
+        VimKeyboardBinding(action: .closeBrace,
+                           defaultShortcut: shortcut(kVK_ANSI_0, [.control, .shift]),
+                           output: .character("}"), category: .characters),
+        VimKeyboardBinding(action: .backslash,
+                           defaultShortcut: shortcut(kVK_ANSI_Slash, [.control]),
+                           output: .character("\\"), category: .characters),
+        VimKeyboardBinding(action: .pipe,
+                           defaultShortcut: shortcut(kVK_ANSI_Slash, [.control, .shift]),
+                           output: .character("|"), category: .characters),
     ]
 
     private static func shortcut(_ keyCode: Int, _ modifiers: GlobalShortcutModifiers) -> GlobalShortcut {
