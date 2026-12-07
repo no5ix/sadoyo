@@ -35,6 +35,9 @@ Some features need no grant at all. Remember Input Source Per App reads the fron
 - **Dock Preview**, which reads Dock items and brings windows forward for a temporary peek.
 - **Dock click to minimize**, which spots clicks on the Dock icon of the active app and minimizes or restores its windows.
 - **Middle click**, which turns a three finger press on the trackpad into a middle click.
+- **Trackpad gestures**, which answers what the trackpad reports: a two-finger double tap middle-clicks, a clockwise circle closes the window and a counterclockwise one quits the app, and a three- or four-finger double tap types a shortcut you recorded. The finger counts come from the same multitouch contact stream the middle click already reads, and that stream has one listener for the whole app.
+- **Vim keyboard**, which types the keystroke a row stands for into the application in front. Its optional modifier remap writes the keyboard's own mapping table through the I/O Kit, which macOS does not gate behind this permission; that table outlives this app, so the page says so and names the chord that clears it.
+- **Maximize on launch**, which places an application's first window with the same window actions the Maximize shortcut uses.
 - **Paste as plain text**, which presses ⌘V for you after stripping the formatting.
 - **Finder cut and paste**, which steps in on ⌘X and ⌘V while Finder is in front.
 - **Quit on close**, which spots when an app's last window goes away.
