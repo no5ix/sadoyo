@@ -285,8 +285,8 @@ final class SelectionToolbarService: ObservableObject, NSWindowDelegate {
             for line in source.split(whereSeparator: \.isNewline) {
                 let parts = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
                 guard parts.count == 2,
-                      parts[0].trimmingCharacters(in: .whitespacesAndNewlines) == key else { continue }
-                var raw = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
+                      String(parts[0]).trimmingCharacters(in: .whitespacesAndNewlines) == key else { continue }
+                var raw = String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
                 if raw.hasSuffix(",") { raw.removeLast(); raw = raw.trimmingCharacters(in: .whitespacesAndNewlines) }
                 guard raw.count >= 2, raw.first == "\"", raw.last == "\"" else { return nil }
                 raw.removeFirst()

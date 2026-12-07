@@ -7,9 +7,9 @@ struct ClipboardSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var history = ClipboardHistoryService.shared
+    @ObservedObject private var suxHistory = SuxClipboardHistoryService.shared
     @ObservedObject private var pastePlain = PastePlainService.shared
     @ObservedObject private var permissions = Permissions.shared
-    @State private var clearingIDs: [UUID: Date]?
     @AppStorage(DefaultsKey.pastePlainEnabled) private var pastePlainEnabled = false
     @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var enabled = false
     @AppStorage(DefaultsKey.selectionToolbarEnabled) private var selectionToolbarEnabled = true
@@ -18,8 +18,6 @@ struct ClipboardSettings: View {
     @AppStorage(DefaultsKey.clipboardHistoryFilterSensitiveText) private var skipSensitive = false
     @AppStorage(DefaultsKey.clipboardHistoryIncludeImagesFiles) private var includeImagesFiles = true
     @AppStorage(DefaultsKey.clipboardHistoryShortcutEnabled) private var shortcutEnabled = true
-    @AppStorage(DefaultsKey.clipboardHistoryShowSourceAppIcons) private var showSourceAppIcons = false
-    @AppStorage(DefaultsKey.clipboardHistoryLayout) private var historyLayout = ClipboardHistoryLayout.list
     @AppStorage(DefaultsKey.clipboardHistoryMenuBarPreview) private var menuBarPreview = false
     @AppStorage(DefaultsKey.clipboardHistoryMenuBarPreviewLength)
     private var menuBarPreviewLength = Defaults.defaultClipboardMenuBarPreviewLength
@@ -34,10 +32,6 @@ struct ClipboardSettings: View {
 
     private var text: ClipboardFeatureStrings {
         FeatureStrings.clipboard(l10n.language)
-    }
-
-    private var retentionText: ClipboardRetentionStrings {
-        FeatureStrings.clipboardRetention(l10n.language)
     }
 
     var body: some View {
@@ -93,19 +87,7 @@ struct ClipboardSettings: View {
                         .foregroundStyle(.secondary)
                     ClipboardIgnoredAppsList()
                         .disabled(!enabled)
-                    Picker(text.limit, selection: $limit) {
-                        ForEach(Defaults.allowedClipboardHistoryLimits, id: \.self) { value in
-                            Text(value == 0 ? text.limitUnlimited : "\(value)").tag(value)
-                        }
-                    }
-                    .disabled(!enabled)
-                    Picker(retentionText.title, selection: $retentionDays) {
-                        ForEach(Defaults.allowedClipboardHistoryRetentionDays, id: \.self) { value in
-                            Text(retentionText.label(days: value)).tag(value)
-                        }
-                    }
-                    .disabled(!enabled)
-                    Text(retentionText.caption)
+                    Text("Sux history keeps the last 7 days of items. Pinned entries are retained until unpinned.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -228,7 +210,7 @@ struct ClipboardSettings: View {
             .pickerStyle(.segmented)
             Toggle(text.showSourceAppIconsInList, isOn: $showSourceAppIcons)
             Button {
-                SuxClipboardHistoryService.shared.showPanel()
+                ClipboardHistoryService.shared.showHistoryWindow()
             } label: {
                 Label(text.shortcut, systemImage: "doc.on.clipboard")
             }
@@ -313,23 +295,15 @@ struct ClipboardSettings: View {
     }()
 
     private var clipboardStatsSection: some View {
-            Section {
-                HStack {
-                    Text("\(history.pinnedEntries.count)")
-                    Text(text.pinned)
-                        .foregroundStyle(.secondary)
-                    Text("·")
-                        .foregroundStyle(.tertiary)
-                    Text("\(history.recentEntries.count)")
-                    Text(text.recent)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(text.clearRecent) {
-                        clearingIDs = history.recentEntriesSnapshot
-                    }
-                    .disabled(history.recentEntries.isEmpty)
-                    .modifier(ClipboardClearRecentConfirmation(entryIDs: $clearingIDs))
-                }
+        Section {
+            HStack {
+                Text("\(suxHistory.pinnedCount)")
+                Text(text.pinned).foregroundStyle(.secondary)
+                Text("·").foregroundStyle(.tertiary)
+                Text("\(suxHistory.itemCount)")
+                Text(text.recent).foregroundStyle(.secondary)
+                Spacer()
             }
+        }
     }
 }

@@ -654,7 +654,9 @@ final class ClipboardHistoryService: ObservableObject {
             isRunning = true
             return
         }
-        let timer = Timer(timeInterval: 0.8, repeats: true) { [weak self] _ in
+        // The Sux-style history subscribes to capturedEntry and expects the
+        // original 100 ms pasteboard watcher cadence; captureState serializes reads.
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             self?.captureIfChanged()
         }
         timer.tolerance = 0.25

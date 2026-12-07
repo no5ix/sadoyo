@@ -14,6 +14,9 @@ import WebKit
 final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMessageHandler, NSWindowDelegate {
     static let shared = SuxClipboardHistoryService()
 
+    @Published private(set) var itemCount = 0
+    @Published private(set) var pinnedCount = 0
+
     struct Entry: Codable, Identifiable, Equatable {
         var id: String
         var type: String
@@ -202,6 +205,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         entries.append(entry)
         entries.sort { $0.timestamp > $1.timestamp }
         persistDay(entry.dateKey)
+        updateCounts()
         if panel?.isVisible == true {
             visibleEntries = currentCollection()
             renderPanel()
@@ -229,6 +233,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             }
             if entries.isEmpty && pins.isEmpty { importLegacyHistoryIfNeeded() }
             cleanupExpiredDays()
+            updateCounts()
         } catch {
             NSLog("[SuxClipboardHistory] Restore failed: %@", String(describing: error))
         }
@@ -332,7 +337,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
                                       imagePath: imagePath, sourceImagePath: resolvedSource,
                                       thumbnailPath: thumbnailPath, sourceID: sourceID,
                                       pinnedAt: Date(timeIntervalSince1970: pinnedAt ?? seconds),
-                                      topMarkedAt: topMarkedAt.map(Date.init(timeIntervalSince1970:))))
+                                      topMarkedAt: topDate))
                 }
             }
         }
@@ -340,12 +345,18 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         entries.append(contentsOf: imported)
         entries.sort { $0.timestamp > $1.timestamp }
         pins.sort(by: Self.pinSort)
+        updateCounts()
         lastText = entries.first?.type == "text" ? (entries.first?.content ?? "") : ""
         for key in Set(imported.map(\.dateKey)) { persistDay(key) }
         persistPins()
         UserDefaults.standard.set(true, forKey: importKey)
         NSLog("[SuxClipboardHistory] Imported %ld legacy history entries and %ld pinned entries",
               imported.count, pins.count)
+    }
+
+    private func updateCounts() {
+        itemCount = entries.count
+        pinnedCount = pins.count
     }
 
     private func persistDay(_ key: String) {
@@ -460,6 +471,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             pins.append(pinned)
             persistPins()
         }
+        updateCounts()
         visibleEntries = currentCollection()
         renderPanel()
     }
@@ -480,6 +492,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         persistPins()
         selectedIDs.removeAll()
         visibleEntries.removeAll()
+        updateCounts()
         renderPanel()
     }
 
