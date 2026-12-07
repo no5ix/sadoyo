@@ -119,7 +119,11 @@ final class XClipboardStore {
             let matching = self.allRecords().filter {
                 XClipboardSupport.matches($0, query: query, filter: filter, calendar: self.calendar)
             }
-            let page = Array(XClipboardSupport.page(matching, offset: offset, count: count))
+            // The scope decides the order, not just the members: the pinned
+            // list puts a card promoted with `Top` at its head, and paging
+            // that list has to walk the order the user is reading.
+            let ordered = XClipboardSupport.orderedForScope(matching, filter: filter)
+            let page = Array(XClipboardSupport.page(ordered, offset: offset, count: count))
             DispatchQueue.main.async { completion(page, matching.count) }
         }
     }
@@ -138,6 +142,18 @@ final class XClipboardStore {
         queue.async { [weak self] in
             let data = self?.readData(relative: record.imageFile)
             DispatchQueue.main.async { completion(data) }
+        }
+    }
+
+    /// The absolute path of the PNG a card's image lives in, nil when the card
+    /// is not an image, names no file, or the file is gone. Metadata only: a
+    /// path is reported without ever decoding the picture, and a path is never
+    /// offered for a file that cannot be read, because a terminal that receives
+    /// one has to be able to open it.
+    func imagePath(_ record: XClipboardRecord, completion: @escaping (String?) -> Void) {
+        queue.async { [weak self] in
+            let path: String? = self?.absoluteImagePath(record)
+            DispatchQueue.main.async { completion(path) }
         }
     }
 
@@ -271,6 +287,43 @@ final class XClipboardStore {
         }
     }
 
+    /// Promote a pin to the head of the pinned list, or take the marker off it.
+    /// Only a pin can be promoted: the marker is carried by the pinned copy, so
+    /// an unpin drops it with the copy, and the ordinary record and its payload
+    /// files are never touched. The pin's own timestamp is not rewritten, so
+    /// removing the marker puts the card back in the pinned chronology.
+    func setTopMarked(id: UUID, top: Bool, completion: ((Bool) -> Void)? = nil) {
+        queue.async { [weak self] in
+            guard let self else {
+                DispatchQueue.main.async { completion?(false) }
+                return
+            }
+            var records = self.pinnedRecords()
+            guard let index = records.firstIndex(where: { $0.id == id }) else {
+                DispatchQueue.main.async { completion?(false) }
+                return
+            }
+            if top {
+                let marked = records.filter(\.isTopMarked).compactMap(\.topMarkedAt)
+                records[index].isTopMarked = true
+                records[index].topMarkedAt = XClipboardSupport.topMarkTime(existing: marked,
+                                                                           now: self.now())
+            } else {
+                guard records[index].isTopMarked else {
+                    DispatchQueue.main.async { completion?(true) }
+                    return
+                }
+                records[index].isTopMarked = false
+                records[index].topMarkedAt = nil
+            }
+            guard self.writePinnedRecords(records) else {
+                DispatchQueue.main.async { completion?(false) }
+                return
+            }
+            DispatchQueue.main.async { completion?(true) }
+        }
+    }
+
     /// Deletes records and their payloads. The pinned copy and the ordinary
     /// record it was pinned from share one id, so one card's Delete removes
     /// both, which is what one card means to the user.
@@ -388,9 +441,11 @@ final class XClipboardStore {
     private func writePinnedRecords(_ records: [XClipboardRecord]) -> Bool {
         guard let root = rootURL, let url = Self.pinnedHistoryURL(root),
               let data = Self.encodeRecords(records.map { record in
-                  XClipboardRecord(id: record.id, kind: record.kind, timestamp: record.timestamp,
-                                   text: record.text, imageFile: record.imageFile,
-                                   thumbnailFile: record.thumbnailFile, isPinned: true)
+                  // Everything the record carries is kept, the promotion marker
+                  // included; only the pin flag is asserted.
+                  var pinned = record
+                  pinned.isPinned = true
+                  return pinned
               }) else { return false }
         let directory = url.deletingLastPathComponent()
         guard Self.writeDirectory(directory), PrivateFileStore.write(data, to: url) else { return false }
@@ -404,6 +459,15 @@ final class XClipboardStore {
         // walk out of the store with `..`.
         guard let relative, Self.isContainedRelative(relative), let root = rootURL else { return nil }
         return FileManager.default.contents(atPath: root.appendingPathComponent(relative).path)
+    }
+
+    /// Queue only: the readable absolute path of a card's image file.
+    private func absoluteImagePath(_ record: XClipboardRecord) -> String? {
+        guard record.isImage, let relative = record.imageFile,
+              Self.isContainedRelative(relative), let root = rootURL else { return nil }
+        let url = root.appendingPathComponent(relative)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url.path
     }
 
     private func prune(retentionDays: Int) {

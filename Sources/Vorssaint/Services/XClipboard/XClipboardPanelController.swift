@@ -6,22 +6,6 @@ import Carbon.HIToolbox
 import Combine
 import SwiftUI
 
-/// Everything the panel can ask for. The service implements it, so the panel
-/// keeps no say over storage, the pasteboard or permissions, and what a card
-/// does can be tested without a window.
-protocol XClipboardPanelActions: AnyObject {
-    func xClipboardLoad(offset: Int, count: Int, filter: XClipboardFilter, query: String,
-                        completion: @escaping ([XClipboardRecord], Int) -> Void)
-    func xClipboardThumbnail(_ record: XClipboardRecord, completion: @escaping (NSImage?) -> Void)
-    func xClipboardPreviewText(_ record: XClipboardRecord, completion: @escaping (String?) -> Void)
-    func xClipboardCopy(_ record: XClipboardRecord)
-    func xClipboardPaste(_ record: XClipboardRecord)
-    func xClipboardPasteAll(_ records: [XClipboardRecord])
-    func xClipboardSetPinned(_ record: XClipboardRecord, pinned: Bool)
-    func xClipboardDelete(_ records: [XClipboardRecord])
-    func xClipboardClearAll()
-}
-
 /// The clipboard history window: search, scope chips, a grid of cards, and the
 /// footer that says which keys work.
 ///
@@ -268,229 +252,6 @@ private final class XClipboardPanel: OverlayPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// The panel's state: what is typed, which scope is on, which cards are on
-/// screen, which one the keys are on, and what is selected.
-///
-/// Paging is bounded: the list grows by `renderBatch` on demand, so an afternoon
-/// of copying cannot grow the view without limit.
-final class XClipboardPanelModel: ObservableObject {
-    private static let searchSettle: TimeInterval = 0.15
-
-    @Published var query = ""
-    @Published var filter: XClipboardFilter = .all
-    @Published private(set) var cards: [XClipboardRecord] = []
-    @Published private(set) var matchedCount = 0
-    @Published var focus: XClipboardFocusArea = .search
-    /// Bumped on every open, because a focus that is already `.search` would
-    /// announce nothing and the field would stay unfocused.
-    @Published var focusRequest = 0
-    @Published var focusedIndex: Int?
-    @Published var selected: Set<UUID> = []
-    @Published var previewRecord: XClipboardRecord?
-    @Published var previewContent: String?
-    @Published var notice: String?
-    @Published private(set) var thumbnails: [UUID: NSImage] = [:]
-    @Published var strings: XClipboardStrings
-
-    weak var actions: XClipboardPanelActions?
-    let columns: Int
-    private var visibleLimit = XClipboardSupport.renderBatch
-    private var searchWork: DispatchWorkItem?
-    /// Which load the list is showing, so a page that arrives after the scope
-    /// changed cannot replace what the newer one answered.
-    private var loadToken = 0
-
-    init(strings: XClipboardStrings, columns: Int) {
-        self.strings = strings
-        self.columns = max(1, columns)
-    }
-
-    /// The scope chips, in the order Tab walks them.
-    var chips: [(label: String, filter: XClipboardFilter)] {
-        [(strings.pinnedTitle, .pinned), (strings.textEntry, .text), (strings.imageEntry, .image)]
-    }
-
-    var filterCount: Int { 3 }
-
-    var canLoadMore: Bool { cards.count < matchedCount }
-
-    var focusedRecord: XClipboardRecord? {
-        guard let focusedIndex, focusedIndex >= 0, focusedIndex < cards.count else { return nil }
-        return cards[focusedIndex]
-    }
-
-    var selectedRecords: [XClipboardRecord] {
-        cards.filter { selected.contains($0.id) }
-    }
-
-    // MARK: - Opening and closing
-
-    func resetForOpen() {
-        query = ""
-        filter = .all
-        focus = .search
-        focusedIndex = nil
-        selected.removeAll()
-        previewRecord = nil
-        previewContent = nil
-        notice = nil
-        visibleLimit = XClipboardSupport.renderBatch
-    }
-
-    func clearForClose() {
-        searchWork?.cancel()
-        searchWork = nil
-        cards = []
-        thumbnails.removeAll()
-        selected.removeAll()
-        previewRecord = nil
-        previewContent = nil
-        notice = nil
-        matchedCount = 0
-        visibleLimit = XClipboardSupport.renderBatch
-        query = ""
-        focus = .search
-        focusedIndex = nil
-    }
-
-    // MARK: - Loading
-
-    func beginSearch() {
-        searchWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.load(append: false) }
-        searchWork = work
-        // One read per pause in typing. Searching a week of copied text on every
-        // keystroke reads every day file per character.
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.searchSettle, execute: work)
-    }
-
-    func load(append: Bool) {
-        guard let actions else {
-            cards = []
-            matchedCount = 0
-            return
-        }
-        if !append { visibleLimit = XClipboardSupport.renderBatch }
-        let token = loadToken + 1
-        loadToken = token
-        let offset = append ? cards.count : 0
-        actions.xClipboardLoad(offset: offset,
-                               count: XClipboardSupport.renderBatch,
-                               filter: filter,
-                               query: query) { [weak self] page, total in
-            guard let self, self.loadToken == token else { return }
-            if append {
-                var merged = self.cards
-                let known = Set(merged.map(\.id))
-                merged.append(contentsOf: page.filter { !known.contains($0.id) })
-                self.cards = merged
-            } else {
-                self.cards = Array(XClipboardSupport.page(page, offset: 0, count: self.visibleLimit))
-                self.focusedIndex = self.focusedIndex
-                    .map { min($0, max(0, self.cards.count - 1)) }
-            }
-            self.matchedCount = total
-            self.loadThumbnails()
-        }
-    }
-
-    func loadMore() {
-        visibleLimit += XClipboardSupport.renderBatch
-        load(append: true)
-    }
-
-    func setFilter(_ next: XClipboardFilter) {
-        filter = next
-        focusedIndex = nil
-        load(append: false)
-    }
-
-    func clearSearch() {
-        query = ""
-        focus = .search
-        focusRequest += 1
-        load(append: false)
-    }
-
-    /// Thumbnails for the visible cards only, and only the ones not decoded yet.
-    private func loadThumbnails() {
-        guard let actions else { return }
-        let visible = Set(cards.map(\.id))
-        thumbnails = thumbnails.filter { visible.contains($0.key) }
-        for record in cards where record.isImage && thumbnails[record.id] == nil {
-            let id = record.id
-            actions.xClipboardThumbnail(record) { [weak self] image in
-                guard let self, visible.contains(id), let image else { return }
-                guard self.cards.contains(where: { $0.id == id }) else { return }
-                self.thumbnails[id] = image
-            }
-        }
-    }
-
-    // MARK: - Keys
-
-    func tab(shift: Bool) {
-        focus = XClipboardSupport.tabbedFocus(focus, shift: shift, filterCount: filterCount)
-        focusRequest += 1
-        if focus == .list, focusedIndex == nil {
-            focusedIndex = cards.isEmpty ? nil : 0
-        }
-    }
-
-    func move(_ move: XClipboardGridMove) {
-        switch focus {
-        case .search:
-            // Down from the search box enters the chips. There is no third stop
-            // between them, and the list is one more Down away.
-            if move == .down, filterCount > 0 { focus = .filter(0) }
-        case .filter(let index):
-            switch move {
-            case .left: focus = .filter(max(0, index - 1))
-            case .right: focus = .filter(min(filterCount - 1, index + 1))
-            case .up: focus = .search
-            case .down:
-                focus = .list
-                focusedIndex = XClipboardSupport.movedCardIndex(focusedIndex, count: cards.count,
-                                                                columns: columns, move: .down)
-            }
-        case .list:
-            focusedIndex = XClipboardSupport.movedCardIndex(focusedIndex, count: cards.count,
-                                                            columns: columns, move: move)
-        }
-    }
-
-    func activateFilter(_ index: Int) {
-        guard index >= 0, index < chips.count else { return }
-        setFilter(chips[index].filter)
-    }
-
-    func activate(_ record: XClipboardRecord) {
-        actions?.xClipboardPaste(record)
-    }
-
-    func toggleSelection(_ record: XClipboardRecord) {
-        if selected.contains(record.id) {
-            selected.remove(record.id)
-        } else if selected.count < XClipboardSupport.selectionLimit {
-            selected.insert(record.id)
-        }
-    }
-
-    func clearSelection() {
-        selected.removeAll()
-    }
-
-    func showPreview(_ record: XClipboardRecord) {
-        previewRecord = record
-        previewContent = nil
-        let id = record.id
-        actions?.xClipboardPreviewText(record) { [weak self] text in
-            guard let self, self.previewRecord?.id == id else { return }
-            self.previewContent = text
-        }
-    }
-}
-
 // MARK: - View
 
 private struct XClipboardPanelView: View {
@@ -533,6 +294,19 @@ private struct XClipboardPanelView: View {
                 Text(model.strings.title)
                     .font(.system(size: 14, weight: .semibold))
                 Spacer(minLength: 8)
+                // The page's selection in one click: the card menu's batch rows
+                // (`Paste All Selected`) need a selection, and clicking a dozen
+                // cards is not a workflow in a twelve-column grid. The label and
+                // the word are read once, so this row adds no inference to the
+                // header's body.
+                let selectAll = model.selectAllLabel
+                Button(action: { model.toggleSelectAll() }) {
+                    Text(selectAll)
+                        .font(.system(size: 12))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(palette.text)
+                .accessibilityLabel(selectAll)
                 Button {
                     model.clearSelection()
                     model.actions?.xClipboardClearAll()
@@ -717,6 +491,15 @@ private struct XClipboardCardView: View {
                         .foregroundStyle(palette.accent)
                         .accessibilityLabel(record.isPinned ? strings.unpinAction : strings.pinAction)
                 }
+                if record.isTopMarked {
+                    // A card sitting at the head of the pinned list says so: the
+                    // menu can take it back off, and the row is only findable
+                    // when the state is on the card.
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(palette.accent)
+                        .accessibilityLabel(strings.topAction)
+                }
             }
             if record.isImage {
                 Group {
@@ -758,17 +541,14 @@ private struct XClipboardCardView: View {
             model.activate(record)
         }
         .contextMenu {
-            Button(strings.previewAction) { model.showPreview(record) }
-            Button(strings.copyAction) { model.actions?.xClipboardCopy(record) }
-            Button(strings.pasteAction) { model.activate(record) }
-            Button(record.isPinned ? strings.unpinAction : strings.pinAction) {
-                model.actions?.xClipboardSetPinned(record, pinned: !record.isPinned)
-            }
-            Button(strings.deleteAction) { model.actions?.xClipboardDelete([record]) }
-            if !model.selected.isEmpty {
-                Divider()
-                Button(strings.pasteAllSelectedAction) {
-                    model.actions?.xClipboardPasteAll(model.selectedRecords)
+            // The rows, their order, and what each one does are the model's, so
+            // the card draws the rule in `XClipboardSupport.cardMenuItems` and
+            // keeps none of it.
+            ForEach(model.menuItems(for: record), id: \.self) { item in
+                if item == .divider {
+                    Divider()
+                } else {
+                    Button(model.menuLabel(item)) { model.perform(item, on: record) }
                 }
             }
         }

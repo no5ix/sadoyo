@@ -257,6 +257,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/XClipboardStrings.swift
         Sources/Vorssaint/Services/XClipboard/XClipboardSupport.swift
         Sources/Vorssaint/Services/XClipboard/XClipboardStore.swift
+        Sources/Vorssaint/Services/XClipboard/XClipboardPanelModel.swift
         Sources/Vorssaint/Core/SelectionToolbarStrings.swift
         Sources/Vorssaint/Services/SelectionToolbar/SelectionToolbarSupport.swift
         Sources/Vorssaint/Services/SelectionToolbar/SelectionToolbarPrompts.swift

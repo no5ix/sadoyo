@@ -32,6 +32,13 @@ struct XClipboardRecord: Codable, Identifiable, Equatable {
     var imageFile: String?
     var thumbnailFile: String?
     var isPinned: Bool
+    /// Manual priority inside the pinned collection: the card the user sent to
+    /// the top with `Top`. It is a marker on the pin, never on the ordinary
+    /// record, and unpinning drops the pin and the marker together.
+    var isTopMarked: Bool
+    /// When the promotion was made, so the card sent up last sits above the
+    /// cards sent up before it.
+    var topMarkedAt: Date?
 
     init(id: UUID = UUID(),
          kind: XClipboardKind,
@@ -39,7 +46,9 @@ struct XClipboardRecord: Codable, Identifiable, Equatable {
          text: String? = nil,
          imageFile: String? = nil,
          thumbnailFile: String? = nil,
-         isPinned: Bool = false) {
+         isPinned: Bool = false,
+         isTopMarked: Bool = false,
+         topMarkedAt: Date? = nil) {
         self.id = id
         self.kind = kind
         self.timestamp = timestamp
@@ -47,10 +56,34 @@ struct XClipboardRecord: Codable, Identifiable, Equatable {
         self.imageFile = imageFile
         self.thumbnailFile = thumbnailFile
         self.isPinned = isPinned
+        self.isTopMarked = isTopMarked
+        self.topMarkedAt = topMarkedAt
     }
 
     var isText: Bool { kind == .text }
     var isImage: Bool { kind == .image }
+
+    /// Encoded by the synthesised encoder, decoded by hand: every index written
+    /// before `Top` existed carries neither new key, and a synthesised decoder
+    /// reads a missing non-optional key as a broken record, which would empty a
+    /// week of history over one added field.
+    enum CodingKeys: String, CodingKey {
+        case id, kind, timestamp, text, imageFile, thumbnailFile, isPinned,
+             isTopMarked, topMarkedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        kind = try container.decode(XClipboardKind.self, forKey: .kind)
+        timestamp = try container.decode(Date.self, forKey: .timestamp)
+        text = try container.decodeIfPresent(String.self, forKey: .text)
+        imageFile = try container.decodeIfPresent(String.self, forKey: .imageFile)
+        thumbnailFile = try container.decodeIfPresent(String.self, forKey: .thumbnailFile)
+        isPinned = try container.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+        isTopMarked = try container.decodeIfPresent(Bool.self, forKey: .isTopMarked) ?? false
+        topMarkedAt = try container.decodeIfPresent(Date.self, forKey: .topMarkedAt)
+    }
 }
 
 /// The panel's scope chips.
@@ -102,6 +135,42 @@ enum XClipboardPasteBlocker: Equatable {
     case secureInput
     case unavailable
     case payload
+}
+
+/// The order a multi-entry paste types its entries in.
+enum XClipboardPasteOrder: Equatable {
+    /// Oldest copy first: the order the text was copied in.
+    case chronological
+    /// The order the list handed over is already in — the order the cards were
+    /// clicked into the selection, or the order the visible cards run, oldest
+    /// of the range first. Only the panel knows what its list means, so the
+    /// chain is told which order to keep.
+    case selection
+}
+
+/// One row of a card's menu. The card draws exactly this list, so which row
+/// exists for which card is a rule that can be read and tested here, and
+/// the view holds no conditions of its own.
+enum XClipboardMenuItem: Hashable {
+    case preview
+    case pasteFromFirst
+    case pin
+    case unpin
+    case top
+    case removeFromTop
+    case copy
+    case paste
+    case select
+    case deselect
+    case pasteAllSelected
+    case pasteAllSelectedInOrder
+    case pastePath
+    case copyPath
+    case pastePathsFromFirst
+    case pasteAllSelectedPaths
+    case pasteAllSelectedInOrderPaths
+    case delete
+    case divider
 }
 
 /// The whole rulebook of the X clipboard history, with no timers, files,
@@ -430,6 +499,115 @@ enum XClipboardSupport {
     static func page<T>(_ items: [T], offset: Int, count: Int = renderBatch) -> ArraySlice<T> {
         let start = max(0, min(offset, items.count))
         return items[start..<min(items.count, start + max(1, count))]
+    }
+
+    /// The order one scope's list shows. The pinned scope has a rule of its
+    /// own, because `Top` is a promise about that list and about nothing else:
+    /// a promoted pin keeps its place at the head, and the rest follow the
+    /// history's chronology. Everywhere else a pin is one card at its own
+    /// timestamp, and the whole list stays in time order.
+    static func orderedForScope(_ records: [XClipboardRecord], filter: XClipboardFilter) -> [XClipboardRecord] {
+        filter == .pinned ? sortedPinnedScope(records) : sortedNewestFirst(records)
+    }
+
+    /// Top-marked pins first, newest promotion first, then the remaining pins
+    /// newest-copy first. The promotion never rewrites the pin's own timestamp,
+    /// so un-marking it puts the card back where it was.
+    static func sortedPinnedScope(_ records: [XClipboardRecord]) -> [XClipboardRecord] {
+        records.sorted { left, right in
+            if left.isTopMarked != right.isTopMarked { return left.isTopMarked }
+            if left.isTopMarked {
+                let leftAt = left.topMarkedAt ?? .distantPast
+                let rightAt = right.topMarkedAt ?? .distantPast
+                if leftAt != rightAt { return leftAt > rightAt }
+            }
+            if left.timestamp != right.timestamp { return left.timestamp > right.timestamp }
+            return left.id.uuidString < right.id.uuidString
+        }
+    }
+
+    /// The time a promotion takes: after every promotion already made, so the
+    /// card sent up last is the head of the pinned list. A clock that has gone
+    /// backwards cannot put a newly promoted card under an older one.
+    static func topMarkTime(existing: [Date], now: Date) -> Date {
+        guard let latest = existing.max() else { return now }
+        return now > latest ? now : latest.addingTimeInterval(1)
+    }
+
+    // MARK: - Card menu
+
+    /// Which rows a card's menu holds. Three groups, exactly as the spoon had
+    /// them: the actions that are always there, the selection actions that
+    /// appear with a selection, and the file-path actions that belong to a
+    /// card whose payload is a file on disk — an image, or a selection that
+    /// holds one, because the path commands act on every card they cover.
+    static func cardMenuItems(isPinned: Bool,
+                              isImage: Bool,
+                              isSelected: Bool,
+                              hasSelection: Bool,
+                              hasSelectedImage: Bool,
+                              isTopMarked: Bool) -> [XClipboardMenuItem] {
+        let pathsAvailable = isImage || hasSelectedImage
+        var items: [XClipboardMenuItem] = [.preview, .pasteFromFirst]
+        items.append(isPinned ? .unpin : .pin)
+        // `Top` promotes a pin; the marker is only ever taken off the card that
+        // carries it, so the row appears on a top-marked pin and nowhere else.
+        if isPinned { items.append(.top) }
+        if isPinned && isTopMarked { items.append(.removeFromTop) }
+        items.append(.copy)
+        items.append(.paste)
+
+        var selection: [XClipboardMenuItem] = [isSelected ? .deselect : .select]
+        if hasSelection {
+            selection.append(.pasteAllSelected)
+            selection.append(.pasteAllSelectedInOrder)
+        }
+
+        var paths: [XClipboardMenuItem] = []
+        if isImage {
+            paths.append(.pastePath)
+            paths.append(.copyPath)
+            paths.append(.pastePathsFromFirst)
+        }
+        if hasSelection && pathsAvailable {
+            paths.append(.pasteAllSelectedPaths)
+            paths.append(.pasteAllSelectedInOrderPaths)
+        }
+
+        // A separator is drawn only between two groups that both have rows, so
+        // a card with no selection and no image shows one unbroken list.
+        var out = items
+        if !selection.isEmpty { out.append(.divider); out.append(contentsOf: selection) }
+        if !paths.isEmpty { out.append(.divider); out.append(contentsOf: paths) }
+        out.append(.divider)
+        out.append(.delete)
+        return out
+    }
+
+    /// The cards `Paste from Current to First` covers: the clicked card and
+    /// every card above it in the list the user is looking at, typed in that
+    /// order. It is the visible list, never the row's position in the store:
+    /// under a filter the store's list holds cards the user cannot see, and a
+    /// range built on that index pastes most of the day.
+    static func visibleRangeToFirst(_ cards: [XClipboardRecord],
+                                    clicked: XClipboardRecord) -> [XClipboardRecord] {
+        guard let index = cards.firstIndex(where: { $0.id == clicked.id }) else { return [clicked] }
+        return Array(cards[...index].reversed())
+    }
+
+    /// The entries a queued paste types, in the order it types them.
+    static func orderedForPaste(_ records: [XClipboardRecord], order: XClipboardPasteOrder) -> [XClipboardRecord] {
+        switch order {
+        case .chronological: return Array(sortedNewestFirst(records).reversed())
+        case .selection: return records
+        }
+    }
+
+    /// What one card contributes to a path-mode paste: a text card is its own
+    /// text, an image card is the path of the file the store holds. A nil path
+    /// — the file retention deleted — is a refusal, not an empty paste.
+    static func pathPasteText(_ record: XClipboardRecord, imagePath: (XClipboardRecord) -> String?) -> String? {
+        record.isText ? record.text : imagePath(record)
     }
 
     // MARK: - Panel keyboard

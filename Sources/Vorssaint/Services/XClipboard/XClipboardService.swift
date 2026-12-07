@@ -213,8 +213,24 @@ final class XClipboardService: ObservableObject {
 
     /// The payload of one card, ready for the pasteboard, or nil when it is gone:
     /// an image whose file retention deleted, or a text record with no text.
+    ///
+    /// With `paths`, the payload is the *text* the card stands for: a text card
+    /// keeps its own text, and an image card becomes the path of the file the
+    /// store holds, so a terminal or an editor receives a location it can open.
+    /// The picture is never decoded for that.
     private func pasteItem(_ record: XClipboardRecord,
+                           paths: Bool = false,
                            completion: @escaping (XClipboardPasteItem?) -> Void) {
+        if paths {
+            store.imagePath(record) { path in
+                if record.isImage {
+                    completion(path.map { .text($0) })
+                } else {
+                    completion(record.text.map { .text($0) })
+                }
+            }
+            return
+        }
         if record.isText {
             completion(record.text.map { .text($0) })
             return
@@ -322,17 +338,24 @@ extension XClipboardService: XClipboardPanelActions {
         }
     }
 
-    /// A selected batch, oldest copy first, which is the order the text lands in.
-    /// Every payload is resolved before the chain starts: a card whose image file
-    /// is gone stops the queue with a reason, rather than pasting half the
-    /// selection and carrying on.
-    func xClipboardPasteAll(_ records: [XClipboardRecord]) {
+    /// A list of cards, pasted as one chain: the range the user asked for, the
+    /// selection, the selection in the order it was clicked, and either of those
+    /// as file paths.
+    ///
+    /// `order` is the caller's, because only the panel knows what the list it is
+    /// holding means; the chain types exactly what it is given. Every payload is
+    /// resolved before the chain starts: a card whose image file is gone stops
+    /// the queue with a reason, rather than pasting half the selection and
+    /// carrying on.
+    func xClipboardPasteList(_ records: [XClipboardRecord],
+                             order: XClipboardPasteOrder,
+                             paths: Bool) {
         guard !records.isEmpty else {
             report(.unavailable)
             return
         }
-        let items = Array(XClipboardSupport.sortedNewestFirst(records).reversed())
-        resolve(items) { [weak self] resolved in
+        let items = XClipboardSupport.orderedForPaste(records, order: order)
+        resolve(items, paths: paths) { [weak self] resolved in
             guard let self else { return }
             let ready = resolved.compactMap { $0 }
             guard ready.count == items.count else {
@@ -345,12 +368,44 @@ extension XClipboardService: XClipboardPanelActions {
         }
     }
 
+    /// The path of an image card's file, put on the pasteboard without pasting,
+    /// and fingerprinted so it does not arrive back as a new card.
+    func xClipboardCopyPath(_ record: XClipboardRecord) {
+        store.imagePath(record) { [weak self] path in
+            guard let self else { return }
+            guard let path else {
+                self.panel.showNotice(self.text.noImagePathNotice)
+                return
+            }
+            self.writeOnly(.text(path)) { [weak self] ok in
+                guard let self else { return }
+                self.panel.showNotice(ok ? self.text.copiedNotice : self.text.storeNotice)
+            }
+        }
+    }
+
+    /// The path of an image card's file, pasted into the app that had focus
+    /// before the panel opened.
+    func xClipboardPastePath(_ record: XClipboardRecord) {
+        store.imagePath(record) { [weak self] path in
+            guard let self else { return }
+            guard let path else {
+                self.panel.showNotice(self.text.noImagePathNotice)
+                return
+            }
+            _ = self.chain.run(items: [.text(path)],
+                               destination: self.panel.pasteTarget,
+                               hidePanel: { [weak self] in self?.panel.hideForPaste() })
+        }
+    }
+
     private func resolve(_ records: [XClipboardRecord],
+                         paths: Bool = false,
                          completion: @escaping ([XClipboardPasteItem?]) -> Void) {
         var resolved = [XClipboardPasteItem?](repeating: nil, count: records.count)
         var remaining = records.count
         for (index, record) in records.enumerated() {
-            pasteItem(record) { item in
+            pasteItem(record, paths: paths) { item in
                 resolved[index] = item
                 remaining -= 1
                 if remaining == 0 { completion(resolved) }
@@ -363,6 +418,17 @@ extension XClipboardService: XClipboardPanelActions {
             guard let self else { return }
             if !ok { self.panel.showNotice(self.text.storeNotice) }
             self.refreshStoredCount()
+            self.panel.reload()
+        }
+    }
+
+    /// Send a pin to the head of the pinned list, or take it off the head. The
+    /// store keeps the marker on the pin alone, and the reload shows the new
+    /// order: a promotion moves a card, it does not copy one.
+    func xClipboardSetTop(_ record: XClipboardRecord, top: Bool) {
+        store.setTopMarked(id: record.id, top: top) { [weak self] ok in
+            guard let self else { return }
+            if !ok { self.panel.showNotice(self.text.storeNotice) }
             self.panel.reload()
         }
     }

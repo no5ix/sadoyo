@@ -33,7 +33,22 @@ the floating selection toolbar.
   base64 magic, the retention cut (inclusive of the cutoff day, a directory that
   is not a date is never swept), the store root's refusal of a path under a
   `.git` ancestor, the grid's clamped focus, search as a plain case-insensitive
-  substring, paging, and the paste plans.
+  substring, paging, and the paste plans. It now also covers the reported filter
+  defect: a page asked for under one scope and answered under another, a `Load
+  more` pressed just before a scope change, an append answered after the scope
+  changed, a late page landing on a list that is not its scope. The card menu is
+  a rule, so the suite asserts the rows of a plain card, a pinned card, a
+  promoted card, an image card, and a selected card; that every row a card is
+  offered has a word in all fifteen languages; what each row does at the store
+  boundary; the pinned list's order under a promotion, and that a promotion never
+  moves a card in the history; path copy and path paste, including a card whose
+  file is gone; a range paste over the visible list, which is not the store's
+  list; a selection pasted in the order it was clicked; and the decode of an
+  index written before the promotion keys existed. The scopes are measured over
+  an index the store encoded and decoded itself — two text copies and two
+  pictures, one of them a promoted pin: Text holds no picture, Images no text,
+  All every card once newest-copy first, Pinned leads with the card sent up by
+  `Top`, and a search stays inside the scope it was asked for.
 - `./build.sh --test-suite=selection-toolbar` covers the pill geometry and
   timings, provider JSON round-trip with its clamps (at most six providers, a
   timeout inside 5-300 s), endpoint building, captured-text sanitising and its
@@ -121,6 +136,75 @@ the floating selection toolbar.
   test build stopped with four "cannot find 'XClipboardStore' in scope" errors
   before any suite ran. The file is now in that list.
 
+## Live macOS record, 2026-12-07 (the X Clipboard filters and the card menu)
+
+- Branch `wt/copy-sux-mac-fn`. The tree carried the X Clipboard filter fix, the
+  card-menu model, and the panel model split out of the window's file.
+- Bundle built by `./build.sh --dev`:
+  `build/stage.noindex/Sadoyo (Developer).app`, `CFBundleIdentifier`
+  `com.sadoyo.app.dev`, `CFBundleExecutable` `SadoyoDeveloper`, short version
+  3.4.3. `.../Contents/MacOS/SadoyoDeveloper --selftest` printed `SELFTEST OK`
+  and exited 0.
+- Machine: Mac16,5 with the Apple M4 Max (16 cores, arm64), macOS 27.2.1, one
+  built-in display at 1728x1117 points at 2.0x (`displayID` 1, visible area
+  1728x1084). The Release bundle of the main checkout (PID seen as
+  `.../github/sadoyo/build/stage/Sadoyo.app/Contents/MacOS/Sadoyo`) kept running
+  through the pass with X Clipboard History off, which leaves its default
+  `Control+S` unregistered, so the Developer bundle's hotkey was not contested.
+- The feature was switched on in the Developer domain only
+  (`featureAvailable.xClipboardHistory=1`, `xClipboardEnabled=1`), the Developer
+  process was seen running from the worktree bundle, and at the end of the pass
+  the process was stopped and both keys were deleted. No
+  `~/Library/Application Support/com.sadoyo.app.dev` folder was created, so the
+  pass stored no copy of the user's clipboard.
+- Final commands on the finished tree: `./build.sh --test-suite=x-clipboard`
+  printed `x-clipboard: OK (45 checks)`; `./build.sh --dev` printed
+  `✓ Bundle ready: build/stage.noindex/Sadoyo (Developer).app`;
+  `.../Contents/MacOS/SadoyoDeveloper --selftest` printed `SELFTEST OK` and
+  exited 0, with the bundle's binary newer than every source it was built from.
+- Blocked, and stated as blocked: the macOS GUI session is locked, and every
+  capture is refused — `Screen capture is unavailable while the macOS GUI
+  session is locked`. The panel was therefore never seen on screen. The chips
+  being clicked, the card menu being opened, pin, `Top`, `Remove from Top`, the
+  path rows, the range and selection pastes, and the cancel of a chain are all
+  unproven visually on this machine on this pass. Peekaboo 4.5.0 reports Screen
+  Recording, Accessibility, and Event Synthesizing granted, so the block is the
+  locked session, not the permissions.
+- Measured instead: `./build.sh --test-suite=x-clipboard` reproduces and answers
+  the report. The panel's paging is driven against a store that answers late — a
+  page asked for under one scope and answered under another, a `Load more`
+  pressed just before a scope change — which is how a Text list carrying pictures
+  is produced, and then prevented. The scopes are measured over an index written
+  and read by the store's own encoder: Text holds only the text copies, Images
+  only the pictures, All every card once newest-copy first, Pinned leads with the
+  card promoted by `Top`, and a search narrows a scope without mixing kinds into
+  it.
+- One thing the suite does not do on this Mac: drive the live store's own queue.
+  A fixture that appended through `XClipboardStore.append` and read it back with
+  `load` answered nothing in any shape tried, on a suite log that carries
+  `sandbox_extension_consume failed: 1 (Operation not permitted)` on its every
+  line — the private-file machinery a command-line test binary reaches is refused
+  here, so the store's queue never finishes. The suite therefore tests the
+  store's encoding, the path of a day's index, and the three steps its read is
+  made of (`matches → orderedForScope → page`) over the store's own bytes, and
+  leaves `append`, `setPinned`, `setTopMarked`, `imagePath` and `load` to the app,
+  where those same calls have run against a real store of 67 records.
+
+- `./build.sh --test` on the same tree: every suite passes except seven, and none
+  of them names X Clipboard code. `repository` fails three checks in files this
+  change did not touch (`SelectionToolbarStrings.swift:585,769` typewriter
+  apostrophes, `NotchComponents.swift` missing `NotchSectionMark`, French
+  punctuation in `SpotifyAdMuterStrings.swift` and `VimKeyboardStrings.swift`) —
+  each of those files is unmodified in the working tree, so the checks fail at the
+  commit as it was handed over. `localization` fails two checks, both
+  `selectionToolbar` em-dashes in `panelFooter`, in Russian and Ukrainian. The
+  rest (`notch`, `splash island activity`, `dock-autohide`, `switcher`) are
+  geometry and pointer suites of the island, the Dock and the window switcher,
+  with no X Clipboard source in their build. This worktree is shared: a second
+  session was committing to it during the pass (`b4bf09ed`, `ffdb8f5e` and the
+  work in progress), so a suite that is not this feature's can move underneath a
+  run.
+
 ## Not verified live
 
 - Persistence of the X Clipboard store. During the pass no `x-clipboard-history`
@@ -129,6 +213,14 @@ the floating selection toolbar.
   pin folder, and the retention sweep are unproven on a real Mac; the panel
   served the session's items. Pinned entries, search on Enter, paste by click,
   the sequential chain, and its cancel path were not exercised.
+- The card menu added on 2026-12-07 was never opened on screen, because the
+  session was locked: `Preview`, `Paste from Current to First`, `Top`,
+  `Remove from Top`, `Select`, `Paste All Selected` in the two orders, `Paste
+  Path`, `Copy Path`, the path variants of the range and the selection, and the
+  header's `Select All` are all suite-verified and unverified live. So is the
+  visible effect of the filter fix — that the Text list holds no picture and the
+  Images list no sentence — and the writing of a promoted pin into
+  `pinned/pinned-history.json` on a real launch.
 - The selection toolbar: the drag that reveals the pill, Copy, Open Link, the web
   search sources, replace mode, and any AI provider call. A provider call needs a
   reachable OpenAI-compatible endpoint supplied by the user.
