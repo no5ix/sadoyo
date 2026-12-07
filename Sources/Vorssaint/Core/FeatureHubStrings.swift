@@ -127,7 +127,7 @@ struct FeatureHubStrings {
     let onboardingOtherPermissionsCaption: String
     // Uninstalling the Dynamic Island while extensions of it are installed
     let notchUninstallTitle: String
-    let notchUninstallMessageFormat: String   // "…: %@. …", the installed extensions' names
+    let notchUninstallMessageFormat: String   // "…: %@. …", the installed extensions’ names
     let notchUninstallWithExtensions: String
     let notchUninstallKeepExtensions: String
     // Installed features never turned on, offered for uninstalling together
