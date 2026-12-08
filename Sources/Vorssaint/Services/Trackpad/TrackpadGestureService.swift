@@ -22,7 +22,7 @@ import Foundation
 /// cancels the pending single-tap action before the shortcut is sent.
 ///
 /// System Settings → Trackpad decides when macOS reports `smartMagnify`
-—/// (two-finger Smart Zoom) and `rotate` (two fingers circling). When the
+/// (two-finger Smart Zoom) and `rotate` (two fingers circling). When the
 /// Look Up remapping is enabled, Vorssaint replaces Smart Zoom with the
 /// standard Control-Command-D lookup shortcut. Apple's full Look Up & Data
 /// Detectors gesture remains the native three-finger tap or Force Click.
