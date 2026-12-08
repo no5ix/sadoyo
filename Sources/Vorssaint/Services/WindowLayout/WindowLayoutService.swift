@@ -2518,22 +2518,7 @@ final class WindowLayoutService: ObservableObject {
 
     private func gestureTarget(at point: CGPoint,
                                requiresResize: Bool) -> WindowGestureTarget? {
-        // CGEvent and Accessibility have differed in their vertical screen
-        // origin on some multi-display arrangements. Try the native event
-        // point first, then its main-display top-left equivalent; accept a
-        // hit only when the returned window frame contains that exact point.
-        let candidates = [
-            point,
-            CGPoint(x: point.x, y: menuBarScreenTopY - point.y),
-        ]
-        var previous: CGPoint?
-        for candidate in candidates where candidate != previous {
-            previous = candidate
-            if let target = gestureTarget(atAXPoint: candidate, requiresResize: requiresResize) {
-                return target
-            }
-        }
-        return nil
+        gestureTarget(atAXPoint: point, requiresResize: requiresResize)
     }
 
     private func gestureTarget(atAXPoint point: CGPoint,
