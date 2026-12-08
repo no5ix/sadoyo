@@ -140,6 +140,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             evaluate("window.resetMultiSelection && window.resetMultiSelection()")
             evaluate("document.getElementById('clipboard-panel-shell')?.classList.remove('panel-leave')")
             renderPanel()
+            evaluate("window.preparePanelForOpening && window.preparePanelForOpening()")
         }
         installDismissMonitors(for: panel)
     }
@@ -840,6 +841,9 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         renderPanel()
+        // The first presentation loads the document asynchronously; apply
+        // the same fresh-opening state used when reusing the existing WebView.
+        evaluate("window.preparePanelForOpening && window.preparePanelForOpening()")
     }
 
     func windowWillClose(_ notification: Notification) { closePanel(animated: false) }
@@ -1286,6 +1290,16 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
           if(oldArea==='history'&&navState.navIndex>=0){const list=cards();list.forEach((card,i)=>card.classList.toggle('selected',i===navState.navIndex))}
           else clearCardSelection();
         }
+        window.preparePanelForOpening=()=>{
+          // A panel opening is a new browsing session: never carry a previous
+          // date/pinned scope, content-type filter, query or keyboard target.
+          scope='';kind='all';query='';search.value='';
+          document.querySelectorAll('[data-scope]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.scope==='')));
+          document.querySelectorAll('[data-kind]').forEach(button=>button.setAttribute('aria-pressed','false'));
+          navState.navIndex=-1;navState.lastCardIndex=-1;navState.uid=null;
+          navState.area='search';navState.filterIndex=0;navState.lastFilterIndex=0;
+          clearCardSelection();focusSearch();
+        };
         items.addEventListener('focus',()=>{const list=cards();if(list.length){const index=Math.max(0,Math.min(list.length-1,navState.lastCardIndex));list.forEach((card,i)=>card.classList.toggle('selected',i===index))}});
         items.addEventListener('blur',clearCardSelection);
         document.addEventListener('focusin',e=>{
