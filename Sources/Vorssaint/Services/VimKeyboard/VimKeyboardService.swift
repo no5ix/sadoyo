@@ -274,10 +274,7 @@ final class VimKeyboardService: ObservableObject {
         }
         // Preserve mappings owned by other tools/features, but refuse to take
         // over any of the four source keys this remap needs.
-        let ourSources = VimKeyboardSupport.modifierRemap.map(\.source)
-        if existing.contains(where: { mapping in
-            ourSources.contains(mapping.source) && !VimKeyboardSupport.modifierRemap.contains(mapping)
-        }) {
+        if VimKeyboardSupport.hasMappingConflict(existing) {
             publish(generation: generation) { self.mappingFailure = .foreignMapping }
             return
         }
