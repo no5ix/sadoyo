@@ -296,13 +296,9 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
 
         switch gesture.type {
         case .smartMagnify:
-            guard switched.contains(.middleClick) else { return Unmanaged.passUnretained(event) }
-            // The double-tap means "middle click" only in the open middle of a
-            // screen; near an edge the user is at the corners, not at a window.
-            guard zone(for: event.location) == .open else { return Unmanaged.passUnretained(event) }
-            useTrackpadDoubleTap(at: event.location)
-            // The system's own Look Up popover must not open behind the click.
-            return nil
+            // Keep macOS's native Look Up & Data Detectors gesture intact.
+            // Trackpad gestures must not reinterpret it as a middle click.
+            return Unmanaged.passUnretained(event)
         case .rotate:
             let handlesRotation = switched.contains(.closeWindow) || switched.contains(.quitApplication)
             guard handlesRotation else { return Unmanaged.passUnretained(event) }
@@ -362,15 +358,16 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
         for fingers in armed.sorted() {
             var accumulator = doubleTapAccumulators[fingers]
                 ?? TrackpadGestureSupport.DoubleTapAccumulator(fingers: fingers)
-            let secondTapBegan = fingers == 4 && fingerCount == fingers
+            let secondTapBegan = fingerCount == fingers
                 && accumulator.hasPendingFirstTap(at: now)
             let outcome = accumulator.consume(fingerCount: fingerCount, geometry: geometry, at: now)
             doubleTapAccumulators[fingers] = accumulator
             if secondTapBegan {
-                // The pending four-finger single tap must not open the wheel
-                // underneath the second half of a double tap.
+                // The first tap is held until this recognizer knows whether a
+                // second tap is coming. Cancel both deferred single-tap actions.
                 DispatchQueue.main.async {
                     MiddleClickService.shared.cancelPendingRadialMenuTap()
+                    MiddleClickService.shared.cancelPendingMiddleTap()
                 }
             }
             if outcome == .fired {
