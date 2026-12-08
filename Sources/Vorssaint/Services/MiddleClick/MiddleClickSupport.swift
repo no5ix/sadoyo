@@ -52,7 +52,7 @@ enum MiddleClickSupport {
     static func actionForClick(fingerCount: Int,
                                frameAge: TimeInterval,
                                settledFor: TimeInterval,
-                               pressureDetected: Bool,
+                               physicalPressDetected: Bool,
                                sinceLastTransformEnd: TimeInterval?) -> MiddleClickClickAction {
         if shouldSwallowReleaseBounce(fingerCount: fingerCount,
                                       sinceLastTransformEnd: sinceLastTransformEnd) {
@@ -65,7 +65,7 @@ enum MiddleClickSupport {
            sinceLastTransformEnd < repeatGuard {
             return .swallow
         }
-        guard settledFor >= minimumSettle, pressureDetected else { return .passThrough }
+        guard settledFor >= minimumSettle, physicalPressDetected else { return .passThrough }
         return .transform
     }
 
