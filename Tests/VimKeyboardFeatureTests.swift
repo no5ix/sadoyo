@@ -209,17 +209,24 @@ enum VimKeyboardFeatureTests {
     private static func testRemap(_ suite: TestSuite) {
         let remap = VimKeyboardSupport.modifierRemap
         suite.expect(remap.count == 4, "the remap moves four keys, as configured")
-        suite.expect(remap.contains(SuperKeyMapping(source: 0xFF, destination: 0xE0)),
-                     "Caps Lock becomes Left Control")
-        suite.expect(remap.contains(SuperKeyMapping(source: 0xE3, destination: 0xE1))
-                        && remap.contains(SuperKeyMapping(source: 0xE1, destination: 0xE2))
-                        && remap.contains(SuperKeyMapping(source: 0xE2, destination: 0xE3)),
+        suite.expect(remap.contains(SuperKeyMapping(source: 0x700000039, destination: 0x7000000E0)),
+                     "Caps Lock becomes Left Control using complete HID usages")
+        suite.expect(remap.contains(SuperKeyMapping(source: 0x7000000E3, destination: 0x7000000E1))
+                        && remap.contains(SuperKeyMapping(source: 0x7000000E1, destination: 0x7000000E2))
+                        && remap.contains(SuperKeyMapping(source: 0x7000000E2, destination: 0x7000000E3)),
                      "the three left-hand modifiers rotate, in the original's direction")
         suite.expect(VimKeyboardSupport.owns(remap), "the feature recognizes its own table")
-        suite.expect(!VimKeyboardSupport.owns([SuperKeyMapping(source: 0xE0, destination: 0xFF)]),
+        suite.expect(!VimKeyboardSupport.owns([SuperKeyMapping(source: 0x7000000E0, destination: 0x700000039)]),
                      "a swap this feature does not write is not reported as ours")
 
-        let foreign = [SuperKeyMapping(source: 0x00, destination: 0xE0)]
+        let foreign = [SuperKeyMapping(source: 0x700000005, destination: 0x700000006)]
+        suite.expect(!VimKeyboardSupport.hasMappingConflict(foreign),
+                     "an unrelated HID mapping can coexist with the Vim remap")
+        suite.expect(VimKeyboardSupport.hasMappingConflict([
+                        SuperKeyMapping(source: VimKeyboardSupport.capsLockUsage,
+                                        destination: VimKeyboardSupport.leftOptionUsage)
+                     ]),
+                     "another mapping on a required source key is a conflict")
         suite.expect(VimKeyboardSupport.mappingsAfterRemovingOurs(foreign + remap) == foreign,
                      "clearing removes this feature's rows and leaves another tool's alone")
         suite.expect(VimKeyboardSupport.mappingsWithOurs(foreign) == foreign + remap,
