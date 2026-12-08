@@ -46,9 +46,10 @@ enum MiddleClickSupport {
         return true
     }
 
-    /// Decides what an incoming press becomes. Only a settled three-finger
-    /// press counts; taps, swipes and resting fingers must never click. The
-    /// settle guard keeps the beginning of a three-finger drag with macOS.
+    /// Identifies a physical press candidate. The service withholds its
+    /// primary down until the event stream resolves it: a native drag restores
+    /// the primary sequence, while a release without a drag emits one middle
+    /// click. The settle guard excludes touchdown-generated tap-to-clicks.
     static func actionForClick(fingerCount: Int,
                                frameAge: TimeInterval,
                                settledFor: TimeInterval,
