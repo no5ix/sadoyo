@@ -34,18 +34,6 @@ enum MiddleClickSupport {
     /// repeated-click guard so a deliberate follow-up click is not lost.
     static let releaseBounceGuard: TimeInterval = 0.15
 
-    /// Physical presses need a larger movement dead zone than light taps:
-    /// tiny centroid shifts while the fingers settle are normal and must not
-    /// turn an intended middle click into a native left click.
-    static let physicalDragMovementLimit: Float = 0.06
-
-    /// A drag can cross its movement threshold after the physical press has
-    /// already been seen. In that case the service rolls the middle down back
-    /// into the original primary drag sequence.
-    static func shouldRestorePrimaryDrag(maxMovement: Float) -> Bool {
-        maxMovement > physicalDragMovementLimit
-    }
-
     /// A trackpad may emit a second primary click as the contacts release.
     /// Suppress that release-generated click even when the fingers have
     /// already lifted and the current contact count is no longer three.
@@ -64,18 +52,12 @@ enum MiddleClickSupport {
     static func actionForClick(fingerCount: Int,
                                frameAge: TimeInterval,
                                settledFor: TimeInterval,
-                               maxMovement: Float,
-                               maxSpreadChange: Float,
-                               positionUnavailable: Bool,
                                sinceLastTransformEnd: TimeInterval?) -> MiddleClickClickAction {
         if shouldSwallowReleaseBounce(fingerCount: fingerCount,
                                       sinceLastTransformEnd: sinceLastTransformEnd) {
             return .swallow
         }
-        guard fingerCount == 3, frameAge >= 0, frameAge <= fingerFreshness,
-              !positionUnavailable,
-              maxMovement <= physicalDragMovementLimit,
-              maxSpreadChange <= tapSpreadChangeLimit else {
+        guard fingerCount == 3, frameAge >= 0, frameAge <= fingerFreshness else {
             return .passThrough
         }
         if let sinceLastTransformEnd, sinceLastTransformEnd >= 0,
