@@ -130,6 +130,16 @@ enum VimKeyboardSupport {
         existing.filter { !modifierRemap.contains($0) }
     }
 
+    /// A different mapping on one of our source keys would make the result
+    /// ambiguous, so it must be left untouched and reported as a conflict.
+    /// Unrelated mappings are safe to preserve.
+    static func hasMappingConflict(_ existing: [SuperKeyMapping]) -> Bool {
+        let sources = modifierRemap.map(\\.source)
+        return existing.contains { mapping in
+            sources.contains(mapping.source) && !modifierRemap.contains(mapping)
+        }
+    }
+
     /// The table with this feature's entries added, and this feature's older
     /// entries replaced. Applied to what `hidutil` reports, so a Super Key
     /// mapping on the same keyboard survives, and switching the source twice
