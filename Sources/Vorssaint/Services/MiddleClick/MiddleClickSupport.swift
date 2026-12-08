@@ -34,11 +34,16 @@ enum MiddleClickSupport {
     /// repeated-click guard so a deliberate follow-up click is not lost.
     static let releaseBounceGuard: TimeInterval = 0.15
 
+    /// Physical presses need a larger movement dead zone than light taps:
+    /// tiny centroid shifts while the fingers settle are normal and must not
+    /// turn an intended middle click into a native left click.
+    static let physicalDragMovementLimit: Float = 0.06
+
     /// A drag can cross its movement threshold after the physical press has
     /// already been seen. In that case the service rolls the middle down back
     /// into the original primary drag sequence.
     static func shouldRestorePrimaryDrag(maxMovement: Float) -> Bool {
-        maxMovement > tapMovementLimit
+        maxMovement > physicalDragMovementLimit
     }
 
     /// A trackpad may emit a second primary click as the contacts release.
@@ -69,7 +74,7 @@ enum MiddleClickSupport {
         }
         guard fingerCount == 3, frameAge >= 0, frameAge <= fingerFreshness,
               !positionUnavailable,
-              maxMovement <= tapMovementLimit,
+              maxMovement <= physicalDragMovementLimit,
               maxSpreadChange <= tapSpreadChangeLimit else {
             return .passThrough
         }
