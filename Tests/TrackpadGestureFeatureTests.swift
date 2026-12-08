@@ -172,10 +172,21 @@ enum TrackpadGestureFeatureTests {
     // MARK: - Middle-click versus three-finger drag
 
     private static func testMiddleClickArbitration(_ suite: TestSuite) {
-        suite.expect(!MiddleClickSupport.shouldRestorePrimaryDrag(maxMovement: 0.02),
-                     "a stationary three-finger press remains a middle click")
-        suite.expect(MiddleClickSupport.shouldRestorePrimaryDrag(maxMovement: 0.031),
-                     "movement beyond the tap threshold restores the native three-finger drag")
+        suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3,
+                                                       frameAge: 0.01,
+                                                       settledFor: 0.05,
+                                                       sinceLastTransformEnd: nil) == .transform,
+                     "a settled three-finger physical press is held for click-versus-drag arbitration")
+        suite.expect(MiddleClickSupport.actionForClick(fingerCount: 2,
+                                                       frameAge: 0.01,
+                                                       settledFor: 0.05,
+                                                       sinceLastTransformEnd: nil) == .passThrough,
+                     "a non-three-finger press remains native")
+        suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3,
+                                                       frameAge: 0.30,
+                                                       settledFor: 0.05,
+                                                       sinceLastTransformEnd: nil) == .passThrough,
+                     "stale contact data never transforms an unrelated click")
 
         suite.expect(MiddleClickSupport.shouldSwallowReleaseBounce(fingerCount: 0,
                                                                    sinceLastTransformEnd: 0.05),
@@ -188,15 +199,12 @@ enum TrackpadGestureFeatureTests {
                      "a deliberate follow-up click outside the short bounce window is not swallowed")
         suite.expect(!MiddleClickSupport.shouldSwallowReleaseBounce(fingerCount: 3,
                                                                     sinceLastTransformEnd: 0.05),
-                     "the active three-finger press still uses the normal click arbitration")
+                     "the active three-finger press still uses normal click arbitration")
         suite.expect(MiddleClickSupport.actionForClick(fingerCount: 0,
                                                        frameAge: 0,
                                                        settledFor: 0,
-                                                       maxMovement: 0,
-                                                       maxSpreadChange: 0,
-                                                       positionUnavailable: false,
                                                        sinceLastTransformEnd: 0.05) == .swallow,
-                     "a release-generated left click is swallowed after the fingers lift")
+                     "a release-generated primary click is swallowed after the fingers lift")
     }
 
     // MARK: - Maximizing a window at launch
