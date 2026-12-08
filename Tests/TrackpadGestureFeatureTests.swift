@@ -292,9 +292,13 @@ enum TrackpadGestureFeatureTests {
 
         // The native contact stream releases fingers in separate frames. Both
         // finger counts must survive that normal staggered release.
-        var staggered = TrackpadGestureSupport.DoubleTapAccumulator(fingers: 4)
-        suite.expect(staggeredTap(&staggered, fingers: 4, start: 0, duration: 0.16) == .firstTap
-                        && staggeredTap(&staggered, fingers: 4, start: 0.25, duration: 0.16) == .fired,
+        var staggeredThree = TrackpadGestureSupport.DoubleTapAccumulator(fingers: 3)
+        suite.expect(staggeredTap(&staggeredThree, fingers: 3, start: 0, duration: 0.16) == .firstTap
+                        && staggeredTap(&staggeredThree, fingers: 3, start: 0.25, duration: 0.16) == .fired,
+                     "a three-finger double tap survives one-by-one finger release")
+        var staggeredFour = TrackpadGestureSupport.DoubleTapAccumulator(fingers: 4)
+        suite.expect(staggeredTap(&staggeredFour, fingers: 4, start: 0, duration: 0.16) == .firstTap
+                        && staggeredTap(&staggeredFour, fingers: 4, start: 0.25, duration: 0.16) == .fired,
                      "a four-finger double tap survives one-by-one finger release")
 
         // The pair: the first tap waits, the second one inside the gap fires.
@@ -334,9 +338,8 @@ enum TrackpadGestureFeatureTests {
         suite.expect(tap(&taps, fingers: 3, start: 0, duration: 0.12, spreadChange: 0.2) == .notATap,
                      "a pinch is not a tap")
 
-        // A fifth finger on a four-finger gesture, and a finger lifting out of a
-        // three-finger one: in both cases the fingers on the pad are not the
-        // gesture's count, so nothing is recognized.
+        // An extra finger invalidates the gesture. A partial lift is normal,
+        // but a finger that rejoins after the lift begins is not a clean tap.
         taps.reset()
         suite.expect(tap(&taps, fingers: 3, start: 0, duration: 0.12) == .firstTap,
                      "first tap before the extra finger")
