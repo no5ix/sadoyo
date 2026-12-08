@@ -44,9 +44,12 @@ enum WindowStageManagerTests {
                 && abs(dockRightRTL.minX - reservedWidth) < 0.01,
                      "right-to-left desktops use the right strip unless the Dock occupies that side")
         suite.expect(adjusted() == reserved,
-                     "an obscured Stage Manager strip still receives the same fixed reservation")
-        suite.expect(adjusted() == reserved,
-                     "the reserved width does not depend on other visible windows")
+                     "the reserved width does not depend on Stage Manager animation or visible windows")
+        let partiallyInset = CGRect(x: 20, y: 48, width: 1420, height: 827)
+        let completedInset = adjusted(visibleFrame: partiallyInset)
+        suite.expect(abs(completedInset.minX - reservedWidth) < 0.01
+                && abs(completedInset.width - reserved.width) < 0.01,
+                     "only the missing portion is added when the system has already inset the display")
         let neighbour = screen.offsetBy(dx: -1920, dy: 1080)
         let neighbourVisible = visible.offsetBy(dx: -1920, dy: 1080)
         let neighbourReserved = adjusted(screenFrame: neighbour, visibleFrame: neighbourVisible)
