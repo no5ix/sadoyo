@@ -949,6 +949,8 @@ private struct SelectionToolbarView: View {
     let onDismiss: () -> Void
     let onAction: (String) -> Void
 
+    @State private var hoveredActions: Set<String> = []
+
     private struct ToolbarButton: Identifiable { let icon: String; let title: String; let action: String; var id: String { action } }
     private let groups: [[ToolbarButton]] = [
         [
@@ -984,9 +986,17 @@ private struct SelectionToolbarView: View {
                     }
                     ForEach(groups[groupIndex]) { item in
                         Button { onAction(item.action) } label: {
-                            Text(item.icon).font(.system(size: 18)).frame(width: 30, height: 31)
+                            Text(item.icon)
+                                .font(.system(size: 18))
+                                .frame(width: 30, height: 31)
+                                .background(hoveredActions.contains(item.action) ? Color.primary.opacity(0.14) : .clear,
+                                            in: RoundedRectangle(cornerRadius: 6))
                         }
                         .buttonStyle(.plain)
+                        .onHover { hovering in
+                            if hovering { hoveredActions.insert(item.action) }
+                            else { hoveredActions.remove(item.action) }
+                        }
                         .help(item.title)
                     }
                 }
