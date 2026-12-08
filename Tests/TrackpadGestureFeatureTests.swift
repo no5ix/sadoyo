@@ -189,6 +189,14 @@ enum TrackpadGestureFeatureTests {
         suite.expect(!MiddleClickSupport.shouldSwallowReleaseBounce(fingerCount: 3,
                                                                     sinceLastTransformEnd: 0.05),
                      "the active three-finger press still uses the normal click arbitration")
+        suite.expect(MiddleClickSupport.actionForClick(fingerCount: 0,
+                                                       frameAge: 0,
+                                                       settledFor: 0,
+                                                       maxMovement: 0,
+                                                       maxSpreadChange: 0,
+                                                       positionUnavailable: false,
+                                                       sinceLastTransformEnd: 0.05) == .swallow,
+                     "a release-generated left click is swallowed after the fingers lift")
     }
 
     // MARK: - Maximizing a window at launch
