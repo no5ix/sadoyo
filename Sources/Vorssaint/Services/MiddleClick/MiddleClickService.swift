@@ -109,6 +109,8 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     private var tapPositionUnavailable = false
     /// A four-finger radial-menu tap waits briefly so a second tap can claim it.
     private var radialMenuTapGeneration = 0
+    /// A three-finger middle-click waits briefly when the same fingers may complete a shortcut.
+    private var middleTapGeneration = 0
 
     private init() {
         // Multitouch callbacks and the filter tap belong only to the login
@@ -327,7 +329,8 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                     self?.scheduleRadialMenuTap(doubleTapMayFollow: doubleTapEnabled)
                 }
             } else {
-                postMiddleTap()
+                let doubleTapMayFollow = stateLock.withLock { yieldedTapFingers.contains(firedFingers) }
+                scheduleMiddleTap(doubleTapMayFollow: doubleTapMayFollow)
             }
         }
     }
@@ -349,6 +352,22 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
 
     func cancelPendingRadialMenuTap() {
         radialMenuTapGeneration += 1
+    }
+
+    /// Defers a single middle-click only when a configured double tap may follow.
+    /// The second tap cancels it before the shortcut is sent.
+    private func scheduleMiddleTap(doubleTapMayFollow: Bool) {
+        middleTapGeneration += 1
+        let generation = middleTapGeneration
+        let delay = doubleTapMayFollow ? TrackpadGestureSupport.doubleTapMaxGap + 0.08 : 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.middleTapGeneration == generation else { return }
+            self.postMiddleTap()
+        }
+    }
+
+    func cancelPendingMiddleTap() {
+        middleTapGeneration += 1
     }
 
     /// The tap candidate's life, under `stateLock`: born when the chosen
