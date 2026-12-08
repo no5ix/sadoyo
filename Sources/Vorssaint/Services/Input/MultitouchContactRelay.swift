@@ -292,29 +292,29 @@ enum MultitouchBridge {
     private static let touchStride = 96
     private static let touchPositionXOffset = 32
     private static let touchPositionYOffset = 36
-    /// In the canonical record, +48 is the instantaneous contact-size signal;
-    /// +52 is cumulative pressure and must not be used as a press threshold.
-    private static let touchSizeOffset = 48
-    static let physicalPressSizeThreshold: Float = 1.0
+    /// MTTouch layout: +48 is total capacitance, +52 is pressure.
+    /// The upstream MiddleClick investigation specifically recommends pressure
+    /// >= 1 to distinguish a physical press from macOS's three-finger drag.
+    private static let touchPressureOffset = 52
+    static let physicalPressPressureThreshold: Float = 1.0
 
-    /// The size field is a contact-area proxy. Keep its range check and threshold
-    /// in one pure rule so the recognition boundary can be regression-tested.
-    static func contactSizeIndicatesPhysicalPress(_ size: Float) -> Bool {
-        size.isFinite && size >= physicalPressSizeThreshold && size <= 3
+    /// Keep the pressure boundary in one pure rule so it can be regression-tested.
+    static func pressureIndicatesPhysicalPress(_ pressure: Float) -> Bool {
+        pressure.isFinite && pressure >= physicalPressPressureThreshold && pressure <= 10
     }
 
-    /// Read contact size from each of the three MTTouch records. Invalid or
+    /// Read pressure from each of the three MTTouch records. Invalid or
     /// implausible values fail closed so an unknown layout cannot steal clicks.
     static func hasPhysicalPress(touches: UnsafeMutableRawPointer?, count: Int) -> Bool {
         guard let touches, count == 3 else { return false }
-        var maximumSize: Float = 0
+        var maximumPressure: Float = 0
         for index in 0..<count {
             let base = touches.advanced(by: index * touchStride)
-            let size = base.loadUnaligned(fromByteOffset: touchSizeOffset, as: Float.self)
-            guard size.isFinite, size >= 0, size <= 3 else { return false }
-            maximumSize = max(maximumSize, size)
+            let pressure = base.loadUnaligned(fromByteOffset: touchPressureOffset, as: Float.self)
+            guard pressure.isFinite, pressure >= 0, pressure <= 10 else { return false }
+            maximumPressure = max(maximumPressure, pressure)
         }
-        return contactSizeIndicatesPhysicalPress(maximumSize)
+        return pressureIndicatesPhysicalPress(maximumPressure)
     }
 
     /// Centroid plus spread (mean distance of the touches from the centroid):
