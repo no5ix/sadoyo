@@ -1,0 +1,321 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Sadoyo
+
+import AppKit
+import SwiftUI
+
+/// Native SwiftUI presentation for the legacy Sux clipboard-history store.
+/// The service remains the single owner of persistence and pasteboard behavior.
+struct SuxClipboardHistoryPanelView: View {
+    @ObservedObject var service: SuxClipboardHistoryService
+    @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var searchFocused: Bool
+    @State private var searchText = ""
+    @State private var previewEntry: SuxClipboardHistoryService.Entry?
+
+    private let columns = [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            ScrollView {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+                    ForEach(service.nativeDisplayedEntries) { entry in
+                        entryCard(entry)
+                    }
+                    if service.visibleEntries.isEmpty {
+                        Text("No clipboard items")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 120)
+                            .gridCellColumns(columns.count)
+                    }
+                }
+                .padding(12)
+            }
+            .scrollIndicators(.automatic)
+            footer
+        }
+        .frame(minWidth: 600, minHeight: 480)
+        .background(.regularMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(.primary.opacity(0.10), lineWidth: 1)
+        }
+        .onAppear {
+            searchText = ""
+            DispatchQueue.main.async {
+                searchFocused = true
+            }
+        }
+        .onExitCommand {
+            if previewEntry != nil { previewEntry = nil }
+            else { service.nativePerform("close") }
+        }
+        .sheet(item: $previewEntry) { entry in
+            preview(entry)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Text("Clipboard History")
+                    .font(.system(size: 14, weight: .semibold))
+                    .textSelection(.disabled)
+                Spacer()
+                Button {
+                    service.nativePerform("clearAll")
+                } label: {
+                    Label("Clear All", systemImage: "trash")
+                }
+                .tint(.red)
+                .buttonStyle(.borderless)
+                Button {
+                    service.nativePerform("reloadSoftware")
+                } label: {
+                    Label("Restart", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                Button {
+                    service.nativePerform("close")
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.plain)
+                .help("Close clipboard history")
+            }
+
+            TextField("Search clipboard history here... Press Enter to search.", text: $searchText)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 9)
+                .background(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055), in: RoundedRectangle(cornerRadius: 9))
+                .focused($searchFocused)
+                .onSubmit {
+                    service.nativeSearch(searchText)
+                }
+                .onKeyPress(.escape) {
+                    if !searchText.isEmpty {
+                        searchText = ""
+                        service.nativeSearch("")
+                        return .handled
+                    }
+                    service.nativePerform("close")
+                    return .handled
+                }
+
+            ScrollView(.horizontal) {
+                HStack(spacing: 7) {
+                    filterButton("Pinned", icon: "pin.fill") { service.nativeSetScope("pinned") }
+                    filterButton("All") { service.nativeSetScope("") }
+                    ForEach(service.nativeDateFilters, id: \.key) { date in
+                        filterButton(date.label) { service.nativeSetScope(date.key) }
+                    }
+                    Divider().frame(height: 20)
+                    filterButton("Text") { service.nativeSetKind("text") }
+                    filterButton("Images") { service.nativeSetKind("image") }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
+        .background(.regularMaterial)
+    }
+
+    private func filterButton(_ title: String, icon: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let icon { Image(systemName: icon) }
+                Text(title)
+            }
+            .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Color.primary.opacity(0.075), in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func entryCard(_ entry: SuxClipboardHistoryService.Entry) -> some View {
+        let uid = entry.sourceID ?? entry.id
+        let isSelected = service.selectedIDs.contains(uid)
+        let selectionIndex = service.selectedIDs.firstIndex(of: uid).map { $0 + 1 }
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                Button {
+                    service.nativeToggleSelection(entry)
+                } label: {
+                    Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 15))
+                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Select item")
+                if let selectionIndex {
+                    Text(String(selectionIndex))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 16, alignment: .leading)
+                }
+                Spacer(minLength: 0)
+                Text(entry.displayStamp)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                if service.nativeIsPinned(entry) {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.orange)
+                }
+                if entry.topMarkedAt != nil {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Group {
+                if entry.type == "image" {
+                    imageThumbnail(entry)
+                } else {
+                    Text(entry.content.map { String($0.prefix(350)) } ?? "[Image]")
+                        .font(.system(size: 13))
+                        .lineSpacing(3)
+                        .lineLimit(6)
+                        .frame(maxWidth: .infinity, minHeight: 70, alignment: .topLeading)
+                        .textSelection(.enabled)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
+        }
+        .padding(10)
+        .background(isSelected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.045),
+                    in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(isSelected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.07), lineWidth: 1)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 12))
+        .onTapGesture {
+            service.nativePerform("paste", entry: entry)
+        }
+        .contextMenu {
+            Button("Preview", systemImage: "eye") { previewEntry = entry }
+            Button("Copy", systemImage: "doc.on.doc") { service.nativePerform("copy", entry: entry) }
+            Button(service.nativeIsPinned(entry) ? "Unpin" : "Pin",
+                   systemImage: service.nativeIsPinned(entry) ? "pin.slash" : "pin") {
+                service.nativePerform("pin", entry: entry)
+            }
+            if entry.isPinned {
+                Button("Top", systemImage: "arrow.up") { service.nativePerform("top", entry: entry) }
+                if entry.topMarkedAt != nil {
+                    Button("Remove from Top", systemImage: "arrow.down") {
+                        service.nativePerform("removeTop", entry: entry)
+                    }
+                }
+            }
+            Divider()
+            Button("Paste from Current to First", systemImage: "text.insert") {
+                service.nativePerform("pasteAllFrom", entry: entry)
+            }
+            if entry.type == "image" {
+                Button("Copy Path", systemImage: "doc.on.clipboard") {
+                    service.nativePerform("copyPath", entry: entry)
+                }
+                Button("Paste Path", systemImage: "folder") {
+                    service.nativePerform("pastePath", entry: entry)
+                }
+                Button("Paste Paths from Current to First", systemImage: "photo.stack") {
+                    service.nativePerform("pasteAllFromPaths", entry: entry)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func imageThumbnail(_ entry: SuxClipboardHistoryService.Entry) -> some View {
+        if let path = entry.thumbnailPath ?? entry.imagePath,
+           let image = NSImage(contentsOfFile: path) {
+            Image(nsImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .frame(height: 160)
+                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .onTapGesture { previewEntry = entry }
+        } else {
+            Label("Image unavailable", systemImage: "photo")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 90)
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Text("Tab: navigate · Arrow keys: move · Click: paste · Esc: close")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if !service.selectedIDs.isEmpty {
+                Menu {
+                    Button("Paste Selected") { service.nativePerform("pasteSelected") }
+                    Button("Paste Selected in Selection Order") { service.nativePerform("pasteSelectedOrder") }
+                    Divider()
+                    Button("Paste Selected Paths") { service.nativePerform("pasteSelectedPaths") }
+                    Button("Paste Selected Paths in Selection Order") {
+                        service.nativePerform("pasteSelectedOrderPaths")
+                    }
+                } label: {
+                    Label("Paste \(service.selectedIDs.count)", systemImage: "clipboard")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .menuStyle(.borderlessButton)
+            }
+            Text("\(service.visibleEntries.count) matching items")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            if service.nativeDisplayedEntries.count < service.visibleEntries.count {
+                Button("Load More") { service.nativeLoadMore() }
+                    .font(.system(size: 11, weight: .medium))
+                    .buttonStyle(.borderless)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .background(.regularMaterial)
+    }
+
+    @ViewBuilder
+    private func preview(_ entry: SuxClipboardHistoryService.Entry) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(entry.type == "image" ? "Clipboard Image" : "Clipboard Text")
+                    .font(.headline)
+                Spacer()
+                Button("Close") { previewEntry = nil }
+            }
+            if entry.type == "image", let path = entry.imagePath, let image = NSImage(contentsOfFile: path) {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    Text(entry.content ?? "")
+                        .font(.system(size: 14))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .padding(16)
+        .frame(minWidth: 560, minHeight: 420)
+    }
+}
