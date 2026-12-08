@@ -290,6 +290,13 @@ enum TrackpadGestureFeatureTests {
 
         var taps = TrackpadGestureSupport.DoubleTapAccumulator(fingers: 3)
 
+        // The native contact stream releases fingers in separate frames. Both
+        // finger counts must survive that normal staggered release.
+        var staggered = TrackpadGestureSupport.DoubleTapAccumulator(fingers: 4)
+        suite.expect(staggeredTap(&staggered, fingers: 4, start: 0, duration: 0.16) == .firstTap
+                        && staggeredTap(&staggered, fingers: 4, start: 0.25, duration: 0.16) == .fired,
+                     "a four-finger double tap survives one-by-one finger release")
+
         // The pair: the first tap waits, the second one inside the gap fires.
         suite.expect(tap(&taps, fingers: 3, start: 0, duration: 0.12) == .firstTap,
                      "the first tap of a pair is only the first tap")
@@ -339,8 +346,15 @@ enum TrackpadGestureFeatureTests {
         taps.reset()
         _ = taps.consume(fingerCount: 3, geometry: (center: (x: 0.5, y: 0.5), spread: 0.1), at: 0)
         _ = taps.consume(fingerCount: 2, geometry: (center: (x: 0.5, y: 0.5), spread: 0.1), at: 0.05)
+        suite.expect(taps.consume(fingerCount: 0, geometry: nil, at: 0.10) == .firstTap,
+                     "a normal one-by-one finger release is still a tap")
+
+        taps.reset()
+        _ = taps.consume(fingerCount: 3, geometry: (center: (x: 0.5, y: 0.5), spread: 0.1), at: 0)
+        _ = taps.consume(fingerCount: 2, geometry: (center: (x: 0.5, y: 0.5), spread: 0.1), at: 0.03)
+        _ = taps.consume(fingerCount: 3, geometry: (center: (x: 0.5, y: 0.5), spread: 0.1), at: 0.06)
         suite.expect(taps.consume(fingerCount: 0, geometry: nil, at: 0.10) == .notATap,
-                     "a touch that lost a finger is not a tap")
+                     "a finger that lifts and rejoins invalidates the tap")
 
         // Unreadable touch geometry stands down: a shortcut must never be typed
         // on a touch that was guessed at.
@@ -403,6 +417,26 @@ enum TrackpadGestureFeatureTests {
                                                                 radialMenuTapFingers: 0,
                                                                 trackpadDoubleTapFingers: [3]) == [],
                      "only a single tap that exists and matches the count yields")
+    }
+
+    /// A clean tap whose contacts lift over several frames, as they do on a
+    /// physical trackpad rather than all disappearing in one callback.
+    @discardableResult
+    private static func staggeredTap(_ accumulator: inout TrackpadGestureSupport.DoubleTapAccumulator,
+                                     fingers: Int,
+                                     start: TimeInterval,
+                                     duration: TimeInterval) -> TrackpadDoubleTapOutcome {
+        let geometry = (center: (x: Float(0.5), y: Float(0.5)), spread: Float(0.1))
+        _ = accumulator.consume(fingerCount: fingers, geometry: geometry, at: start)
+        _ = accumulator.consume(fingerCount: fingers, geometry: geometry, at: start + duration * 0.4)
+        if fingers > 1 {
+            for remaining in stride(from: fingers - 1, through: 1, by: -1) {
+                let progress = Double(fingers - remaining) / Double(fingers + 1)
+                _ = accumulator.consume(fingerCount: remaining, geometry: nil,
+                                         at: start + duration * (0.5 + progress * 0.4))
+            }
+        }
+        return accumulator.consume(fingerCount: 0, geometry: nil, at: start + duration)
     }
 
     /// One tap: the fingers land, the pad is watched while they rest, and the
