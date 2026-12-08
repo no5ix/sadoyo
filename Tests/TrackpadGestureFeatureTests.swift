@@ -398,7 +398,6 @@ enum TrackpadGestureFeatureTests {
                                                        positionUnavailable: false,
                                                        systemDragGestureEnabled: false,
                                                        tapFingers: 3,
-                                                       doubleTapArmedFingers: [3]),
                      "a three-finger middle-click tap remains eligible and is deferred for the double tap")
         suite.expect(MiddleClickSupport.tapShouldFire(duration: 0.15, maxMovement: 0.01,
                                                       maxSpreadChange: 0.01,
@@ -407,7 +406,6 @@ enum TrackpadGestureFeatureTests {
                                                       positionUnavailable: false,
                                                       systemDragGestureEnabled: false,
                                                       tapFingers: 4,
-                                                      doubleTapArmedFingers: [3]),
                      "the other finger count keeps its middle-click tap")
         suite.expect(MiddleClickSupport.radialMenuTapFingers(radialMenuWantsTap: true,
                                                              middleClickTapFingers: 0,
