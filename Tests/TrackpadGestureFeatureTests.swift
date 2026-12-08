@@ -180,6 +180,15 @@ enum TrackpadGestureFeatureTests {
                         && !MultitouchBridge.pressureIndicatesPhysicalPress(10.1),
                      "invalid pressure samples fail closed")
 
+        suite.expect(MiddleClickSupport.physicalPressIsFresh(now: 1.05, sampledAt: 1.0),
+                     "a pressure sample immediately before HID mouse-down is accepted")
+        suite.expect(!MiddleClickSupport.physicalPressIsFresh(now: 1.10, sampledAt: 1.0),
+                     "an old pressure spike cannot convert a later three-finger drag")
+        suite.expect(!MiddleClickSupport.physicalPressIsFresh(now: 1.0, sampledAt: 1.01),
+                     "a future pressure timestamp fails closed")
+        suite.expect(MiddleClickSupport.physicalPressArbitrationWait == 0.02,
+                     "HID mouse-down waits only a bounded 20 ms for the raw pressure frame")
+
         // Verify the raw record layout, not only the threshold helper: +48 is
         // total capacitance, while +52 is the pressure field used for clicks.
         let touches = UnsafeMutableRawPointer.allocate(byteCount: 96 * 3,
