@@ -109,7 +109,7 @@ struct SuxClipboardHistoryPanelView: View {
                 HStack(spacing: 7) {
                     filterButton("Pinned", icon: "pin.fill") { service.nativeSetScope("pinned") }
                     filterButton("All") { service.nativeSetScope("") }
-                    ForEach(service.nativeDateFilters, id: \.key) { date in
+                    ForEach(service.nativeDateFilters) { date in
                         filterButton(date.label) { service.nativeSetScope(date.key) }
                     }
                     Divider().frame(height: 20)
@@ -238,7 +238,7 @@ struct SuxClipboardHistoryPanelView: View {
 
     @ViewBuilder
     private func imageThumbnail(_ entry: SuxClipboardHistoryService.Entry) -> some View {
-        if let path = entry.thumbnailPath ?? entry.imagePath,
+        if let path = entry.thumbnailPath,
            let image = NSImage(contentsOfFile: path) {
             Image(nsImage: image)
                 .resizable()
