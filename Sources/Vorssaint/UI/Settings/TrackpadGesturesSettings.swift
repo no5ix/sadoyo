@@ -20,6 +20,7 @@ struct TrackpadGesturesSettings: View {
     @ObservedObject private var middleClick = MiddleClickService.shared
     @ObservedObject private var contacts = MultitouchContactRelay.shared
     @AppStorage(DefaultsKey.trackpadGesturesEnabled) private var enabled = false
+    @AppStorage(DefaultsKey.trackpadGesturesMiddleClickEnabled) private var lookUpEnabled = false
     @AppStorage(DefaultsKey.trackpadGesturesCloseWindowEnabled) private var closeWindowEnabled = false
     @AppStorage(DefaultsKey.trackpadGesturesQuitAppEnabled) private var quitAppEnabled = false
     @AppStorage(DefaultsKey.trackpadGesturesThreeFingerDoubleTapEnabled) private var threeFingerDoubleTapEnabled = false
@@ -47,16 +48,18 @@ struct TrackpadGesturesSettings: View {
                 }
             }
 
-            // Look Up & Data Detectors is a native macOS gesture, not an
-            // app-owned action. Keep it out of the app's gesture switches and
-            // always pass its smartMagnify event through to the frontmost app.
+            // The two-finger double tap normally means Smart Zoom. This
+            // option remaps it to macOS's standard Look Up keyboard shortcut.
             Section {
-                Label(text.middleClick, systemImage: "hand.tap")
-                    .font(.body)
+                Toggle(text.middleClick, isOn: $lookUpEnabled)
+                    .onChange(of: lookUpEnabled) { _, _ in
+                        TrackpadGestureService.shared.syncWithPreferences()
+                    }
                 Text(text.middleClickCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            .disabled(!enabled)
 
             // Every app-owned gesture is opt-in. A circle that closes windows
             // and a circle that quits applications are destructive, so neither
