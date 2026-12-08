@@ -280,6 +280,19 @@ enum TrackpadGestureFeatureTests {
                         && TrackpadGesture.quitApplication.doubleTapFingerCount == nil,
                      "only the double taps carry a finger count")
 
+        let lookupDefaultsName = "com.vorssaint.tests.trackpad-lookup.\\(UUID().uuidString)"
+        let lookupDefaults = UserDefaults(suiteName: lookupDefaultsName)!
+        defer { lookupDefaults.removePersistentDomain(forName: lookupDefaultsName) }
+        lookupDefaults.set(true, forKey: DefaultsKey.trackpadGesturesEnabled)
+        lookupDefaults.set(true, forKey: DefaultsKey.trackpadGesturesMiddleClickEnabled)
+        suite.expect(TrackpadGestureService.enabledGestures(available: true, defaults: lookupDefaults)
+                        .contains(.lookUp),
+                     "the Look Up toggle arms the two-finger Smart Zoom remapping")
+        lookupDefaults.set(false, forKey: DefaultsKey.trackpadGesturesMiddleClickEnabled)
+        suite.expect(!TrackpadGestureService.enabledGestures(available: true, defaults: lookupDefaults)
+                        .contains(.lookUp),
+                     "turning off Look Up leaves the native Smart Zoom gesture alone")
+
         // The numbers are the middle-click tap mode's: two features that
         // disagree about what a tap is would make the pad feel broken.
         suite.expect(TrackpadGestureSupport.doubleTapMaxTapDuration == 0.35
