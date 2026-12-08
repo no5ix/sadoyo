@@ -280,7 +280,7 @@ enum TrackpadGestureFeatureTests {
                         && TrackpadGesture.quitApplication.doubleTapFingerCount == nil,
                      "only the double taps carry a finger count")
 
-        let lookupDefaultsName = "com.vorssaint.tests.trackpad-lookup.\\(UUID().uuidString)"
+        let lookupDefaultsName = "com.vorssaint.tests.trackpad-lookup.\(UUID().uuidString)"
         let lookupDefaults = UserDefaults(suiteName: lookupDefaultsName)!
         defer { lookupDefaults.removePersistentDomain(forName: lookupDefaultsName) }
         lookupDefaults.set(true, forKey: DefaultsKey.trackpadGesturesEnabled)
