@@ -292,6 +292,22 @@ enum MultitouchBridge {
     private static let touchStride = 96
     private static let touchPositionXOffset = 32
     private static let touchPositionYOffset = 36
+    private static let touchPressureOffset = 52
+    static let physicalPressPressureThreshold: Float = 1.0
+
+    /// Read pressure from the canonical 96-byte MTTouch record. Invalid or
+    /// implausible values fail closed so an unknown layout cannot steal clicks.
+    static func hasPhysicalPress(touches: UnsafeMutableRawPointer?, count: Int) -> Bool {
+        guard let touches, count == 3 else { return false }
+        var maximumPressure: Float = 0
+        for index in 0..<count {
+            let base = touches.advanced(by: index * touchStride)
+            let pressure = base.loadUnaligned(fromByteOffset: touchPressureOffset, as: Float.self)
+            guard pressure.isFinite, pressure >= 0, pressure <= 10 else { return false }
+            maximumPressure = max(maximumPressure, pressure)
+        }
+        return maximumPressure >= physicalPressPressureThreshold
+    }
 
     /// Centroid plus spread (mean distance of the touches from the centroid):
     /// the spread is what separates a still tap from a pinch, whose centroid
