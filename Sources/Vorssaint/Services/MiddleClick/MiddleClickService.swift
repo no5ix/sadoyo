@@ -139,6 +139,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         radialMenuTapFingers = radialMenuTap
         yieldedTapFingers = yielded
         resetTapCandidateLocked()
+        resetPressContactLocked()
         stateLock.unlock()
         tapYieldedFingers = yielded
         if SessionActivitySupport.tapShouldRun(
