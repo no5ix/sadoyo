@@ -82,9 +82,7 @@ enum MiddleClickSupport {
                               exceededFingerCount: Bool,
                               buttonPressedDuring: Bool,
                               positionUnavailable: Bool,
-                              systemDragGestureEnabled: Bool,
                               tapFingers: Int,
-                              doubleTapArmedFingers: Set<Int> = [],
                               secondsSinceLastKeyDown: TimeInterval = .infinity) -> Bool {
         guard tapFingers == 3 || tapFingers == 4 else { return false }
         guard !exceededFingerCount, !buttonPressedDuring, !positionUnavailable else { return false }
