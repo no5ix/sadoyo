@@ -304,11 +304,13 @@ enum TrackpadGestureFeatureTests {
         var pendingFour = TrackpadGestureSupport.DoubleTapAccumulator(fingers: 4)
         _ = pendingFour.consume(fingerCount: 4, geometry: (center: (0.5, 0.5), spread: 0.2), at: 0)
         _ = pendingFour.consume(fingerCount: 0, geometry: nil, at: 0.12)
-        suite.expect(pendingFour.hasPendingFirstTap,
+        suite.expect(pendingFour.hasPendingFirstTap(at: 0.20),
                      "the first four-finger tap remains pending during the double-tap gap")
         _ = pendingFour.consume(fingerCount: 4, geometry: (center: (0.5, 0.5), spread: 0.2), at: 0.30)
-        suite.expect(pendingFour.hasPendingFirstTap,
+        suite.expect(pendingFour.hasPendingFirstTap(at: 0.30),
                      "the second four-finger tap can claim the pending first tap")
+        suite.expect(!pendingFour.hasPendingFirstTap(at: 0.50),
+                     "a tap beginning after the gap cannot claim the previous tap")
 
         // The pair: the first tap waits, the second one inside the gap fires.
         suite.expect(tap(&taps, fingers: 3, start: 0, duration: 0.12) == .firstTap,
