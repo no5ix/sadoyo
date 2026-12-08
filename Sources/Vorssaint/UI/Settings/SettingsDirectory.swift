@@ -429,7 +429,7 @@ enum SettingsDirectory {
                 SettingsDirectoryItem(page: .trackpadGestures,
                                       title: FeatureStrings.trackpadGestures(language).section,
                                       icon: "hand.draw",
-                                      keywords: [FeatureStrings.trackpadGestures(language).middleClick,
+                                      keywords: [FeatureStrings.trackpadGestures(language).lookUp,
                                                  FeatureStrings.trackpadGestures(language).closeWindow,
                                                  FeatureStrings.trackpadGestures(language).quitApp]),
                 SettingsDirectoryItem(page: .vimKeyboard,
