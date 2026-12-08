@@ -91,11 +91,13 @@ enum VimKeyboardSupport {
     /// HID usages of the keys the remap moves. These are the codes in a
     /// keyboard report, not virtual key codes: `hidutil` maps report to report,
     /// which is why it reaches every application, loginwindow included.
-    static let capsLockUsage: UInt64 = 0xFF
-    static let leftControlUsage: UInt64 = 0xE0
-    static let leftShiftUsage: UInt64 = 0xE1
-    static let leftOptionUsage: UInt64 = 0xE2
-    static let leftCommandUsage: UInt64 = 0xE3
+    // hidutil expects the complete Keyboard/Keypad usage (page 0x07 plus
+    // the usage ID), not the bare usage byte. These match SuperKeySource.
+    static let capsLockUsage: UInt64 = 0x700000039
+    static let leftControlUsage: UInt64 = 0x7000000E0
+    static let leftShiftUsage: UInt64 = 0x7000000E1
+    static let leftOptionUsage: UInt64 = 0x7000000E2
+    static let leftCommandUsage: UInt64 = 0x7000000E3
 
     /// The mapping the original applies, in its own order:
     ///
