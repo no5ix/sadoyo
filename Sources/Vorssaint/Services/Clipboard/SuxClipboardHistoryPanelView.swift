@@ -15,8 +15,6 @@ struct SuxClipboardHistoryPanelView: View {
     @State private var gridColumnCount = 3
     @State private var previewEntry: SuxClipboardHistoryService.Entry?
 
-    private let columns = [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)]
-
     var body: some View {
         VStack(spacing: 0) {
             header
