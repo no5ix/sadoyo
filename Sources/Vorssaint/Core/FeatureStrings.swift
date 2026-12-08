@@ -1490,6 +1490,9 @@ struct WindowLayoutFeatureStrings {
     let gapMedium: String
     let gapLarge: String
     let gapExtraLarge: String
+    let moveDisplayLeft: String = "Move display and left"
+    let moveDisplayRight: String = "Move display and right"
+    let moveDisplayMax: String = "Move display and max"
 
     static let enUS = WindowLayoutFeatureStrings(
         title: "Window layout",
