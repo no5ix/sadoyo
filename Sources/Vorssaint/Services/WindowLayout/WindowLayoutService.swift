@@ -2518,9 +2518,29 @@ final class WindowLayoutService: ObservableObject {
 
     private func gestureTarget(at point: CGPoint,
                                requiresResize: Bool) -> WindowGestureTarget? {
+        // CGEvent and Accessibility have differed in their vertical screen
+        // origin on some multi-display arrangements. Try the native event
+        // point first, then its main-display top-left equivalent; accept a
+        // hit only when the returned window frame contains that exact point.
+        let candidates = [
+            point,
+            CGPoint(x: point.x, y: menuBarScreenTopY - point.y),
+        ]
+        var previous: CGPoint?
+        for candidate in candidates where candidate != previous {
+            previous = candidate
+            if let target = gestureTarget(atAXPoint: candidate, requiresResize: requiresResize) {
+                return target
+            }
+        }
+        return nil
+    }
+
+    private func gestureTarget(atAXPoint point: CGPoint,
+                               requiresResize: Bool) -> WindowGestureTarget? {
         let system = AXUIElementCreateSystemWide()
-        // No cap here: on the system-wide element a timeout is the default for
-        // every question this process asks, whoever asks it (#938).
+        // No cap here: a timeout on the system-wide element is the default
+        // for every question this process asks, whoever asks it (#938).
         var rawElement: AXUIElement?
         guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &rawElement) == .success,
               let element = rawElement else {
@@ -2552,16 +2572,14 @@ final class WindowLayoutService: ObservableObject {
               app.activationPolicy == .regular,
               let frame = frame(of: window),
               frame.size.width > 80,
-              frame.size.height > 80
+              frame.size.height > 80,
+              CGRect(origin: frame.origin, size: frame.size).contains(point)
         else {
             return focusedWindowGestureTarget(at: point, requiresResize: requiresResize)
         }
         return WindowGestureTarget(window: window, app: app, frame: frame)
     }
 
-    /// Some applications return an AX element at the pointer without its
-    /// AXWindow/AXTopLevelUIElement relation. Fall back to the frontmost
-    /// focused window only when the pointer is actually inside its AX frame.
     private func focusedWindowGestureTarget(at point: CGPoint,
                                             requiresResize: Bool) -> WindowGestureTarget? {
         guard let target = focusedTarget(for: .center),
