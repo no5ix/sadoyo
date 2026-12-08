@@ -226,6 +226,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         lastFrameUptime = 0
         fingerCountSince = 0
         resetTapCandidateLocked()
+        resetPressContactLocked()
         stateLock.unlock()
         isRunning = false
         touchDeviceMissing = false
