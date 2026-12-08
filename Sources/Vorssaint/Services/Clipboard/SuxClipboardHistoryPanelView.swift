@@ -24,7 +24,7 @@ struct SuxClipboardHistoryPanelView: View {
                 let count = max(1, Int((geometry.size.width + 12) / 242))
                 ScrollViewReader { proxy in
                     ScrollView {
-                        Color.clear.frame(height: 0).id("clipboard-top")
+                        Color.clear.frame(height: 1).id("clipboard-top")
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: count),
                               alignment: .leading, spacing: 12) {
                         ForEach(service.nativeDisplayedEntries) { entry in
@@ -236,15 +236,9 @@ struct SuxClipboardHistoryPanelView: View {
         let selectionIndex = service.selectedIDs.firstIndex(of: uid).map { $0 + 1 }
         return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 6) {
-                Button {
-                    service.nativeToggleSelection(entry)
-                } label: {
-                    Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 15))
-                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Select item")
+                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 15))
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                 if let selectionIndex {
                     Text(String(selectionIndex))
                         .font(.system(size: 10, weight: .semibold))
@@ -267,6 +261,12 @@ struct SuxClipboardHistoryPanelView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .contentShape(Rectangle())
+            .onTapGesture { service.nativeToggleSelection(entry) }
+            .help("Select or deselect item")
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(isSelected ? "Deselect clipboard item" : "Select clipboard item")
+            .accessibilityAddTraits(.isButton)
 
             Group {
                 if entry.type == "image" {
