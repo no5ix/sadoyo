@@ -61,12 +61,21 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     /// Contact state shared between the multitouch callback thread and the
     /// main thread; every access goes through `stateLock`.
     private let stateLock = NSLock()
+    /// HID mouse-down can beat the next raw touch frame by a few milliseconds.
+    /// Wait briefly for that frame before deciding whether to pass the click
+    /// through; the event tap holds the original event, so a native drag is
+    /// delayed slightly but never discarded or replayed out of order.
+    private let physicalPressCondition = NSCondition()
+    private var physicalPressSignalGeneration: UInt64 = 0
     private var fingerCount = 0
     private var lastFrameUptime: TimeInterval = 0
     /// When the contact count last changed, for the press settle guard.
     private var fingerCountSince: TimeInterval = 0
     /// Sticky for one contact chord: sampled from raw MTTouch pressure frames.
     private var threeFingerPhysicalPressDetected = false
+    /// The last positive raw-pressure frame. A stale pressure spike must not
+    /// turn a later three-finger drag into a middle-button drag.
+    private var threeFingerPhysicalPressUptime: TimeInterval?
 
     // Tap-to-middle-click (issue #161), all under `stateLock`. A candidate
     // starts when the chosen finger count lands, collects movement, and is
@@ -254,11 +263,10 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         lastFrameUptime = now
         if count != 3 {
             threeFingerPhysicalPressDetected = false
-        } else if count == 3,
-                  MultitouchBridge.hasPhysicalPress(touches: touches, count: count) {
-            // Latch until the chord ends: pressure samples and HID events can
-            // arrive on different callback threads in adjacent frames.
+            threeFingerPhysicalPressUptime = nil
+        } else if MultitouchBridge.hasPhysicalPress(touches: touches, count: count) {
             threeFingerPhysicalPressDetected = true
+            threeFingerPhysicalPressUptime = now
         }
         let geometry = (tapFingers > 0 || radialMenuTapFingers > 0)
             ? MultitouchBridge.touchGeometry(touches: touches, count: count)
@@ -267,7 +275,15 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
             firedFingers = trackTapLocked(count: count, geometry: geometry, now: now)
         }
         let radialMenuFingers = radialMenuTapFingers
+        let physicalPressFrame = threeFingerPhysicalPressDetected
+            && threeFingerPhysicalPressUptime == now
         stateLock.unlock()
+        if physicalPressFrame {
+            physicalPressCondition.lock()
+            physicalPressSignalGeneration &+= 1
+            physicalPressCondition.broadcast()
+            physicalPressCondition.unlock()
+        }
         if let firedFingers {
             if firedFingers == radialMenuFingers {
                 let doubleTapEnabled = TrackpadGestureService.doubleTapArmedFingers(
@@ -479,13 +495,39 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         let now = ProcessInfo.processInfo.systemUptime
         switch type {
         case .leftMouseDown, .rightMouseDown:
+            physicalPressCondition.lock()
+            let observedGeneration = physicalPressSignalGeneration
+            physicalPressCondition.unlock()
+
             stateLock.lock()
             if tapStartUptime != nil { tapSawButton = true }
-            let count = fingerCount
-            let age = now - lastFrameUptime
-            let settledFor = now - fingerCountSince
-            let physicalPressDetected = threeFingerPhysicalPressDetected
+            var count = fingerCount
+            var age = now - lastFrameUptime
+            var settledFor = now - fingerCountSince
+            var physicalPressDetected = threeFingerPhysicalPressDetected
+                && threeFingerPhysicalPressUptime.map { now - $0 <= 0.08 } == true
             stateLock.unlock()
+
+            // Raw MultitouchSupport and HID events are delivered on different
+            // threads. If the physical press frame is just behind mouse-down,
+            // briefly hold this event until that frame arrives. Returning the
+            // original event unchanged keeps three-finger drag intact.
+            if count == 3, age >= 0, age <= MiddleClickSupport.fingerFreshness,
+               settledFor >= MiddleClickSupport.minimumSettle, !physicalPressDetected {
+                physicalPressCondition.lock()
+                if physicalPressSignalGeneration == observedGeneration {
+                    _ = physicalPressCondition.wait(until: Date().addingTimeInterval(0.02))
+                }
+                physicalPressCondition.unlock()
+                let refreshedNow = ProcessInfo.processInfo.systemUptime
+                stateLock.lock()
+                count = fingerCount
+                age = refreshedNow - lastFrameUptime
+                settledFor = refreshedNow - fingerCountSince
+                physicalPressDetected = threeFingerPhysicalPressDetected
+                    && threeFingerPhysicalPressUptime.map { refreshedNow - $0 <= 0.08 } == true
+                stateLock.unlock()
+            }
 
             tapStateLock.lock()
             guard middleClickOn else {
