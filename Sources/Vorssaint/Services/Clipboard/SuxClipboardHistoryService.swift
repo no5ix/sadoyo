@@ -809,8 +809,16 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
 
     func hidePanel() { closePanel() }
 
+    /// True only while the panel is actually on screen.
+    ///
+    /// Closing the panel only orders it out: the panel object and its last
+    /// frame are kept for the next opening. Hit tests must not treat that
+    /// stale frame as an exclusion zone, because it silently swallowed pointer
+    /// input on the display where the panel was last opened (normally the
+    /// primary display) long after the panel had closed.
     func isPointInsidePanel(_ point: CGPoint) -> Bool {
-        panel?.frame.contains(point) == true
+        guard let panel, panel.isVisible else { return false }
+        return panel.frame.contains(point)
     }
 
     func dismissIfOutside(_ point: CGPoint) {

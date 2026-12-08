@@ -210,7 +210,13 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
                 let point = service.cocoaLocation(for: event)
                 service.dragGeneration += 1
                 SuxClipboardHistoryService.shared.dismissIfOutside(point)
-                if service.toolbarPanel?.frame.contains(point) == true
+                // Only panels that are on screen own the pointer. Testing a
+                // panel that is ordered out keeps its last frame, and that stale
+                // frame suppressed the whole region the clipboard panel had
+                // covered: drags on the primary display never armed the drag
+                // tracker, while secondary displays were unaffected.
+                let insideToolbar = service.toolbarPanel.map { $0.isVisible && $0.frame.contains(point) } ?? false
+                if insideToolbar
                     || SuxClipboardHistoryService.shared.isPointInsidePanel(point) {
                     service.mouseDownPoint = nil
                     service.mouseDragDistance = 0
