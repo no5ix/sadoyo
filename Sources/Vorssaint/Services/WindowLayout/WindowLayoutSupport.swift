@@ -567,7 +567,8 @@ enum WindowLayoutGeometry {
         // actions that return the current frame.
         let frame: CGRect
         switch action {
-        case .marginMaximize, .center, .restore, .previousDisplay, .nextDisplay, .fullScreen:
+        case .marginMaximize, .center, .restore, .previousDisplay, .nextDisplay,
+                .moveDisplayLeft, .moveDisplayRight, .moveDisplayMax, .fullScreen:
             frame = visibleFrame
         default:
             frame = screenGapFrame(visibleFrame, screenGap: screenGap)
@@ -600,7 +601,7 @@ enum WindowLayoutGeometry {
         guard windowGap > 0 else { return rect }
         switch action {
         case .maximize, .marginMaximize, .fullScreen, .center, .restore,
-                .previousDisplay, .nextDisplay:
+                .previousDisplay, .nextDisplay, .moveDisplayLeft, .moveDisplayRight, .moveDisplayMax:
             return rect
         default:
             break
@@ -754,7 +755,7 @@ enum WindowLayoutGeometry {
                           y: visibleFrame.midY - height / 2,
                           width: width,
                           height: height).integral
-        case .previousDisplay, .nextDisplay:
+        case .previousDisplay, .nextDisplay, .moveDisplayLeft, .moveDisplayRight, .moveDisplayMax:
             return current.integral
         case .restore:
             return current.integral
@@ -770,6 +771,7 @@ enum WindowLayoutGeometry {
                              visibleFrame: CGRect) -> CGRect {
         guard action != .maximize, action != .restore,
               action != .previousDisplay, action != .nextDisplay,
+              action != .moveDisplayLeft, action != .moveDisplayRight, action != .moveDisplayMax,
               action != .fullScreen else { return targetRect.integral }
 
         let size = CGSize(width: max(1, actualSize.width),
@@ -834,7 +836,8 @@ enum WindowLayoutGeometry {
         case .marginMaximize, .center:
             origin.x = targetRect.midX - size.width / 2
             origin.y = targetRect.midY - size.height / 2
-        case .maximize, .previousDisplay, .nextDisplay, .restore, .fullScreen:
+        case .maximize, .previousDisplay, .nextDisplay, .moveDisplayLeft, .moveDisplayRight,
+                .moveDisplayMax, .restore, .fullScreen:
             break
         }
 
@@ -949,6 +952,8 @@ enum WindowLayoutGeometry {
                 && abs(actualRect.midY - targetRect.midY) <= anchorTolerance
         case .previousDisplay, .nextDisplay:
             return overlap > 0.72
+        case .moveDisplayLeft, .moveDisplayRight, .moveDisplayMax:
+            return false
         case .restore:
             return false
         case .fullScreen:
