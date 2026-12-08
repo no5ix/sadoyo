@@ -175,31 +175,31 @@ enum TrackpadGestureFeatureTests {
         suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3,
                                                        frameAge: 0.01,
                                                        settledFor: 0.05,
-                                                       pressureDetected: true,
+                                                       physicalPressDetected: true,
                                                        sinceLastTransformEnd: nil) == .transform,
                      "a settled three-finger Force Touch press is converted to middle click")
         suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3,
                                                        frameAge: 0.01,
                                                        settledFor: 0.05,
-                                                       pressureDetected: false,
+                                                       physicalPressDetected: false,
                                                        sinceLastTransformEnd: nil) == .passThrough,
                      "three-finger drag events without physical pressure remain native")
         suite.expect(MiddleClickSupport.actionForClick(fingerCount: 2,
                                                        frameAge: 0.01,
                                                        settledFor: 0.05,
-                                                       pressureDetected: true,
+                                                       physicalPressDetected: true,
                                                        sinceLastTransformEnd: nil) == .passThrough,
                      "a non-three-finger press remains native")
         suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3,
                                                        frameAge: 0.01,
                                                        settledFor: 0.02,
-                                                       pressureDetected: true,
+                                                       physicalPressDetected: true,
                                                        sinceLastTransformEnd: nil) == .passThrough,
                      "a press arriving with finger touchdown is not mistaken for a physical click")
         suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3,
                                                        frameAge: 0.30,
                                                        settledFor: 0.05,
-                                                       pressureDetected: true,
+                                                       physicalPressDetected: true,
                                                        sinceLastTransformEnd: nil) == .passThrough,
                      "stale contact data never transforms an unrelated click")
 
@@ -218,7 +218,7 @@ enum TrackpadGestureFeatureTests {
         suite.expect(MiddleClickSupport.actionForClick(fingerCount: 0,
                                                        frameAge: 0,
                                                        settledFor: 0,
-                                                       pressureDetected: false,
+                                                       physicalPressDetected: false,
                                                        sinceLastTransformEnd: 0.05) == .swallow,
                      "a release-generated primary click is swallowed after the fingers lift")
     }
