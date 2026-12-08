@@ -224,6 +224,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         lastFrameUptime = 0
         fingerCountSince = 0
         threeFingerPhysicalPressDetected = false
+        threeFingerPhysicalPressUptime = nil
         resetTapCandidateLocked()
         stateLock.unlock()
         isRunning = false
@@ -505,7 +506,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
             var age = now - lastFrameUptime
             var settledFor = now - fingerCountSince
             var physicalPressDetected = threeFingerPhysicalPressDetected
-                && threeFingerPhysicalPressUptime.map { now - $0 <= 0.08 } == true
+                && MiddleClickSupport.physicalPressIsFresh(now: now, sampledAt: threeFingerPhysicalPressUptime)
             stateLock.unlock()
 
             // Raw MultitouchSupport and HID events are delivered on different
@@ -516,7 +517,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                settledFor >= MiddleClickSupport.minimumSettle, !physicalPressDetected {
                 physicalPressCondition.lock()
                 if physicalPressSignalGeneration == observedGeneration {
-                    _ = physicalPressCondition.wait(until: Date().addingTimeInterval(0.02))
+                    _ = physicalPressCondition.wait(until: Date().addingTimeInterval(MiddleClickSupport.physicalPressArbitrationWait))
                 }
                 physicalPressCondition.unlock()
                 let refreshedNow = ProcessInfo.processInfo.systemUptime
@@ -525,7 +526,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                 age = refreshedNow - lastFrameUptime
                 settledFor = refreshedNow - fingerCountSince
                 physicalPressDetected = threeFingerPhysicalPressDetected
-                    && threeFingerPhysicalPressUptime.map { refreshedNow - $0 <= 0.08 } == true
+                    && MiddleClickSupport.physicalPressIsFresh(now: refreshedNow, sampledAt: threeFingerPhysicalPressUptime)
                 stateLock.unlock()
             }
 
