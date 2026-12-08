@@ -516,8 +516,9 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
             if count == 3, age >= 0, age <= MiddleClickSupport.fingerFreshness,
                settledFor >= MiddleClickSupport.minimumSettle, !physicalPressDetected {
                 physicalPressCondition.lock()
-                if physicalPressSignalGeneration == observedGeneration {
-                    _ = physicalPressCondition.wait(until: Date().addingTimeInterval(MiddleClickSupport.physicalPressArbitrationWait))
+                let deadline = Date().addingTimeInterval(MiddleClickSupport.physicalPressArbitrationWait)
+                while physicalPressSignalGeneration == observedGeneration {
+                    if !physicalPressCondition.wait(until: deadline) { break }
                 }
                 physicalPressCondition.unlock()
                 let refreshedNow = ProcessInfo.processInfo.systemUptime
