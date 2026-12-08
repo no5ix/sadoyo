@@ -75,6 +75,9 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
     static func enabledGestures(available: Bool, defaults: UserDefaults = .standard) -> Set<TrackpadGesture> {
         guard available, defaults.bool(forKey: DefaultsKey.trackpadGesturesEnabled) else { return [] }
         var enabled = Set<TrackpadGesture>()
+        if defaults.bool(forKey: DefaultsKey.trackpadGesturesMiddleClickEnabled) {
+            enabled.insert(.lookUp)
+        }
         if defaults.bool(forKey: DefaultsKey.trackpadGesturesCloseWindowEnabled) {
             enabled.insert(.closeWindow)
         }
@@ -291,10 +294,15 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
 
         switch gesture.type {
         case .smartMagnify:
-            // This is macOS's native two-finger Look Up & Data Detectors
-            // gesture. Never suppress it, even while another app gesture is
-            // being observed by this event tap.
-            return Unmanaged.passUnretained(event)
+            // Smart Zoom is the native two-finger double tap. When the user
+            // assigns it to Look Up, replace Smart Zoom with macOS's standard
+            // Control-Command-D lookup shortcut instead of synthesizing a
+            // middle click.
+            guard switched.contains(.lookUp) else {
+                return Unmanaged.passUnretained(event)
+            }
+            DispatchQueue.main.async { Self.lookUpUnderPointer() }
+            return nil
         case .rotate:
             let handlesRotation = switched.contains(.closeWindow) || switched.contains(.quitApplication)
             guard handlesRotation else { return Unmanaged.passUnretained(event) }
@@ -415,6 +423,12 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
         up.flags = flags
         down.post(tap: .cgSessionEventTap)
         up.post(tap: .cgSessionEventTap)
+    }
+
+    /// Invokes macOS Look Up for the word under the pointer. This is the
+    /// system keyboard equivalent of the native three-finger Look Up gesture.
+    private static func lookUpUnderPointer() {
+        postShortcut(keyCode: CGKeyCode(kVK_ANSI_D), flags: [.maskControl, .maskCommand])
     }
 
     /// A recorded combination goes out as a virtual key plus every flag a real
