@@ -7,8 +7,8 @@ import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
-/// The trackpad gestures: macOS's native two-finger Look Up gesture, a
-/// clockwise two-finger circle that closes the current window, a
+/// The trackpad gestures: an optional two-finger Smart Zoom-to-Look Up
+/// remapping, a clockwise two-finger circle that closes the current window, a
 /// counterclockwise circle that quits the current application, and three- or
 /// four-finger double taps that send recorded shortcuts. The system gestures
 /// share ONE event tap, so they never compete for the same event.
@@ -21,11 +21,11 @@ import Foundation
 /// is deferred while a possible double tap is being recognized; the second tap
 /// cancels the pending single-tap action before the shortcut is sent.
 ///
-/// The gestures are macOS's own, not imitations: System Settings → Trackpad →
-/// More Gestures decides when the system reports a `smartMagnify` (the
-/// two-finger double-tap behind "Look Up & Data Detectors") and when it
-/// reports a `rotate` (two fingers circling). The tap reads what the system
-/// recognized and answers it; nothing here counts fingers.
+/// System Settings → Trackpad decides when macOS reports `smartMagnify`
+—/// (two-finger Smart Zoom) and `rotate` (two fingers circling). When the
+/// Look Up remapping is enabled, Vorssaint replaces Smart Zoom with the
+/// standard Control-Command-D lookup shortcut. Apple's full Look Up & Data
+/// Detectors gesture remains the native three-finger tap or Force Click.
 ///
 /// A circle is swallowed while it is being drawn. That is deliberate and it is
 /// what makes the gesture usable: an application that saw the first 30 degrees
