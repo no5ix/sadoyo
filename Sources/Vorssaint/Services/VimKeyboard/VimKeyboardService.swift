@@ -262,12 +262,22 @@ final class VimKeyboardService: ObservableObject {
             publish(generation: generation) { self.mappingFailure = .systemRefused }
             return
         }
-        let existing = VimKeyboardSupport.parseMappings(report.output)
-        // The mapping property is one table per keyboard, shared with every
-        // writer. A table this feature does not recognize (Karabiner, another
-        // tool, Super Key) is never overwritten: writing over it would leave
-        // the other tool's user with a keyboard neither feature describes.
-        if !existing.isEmpty, !existing.allSatisfy({ VimKeyboardSupport.modifierRemap.contains($0) }) {
+        // hidutil reports a separate UserKeyMapping table for each keyboard.
+        // Only proceed when every matched keyboard has the same external table;
+        // merging them would silently copy one device's mappings to another.
+        guard let existing = SuperKeySupport.consistentMappings(
+            report.output,
+            property: VimKeyboardSupport.mappingProperty
+        ) else {
+            publish(generation: generation) { self.mappingFailure = .foreignMapping }
+            return
+        }
+        // Preserve mappings owned by other tools/features, but refuse to take
+        // over any of the four source keys this remap needs.
+        let ourSources = VimKeyboardSupport.modifierRemap.map(\\.source)
+        if existing.contains(where: { mapping in
+            ourSources.contains(mapping.source) && !VimKeyboardSupport.modifierRemap.contains(mapping)
+        }) {
             publish(generation: generation) { self.mappingFailure = .foreignMapping }
             return
         }
@@ -280,7 +290,7 @@ final class VimKeyboardService: ObservableObject {
         let readback = runHID(["property", "--matching", "keyboard",
                                "--get", VimKeyboardSupport.mappingProperty])
         guard generation == mappingGeneration, readback.status == 0,
-              VimKeyboardSupport.mappingsMatch(VimKeyboardSupport.parseMappings(readback.output), wanted)
+              SuperKeySupport.mappingReportConfirms(readback.output, expected: wanted)
         else {
             publish(generation: generation) { self.mappingFailure = .systemRefused }
             return
@@ -299,7 +309,13 @@ final class VimKeyboardService: ObservableObject {
             publish(generation: generation) { self.isMappingApplied = false }
             return
         }
-        let existing = VimKeyboardSupport.parseMappings(report.output)
+        guard let existing = SuperKeySupport.consistentMappings(
+            report.output,
+            property: VimKeyboardSupport.mappingProperty
+        ) else {
+            publish(generation: generation) { self.mappingFailure = .foreignMapping }
+            return
+        }
         let kept = VimKeyboardSupport.mappingsAfterRemovingOurs(existing)
         if VimKeyboardSupport.mappingsMatch(existing, kept) {
             publish(generation: generation) {
@@ -310,6 +326,14 @@ final class VimKeyboardService: ObservableObject {
         }
         guard runHID(["property", "--matching", "keyboard",
                       "--set", VimKeyboardSupport.mappingArgument(kept)]).status == 0 else {
+            publish(generation: generation) { self.mappingFailure = .systemRefused }
+            return
+        }
+        let readback = runHID(["property", "--matching", "keyboard",
+                               "--get", VimKeyboardSupport.mappingProperty])
+        guard readback.status == 0,
+              SuperKeySupport.mappingReportConfirms(readback.output, expected: kept)
+        else {
             publish(generation: generation) { self.mappingFailure = .systemRefused }
             return
         }
