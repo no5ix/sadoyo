@@ -10,7 +10,9 @@ struct SuxClipboardHistoryPanelView: View {
     @ObservedObject var service: SuxClipboardHistoryService
     @Environment(\.colorScheme) private var colorScheme
     @FocusState private var searchFocused: Bool
+    @FocusState private var focusedEntryID: String?
     @State private var searchText = ""
+    @State private var gridColumnCount = 3
     @State private var previewEntry: SuxClipboardHistoryService.Entry?
 
     private let columns = [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)]
@@ -18,21 +20,27 @@ struct SuxClipboardHistoryPanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollView {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
-                    ForEach(service.nativeDisplayedEntries) { entry in
-                        entryCard(entry)
+            GeometryReader { geometry in
+                let count = max(1, Int((geometry.size.width + 12) / 242))
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: count),
+                              alignment: .leading, spacing: 12) {
+                        ForEach(service.nativeDisplayedEntries) { entry in
+                            entryCard(entry)
+                        }
+                        if service.visibleEntries.isEmpty {
+                            Text("No clipboard items")
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 120)
+                                .gridCellColumns(count)
+                        }
                     }
-                    if service.visibleEntries.isEmpty {
-                        Text("No clipboard items")
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 120)
-                            .gridCellColumns(columns.count)
-                    }
+                    .padding(12)
                 }
-                .padding(12)
+                .scrollIndicators(.automatic)
+                .onAppear { gridColumnCount = count }
+                .onChange(of: count) { _, newValue in gridColumnCount = newValue }
             }
-            .scrollIndicators(.automatic)
             footer
         }
         .frame(minWidth: 600, minHeight: 480)
@@ -201,6 +209,9 @@ struct SuxClipboardHistoryPanelView: View {
                 .strokeBorder(isSelected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.07), lineWidth: 1)
         }
         .contentShape(RoundedRectangle(cornerRadius: 12))
+        .focusable()
+        .focused($focusedEntryID, equals: uid)
+        .onMoveCommand { direction in moveFocus(from: uid, direction: direction) }
         .contextMenu {
             Button("Preview", systemImage: "eye") { previewEntry = entry }
             Button("Copy", systemImage: "doc.on.doc") { service.nativePerform("copy", entry: entry) }
@@ -233,6 +244,22 @@ struct SuxClipboardHistoryPanelView: View {
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private func moveFocus(from id: String, direction: MoveCommandDirection) {
+        let entries = service.nativeDisplayedEntries
+        guard let index = entries.firstIndex(where: { ($0.sourceID ?? $0.id) == id }) else { return }
+        let delta: Int
+        switch direction {
+        case .left: delta = -1
+        case .right: delta = 1
+        case .up: delta = -gridColumnCount
+        case .down: delta = gridColumnCount
+        @unknown default: delta = 0
+        }
+        let next = index + delta
+        guard entries.indices.contains(next) else { return }
+        focusedEntryID = entries[next].sourceID ?? entries[next].id
     }
 
     @ViewBuilder
