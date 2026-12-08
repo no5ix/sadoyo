@@ -10,6 +10,7 @@ struct SuxClipboardHistoryPanelView: View {
     @ObservedObject var service: SuxClipboardHistoryService
     @Environment(\.colorScheme) private var colorScheme
     @FocusState private var searchFocused: Bool
+    @FocusState private var focusedFilterID: String?
     @FocusState private var focusedEntryID: String?
     @State private var searchText = ""
     @State private var gridColumnCount = 3
@@ -67,6 +68,7 @@ struct SuxClipboardHistoryPanelView: View {
         searchText = ""
         previewEntry = nil
         focusedEntryID = nil
+        focusedFilterID = nil
         DispatchQueue.main.async {
             searchFocused = true
         }
@@ -109,6 +111,12 @@ struct SuxClipboardHistoryPanelView: View {
                 .focused($searchFocused)
                 .onSubmit {
                     service.nativeSearch(searchText)
+                }
+                .onKeyPress(.tab) { _ in
+                    focusedEntryID = nil
+                    focusedFilterID = "pinned"
+                    searchFocused = false
+                    return .handled
                 }
                 .onKeyPress(.escape) { _ in
                     if !searchText.isEmpty {
@@ -170,6 +178,11 @@ struct SuxClipboardHistoryPanelView: View {
             }
         }
         .buttonStyle(.plain)
+        .focused($focusedFilterID, equals: id)
+        .onKeyPress(.tab) { press in
+            moveTabFocus(fromFilterID: id, backwards: press.modifiers.contains(.shift))
+            return .handled
+        }
         .accessibilityIdentifier("clipboard-filter-\(id)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -239,6 +252,10 @@ struct SuxClipboardHistoryPanelView: View {
         .focusable()
         .focused($focusedEntryID, equals: uid)
         .onMoveCommand { direction in moveFocus(from: uid, direction: direction) }
+        .onKeyPress(.tab) { press in
+            moveTabFocus(fromEntryID: uid, backwards: press.modifiers.contains(.shift))
+            return .handled
+        }
         .onKeyPress(.return) { _ in
             service.nativePerform("paste", entry: entry)
             return .handled
@@ -294,6 +311,48 @@ struct SuxClipboardHistoryPanelView: View {
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private var filterIDs: [String] {
+        ["pinned", "all"] + service.nativeDateFilters.map(\.key) + ["text", "image"]
+    }
+
+    private func moveTabFocus(fromFilterID id: String, backwards: Bool) {
+        let ids = filterIDs
+        guard let index = ids.firstIndex(of: id) else { return }
+        let next = index + (backwards ? -1 : 1)
+        if next < 0 {
+            focusedFilterID = nil
+            focusedEntryID = nil
+            searchFocused = true
+        } else if next < ids.count {
+            searchFocused = false
+            focusedEntryID = nil
+            focusedFilterID = ids[next]
+        } else if let first = service.nativeDisplayedEntries.first {
+            searchFocused = false
+            focusedFilterID = nil
+            focusedEntryID = first.sourceID ?? first.id
+        }
+    }
+
+    private func moveTabFocus(fromEntryID id: String, backwards: Bool) {
+        let entries = service.nativeDisplayedEntries
+        guard let index = entries.firstIndex(where: { ($0.sourceID ?? $0.id) == id }) else { return }
+        let next = index + (backwards ? -1 : 1)
+        if entries.indices.contains(next) {
+            searchFocused = false
+            focusedFilterID = nil
+            focusedEntryID = entries[next].sourceID ?? entries[next].id
+        } else if backwards {
+            focusedEntryID = nil
+            searchFocused = false
+            focusedFilterID = filterIDs.last
+        } else {
+            focusedEntryID = nil
+            focusedFilterID = nil
+            searchFocused = true
+        }
     }
 
     private func moveFocus(from id: String, direction: MoveCommandDirection) {
