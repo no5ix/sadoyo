@@ -1226,7 +1226,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         const bridge=(action,p={})=>{try{window.webkit.messageHandlers.clipboardHistory.postMessage({action,...p})}catch(e){}};
         let query='',kind='all',scope='',selected=[],selectedKinds={};const items=document.getElementById('clipboard-items'),search=document.getElementById('search'),menu=document.getElementById('context'),shell=document.getElementById('clipboard-panel-shell'),preview=document.getElementById('clipboard-preview-overlay'),textPreview=preview.querySelector('.text-detail'),imagePreview=preview.querySelector('.image-detail');
         window.resetMultiSelection=()=>{selected=[];selectedKinds={};menu.style.display='none'};
-        function updateCards(html,count){items.innerHTML=html;items.querySelectorAll('.item').forEach(x=>x.tabIndex=0);document.getElementById('count').textContent=(count??items.querySelectorAll('.item').length)+' matching items'}window.updateCards=updateCards;shell.classList.add('panel-enter');requestAnimationFrame(()=>{shell.classList.add('panel-enter-active');shell.classList.remove('panel-enter')});
+        function updateCards(html,count){items.innerHTML=html;items.querySelectorAll('.item').forEach(x=>x.tabIndex=0);if(window.resetClipboardSelection)window.resetClipboardSelection();document.getElementById('count').textContent=(count??items.querySelectorAll('.item').length)+' matching items'}window.updateCards=updateCards;shell.classList.add('panel-enter');requestAnimationFrame(()=>{shell.classList.add('panel-enter-active');shell.classList.remove('panel-enter')});
         window.showPreview=text=>{textPreview.querySelector('.manual-preview-content').textContent=text;textPreview.classList.add('open');imagePreview.classList.remove('open');preview.classList.add('open')};window.showImagePreview=src=>{imagePreview.querySelector('img').src=src;imagePreview.classList.add('open');textPreview.classList.remove('open');preview.classList.add('open')};
         document.querySelectorAll('[data-scope]').forEach(b=>b.addEventListener('click',()=>{scope=b.dataset.scope;document.querySelectorAll('[data-scope]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));bridge('scope',{dateKey:scope})}));
         document.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',()=>{kind=b.dataset.kind===kind?'all':b.dataset.kind;document.querySelectorAll('[data-kind]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind===kind)));bridge('filter',{kind})}));
@@ -1236,15 +1236,97 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         document.addEventListener('contextmenu',e=>{const card=e.target.closest('.item');if(!card)return;e.preventDefault();menuFor(card,e.clientX,e.clientY)});
         menu.addEventListener('contextmenu',e=>e.preventDefault());
         preview.addEventListener('click',e=>{if(e.target===preview||e.target.closest('.preview-close')){preview.classList.remove('open');textPreview.classList.remove('open');imagePreview.classList.remove('open')}});
+        const navState={navIndex:-1,lastCardIndex:-1,uid:null,area:'search',filterIndex:0,lastFilterIndex:0};
+        const filterButtons=()=>[...document.querySelectorAll('.filter-button')];
+        const cards=()=>[...items.querySelectorAll('.item')].filter(card=>!card.hidden);
+        const cardUIDs=()=>cards().map((card,index)=>card.dataset.uid||('idx:'+(card.dataset.index||index)));
+        function navClamp(index,count){if(!(count>0))return -1;if(!Number.isInteger(index)||index<0)return 0;return Math.min(index,count-1)}
+        function navReconcile(){
+          const uids=cardUIDs(),count=uids.length;
+          const oldIndex=navState.navIndex;
+          let last=navState.uid?uids.indexOf(navState.uid):-1;
+          if(last<0)last=navClamp(navState.lastCardIndex>=0?navState.lastCardIndex:oldIndex,count);
+          navState.lastCardIndex=last;navState.uid=last>=0?uids[last]:null;
+          navState.navIndex=oldIndex<0?-1:(last>=0?last:-1);
+        }
+        function clearCardSelection(){cards().forEach(card=>card.classList.remove('selected'))}
+        function focusSearch(){
+          navState.area='search';clearCardSelection();search.focus({preventScroll:true});
+          if(search.setSelectionRange){try{search.setSelectionRange(search.value.length,search.value.length)}catch(_){}}
+        }
+        function setFilterFocus(index){
+          const filters=filterButtons();
+          if(!filters.length){focusSearch();return}
+          navState.filterIndex=Math.max(0,Math.min(filters.length-1,index));
+          navState.lastFilterIndex=navState.filterIndex;navState.area='filters';
+          clearCardSelection();filters[navState.filterIndex].focus({preventScroll:true});
+        }
+        function focusCard(index){
+          const list=cards();
+          if(!list.length){navState.area='history';navState.navIndex=-1;navState.lastCardIndex=-1;navState.uid=null;clearCardSelection();items.focus({preventScroll:true});return}
+          const next=Math.max(0,Math.min(list.length-1,index));
+          navState.navIndex=next;navState.lastCardIndex=next;navState.uid=cardUIDs()[next]||null;navState.area='history';
+          list.forEach((card,i)=>card.classList.toggle('selected',i===next));
+          list[next].focus({preventScroll:true});
+          const main=list[next].closest('main');
+          if(main){const viewport=main.getBoundingClientRect(),rect=list[next].getBoundingClientRect();if(rect.top<viewport.top+12)main.scrollTop-=viewport.top+12-rect.top;else if(rect.bottom>viewport.bottom-12)main.scrollTop+=rect.bottom-(viewport.bottom-12)}
+        }
+        function navMove(forward){
+          navReconcile();
+          if(navState.area==='search'){if(forward)setFilterFocus(0);return}
+          if(navState.area==='filters'){if(forward)focusCard(navState.lastCardIndex>=0?navState.lastCardIndex:0);else focusSearch();return}
+          const next=navState.navIndex+(forward?1:-1);
+          if(next<0)setFilterFocus(navState.lastFilterIndex);
+          else if(next>=cards().length)focusSearch();
+          else focusCard(next);
+        }
+        function resetClipboardSelection(){
+          const oldArea=navState.area;navReconcile();
+          if(oldArea==='history'&&navState.navIndex>=0){const list=cards();list.forEach((card,i)=>card.classList.toggle('selected',i===navState.navIndex))}
+          else clearCardSelection();
+        }
+        document.addEventListener('focusin',e=>{
+          const list=cards(),index=list.indexOf(e.target);
+          if(index>=0){navState.navIndex=index;navState.lastCardIndex=index;navState.uid=cardUIDs()[index]||null;navState.area='history';list.forEach((card,i)=>card.classList.toggle('selected',i===index))}
+          else if(e.target===search){navState.navIndex=-1;navState.area='search';clearCardSelection()}
+          else{const index=filterButtons().indexOf(e.target);if(index>=0){navState.area='filters';navState.filterIndex=index;navState.lastFilterIndex=index;clearCardSelection()}}
+        });
         document.addEventListener('keydown',e=>{
-          if(e.key==='Escape'){if(menu.style.display==='block'){menu.style.display='none';return}if(preview.classList.contains('open')){preview.classList.remove('open');textPreview.classList.remove('open');imagePreview.classList.remove('open');return}bridge('close');return}
-          const cards=[...items.querySelectorAll('.item')];
-          if(!cards.length)return;
-          const active=document.activeElement;
-          const current=cards.indexOf(active?.closest?.('.item'));
-          if(e.key==='Tab'){e.preventDefault();const nextIndex=e.shiftKey?(current<=0?cards.length-1:current-1):(current<0||current>=cards.length-1?0:current+1);cards[nextIndex]?.focus();return}
-          if(['ArrowDown','ArrowRight','ArrowUp','ArrowLeft'].includes(e.key)&&current>=0){e.preventDefault();const delta=(e.key==='ArrowDown'||e.key==='ArrowRight')?1:-1;cards[Math.max(0,Math.min(cards.length-1,current+delta))]?.focus();return}
-          if(e.key==='Enter'&&current>=0&&active?.tagName!=='INPUT'){e.preventDefault();bridge('paste',{index:current})}
+          const target=e.target,list=cards(),filters=filterButtons();
+          const isCard=list.includes(target),isFilter=filters.includes(target);
+          if(e.key==='Escape'){
+            if(menu.style.display==='block'){e.preventDefault();menu.style.display='none';return}
+            if(preview.classList.contains('open')){e.preventDefault();preview.classList.remove('open');textPreview.classList.remove('open');imagePreview.classList.remove('open');return}
+            if(target!==search&&search.value!==''){e.preventDefault();search.value='';query='';bridge('search',{query});focusSearch();return}
+            bridge('close');return
+          }
+          if(e.key==='Enter'&&target===search){query=search.value.trim();bridge('search',{query});return}
+          if(e.key==='Tab'&&(target===document.body||target===search||isCard||isFilter||target===items)){
+            e.preventDefault();e.stopPropagation();navMove(!e.shiftKey);return
+          }
+          if(target===search&&e.key==='ArrowDown'){e.preventDefault();setFilterFocus(0);return}
+          if(isFilter){
+            const index=filters.indexOf(target);navState.area='filters';navState.filterIndex=index;navState.lastFilterIndex=index;
+            if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setFilterFocus(index+(e.key==='ArrowRight'?1:-1));return}
+            if(e.key==='ArrowUp'){e.preventDefault();focusSearch();return}
+            if(e.key==='ArrowDown'){e.preventDefault();focusCard(navState.lastCardIndex>=0?navState.lastCardIndex:0);return}
+            return
+          }
+          if(isCard&&e.key==='ArrowUp'){
+            const index=list.indexOf(target),columns=Math.max(1,Math.round((target.closest('main')?.clientWidth||250)/250));
+            if(index>=0&&index<columns){e.preventDefault();setFilterFocus(navState.lastFilterIndex);return}
+          }
+          if(['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key)&&(isCard||target===items||target===search)){
+            e.preventDefault();
+            const current=isCard?list.indexOf(target):(navState.lastCardIndex>=0?navState.lastCardIndex:0);
+            let next=current;
+            if(e.key==='ArrowRight')next=current+1;
+            else if(e.key==='ArrowLeft')next=current-1;
+            else{const columns=Math.max(1,Math.round((document.querySelector('main')?.clientWidth||250)/250));next=current+(e.key==='ArrowDown'?columns:-columns)}
+            focusCard(next);return
+          }
+          if(isCard&&(e.key===' '||e.key==='Spacebar'||e.key==='Space')){e.preventDefault();bridge('paste',{index:Number(target.dataset.index||0)});return}
+          if(isCard&&e.key==='Enter'){e.preventDefault();bridge('paste',{index:Number(target.dataset.index||0)})}
         });
         </script></body></html>
         """
