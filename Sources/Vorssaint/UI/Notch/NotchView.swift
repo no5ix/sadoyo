@@ -107,7 +107,7 @@ struct NotchView: View {
     /// Whether this window draws the open page: the island's own window while the
     /// page belongs to its display, and a copy's window where the pointer opened
     /// the page on that display.
-    private var showsPage: Bool { presentsPage || service.pageIsOnIslandDisplay }
+    private var showsPage: Bool { service.expanded && (presentsPage || service.pageIsOnIslandDisplay) }
 
     /// The geometry of the surface drawn: the island's own, and the display whose
     /// island was opened, for a copy's page.
