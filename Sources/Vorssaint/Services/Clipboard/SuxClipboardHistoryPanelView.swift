@@ -112,7 +112,8 @@ struct SuxClipboardHistoryPanelView: View {
                 .onSubmit {
                     service.nativeSearch(searchText)
                 }
-                .onKeyPress(.tab) { _ in
+                .onKeyPress(.tab) { press in
+                    guard !press.modifiers.contains(.shift) else { return .handled }
                     focusedEntryID = nil
                     focusedFilterID = "pinned"
                     searchFocused = false
