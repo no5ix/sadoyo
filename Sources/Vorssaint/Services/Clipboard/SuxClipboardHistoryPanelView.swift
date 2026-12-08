@@ -22,8 +22,10 @@ struct SuxClipboardHistoryPanelView: View {
             header
             GeometryReader { geometry in
                 let count = max(1, Int((geometry.size.width + 12) / 242))
-                ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: count),
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        Color.clear.frame(height: 0).id("clipboard-top")
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: count),
                               alignment: .leading, spacing: 12) {
                         ForEach(service.nativeDisplayedEntries) { entry in
                             entryCard(entry)
@@ -36,10 +38,16 @@ struct SuxClipboardHistoryPanelView: View {
                         }
                     }
                     .padding(12)
+                    }
+                    .scrollIndicators(.automatic)
+                    .onAppear { gridColumnCount = count }
+                    .onChange(of: count) { _, newValue in gridColumnCount = newValue }
+                    .onChange(of: service.panelPresentationID) { _, _ in
+                        DispatchQueue.main.async {
+                            proxy.scrollTo("clipboard-top", anchor: .top)
+                        }
+                    }
                 }
-                .scrollIndicators(.automatic)
-                .onAppear { gridColumnCount = count }
-                .onChange(of: count) { _, newValue in gridColumnCount = newValue }
             }
             footer
         }
