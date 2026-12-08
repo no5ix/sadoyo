@@ -68,8 +68,8 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
         }
     }
 
-    /// The gestures the user switched on. The feature's own switch gates all
-    /// three, and a feature uninstalled from the Features hub never runs, so
+    /// The app-owned gestures the user switched on. The feature's own switch
+    /// gates all of them, and a feature uninstalled from the Features hub never runs, so
     /// the tap exists only with the master switch on and at least one gesture
     /// chosen: an installed feature with no gesture on installs no tap at all.
     static func enabledGestures(available: Bool, defaults: UserDefaults = .standard) -> Set<TrackpadGesture> {
