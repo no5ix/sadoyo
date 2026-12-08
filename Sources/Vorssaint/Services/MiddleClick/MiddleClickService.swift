@@ -28,10 +28,6 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     static let shared = MiddleClickService()
 
     @Published private(set) var isRunning = false
-    /// The system's own three-finger drag gesture (Accessibility) is enabled:
-    /// it owns three-finger touches and synthesizes clicks from unpressed
-    /// contact, so the press moves to four fingers and Settings shows why.
-    @Published private(set) var systemDragGestureConflict = false
     /// Middle click started but MultitouchSupport gave it no touch device, so
     /// no contact can ever arrive. A pause or session switch clears it.
     @Published private(set) var touchDeviceMissing = false
@@ -46,10 +42,6 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     /// on the pointer thread while the main thread arms and tears the feature
     /// down.
     private let tapStateLock = NSLock()
-    /// Guards the cached system gesture setting, read on the tap callback and
-    /// written on the main thread.
-    private let dragLock = NSLock()
-    private var dragGestureRefreshScheduled = false
     /// The frames this service listens to, and the mirror of the relay's "no
     /// touch device" answer. The relay owns the device list, the
     /// registrations, the wake observer and the hotplug observers.
@@ -72,9 +64,6 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     private var middleButtonHeldSince: TimeInterval = 0
     /// When the last transformed click finished, for the bounce guard.
     private var lastTransformEnd: TimeInterval?
-    /// Cached three-finger drag system setting; re-read at most every 2 s,
-    /// always on the main thread, never from the event path.
-    private var dragGestureCache: (enabled: Bool, readAt: TimeInterval) = (false, -10)
 
     /// Contact state shared between the multitouch callback thread and the
     /// main thread; every access goes through `stateLock`.
@@ -95,7 +84,6 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     /// The finger count the current candidate started with: the larger count
     /// takes over when both taps are on and a fourth finger lands.
     private var tapCandidateFingers = 0
-    private var tapDragConflict = false
     private var tapStartUptime: TimeInterval?
     private var tapStartPosition: (x: Float, y: Float)?
     private var tapStartSpread: Float?
@@ -146,7 +134,6 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         resetTapCandidateLocked()
         stateLock.unlock()
         tapYieldedFingers = yielded
-        refreshDragGestureConflict()
         if SessionActivitySupport.tapShouldRun(
             featureWanted: enabled || radialMenuTap > 0,
             accessibilityGranted: AXIsProcessTrusted(),
@@ -156,50 +143,6 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         } else {
             stop()
         }
-    }
-
-    /// Re-reads the conflicting system gesture; Settings calls this when the
-    /// Mouse tab appears so the warning reflects reality.
-    func refreshDragGestureConflict() {
-        let enabled = Self.systemThreeFingerDragEnabled()
-        dragLock.lock()
-        dragGestureCache = (enabled, ProcessInfo.processInfo.systemUptime)
-        dragGestureRefreshScheduled = false
-        dragLock.unlock()
-        if systemDragGestureConflict != enabled {
-            systemDragGestureConflict = enabled
-        }
-        stateLock.lock()
-        tapDragConflict = enabled
-        stateLock.unlock()
-    }
-
-    /// Answers from the cache: reading a system preference and publishing the
-    /// conflict belong on the main thread, never in the path of a click. A
-    /// stale answer refreshes behind the press and applies to the next one.
-    private func dragGestureEnabled(now: TimeInterval) -> Bool {
-        dragLock.lock()
-        let cache = dragGestureCache
-        let needsRefresh = now - cache.readAt > 2 && !dragGestureRefreshScheduled
-        if needsRefresh { dragGestureRefreshScheduled = true }
-        dragLock.unlock()
-        if needsRefresh {
-            DispatchQueue.main.async { [weak self] in self?.refreshDragGestureConflict() }
-        }
-        return cache.enabled
-    }
-
-    private static func systemThreeFingerDragEnabled() -> Bool {
-        boolPreference("TrackpadThreeFingerDrag", domain: "com.apple.AppleMultitouchTrackpad")
-            || boolPreference("TrackpadThreeFingerDrag",
-                              domain: "com.apple.driver.AppleBluetoothMultitouch.trackpad")
-    }
-
-    private static func boolPreference(_ key: String, domain: String) -> Bool {
-        guard let value = CFPreferencesCopyAppValue(key as CFString, domain as CFString) else {
-            return false
-        }
-        return (value as? NSNumber)?.boolValue ?? false
     }
 
     /// Force-stops everything regardless of the preference. Used by Cleaning
@@ -390,7 +333,6 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                                                          exceededFingerCount: tapExceededCount,
                                                          buttonPressedDuring: tapSawButton,
                                                          positionUnavailable: tapPositionUnavailable,
-                                                         systemDragGestureEnabled: tapDragConflict,
                                                          tapFingers: tapCandidateFingers,
                                                          secondsSinceLastKeyDown: secondsSinceLastKeyDown)
             return fires ? tapCandidateFingers : nil
@@ -583,8 +525,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                 fingerCount: count,
                 frameAge: age,
                 settledFor: settledFor,
-                sinceLastTransformEnd: sinceLastTransformEnd.map { now - $0 },
-                systemDragGestureEnabled: dragGestureEnabled(now: now)
+                sinceLastTransformEnd: sinceLastTransformEnd.map { now - $0 }
             )
             switch action {
             case .passThrough:
