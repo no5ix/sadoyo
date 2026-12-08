@@ -377,9 +377,9 @@ enum TrackpadGestureFeatureTests {
                         && tap(&four, fingers: 4, start: 0.25, duration: 0.12) == .fired,
                      "the four-finger gesture fires on its own taps")
 
-        // A double tap is built out of two single taps, so the middle click's
-        // tap mode and the radial menu's tap give the count up: their first tap
-        // would fire in the middle of the gesture the user aimed at a shortcut.
+        // The middle-click single tap gives way to a double tap. The radial
+        // menu keeps its four-finger tap, but the service defers opening it
+        // until the double-tap gap has passed.
         suite.expect(!MiddleClickSupport.tapShouldFire(duration: 0.15, maxMovement: 0.01,
                                                        maxSpreadChange: 0.01,
                                                        exceededFingerCount: false,
@@ -400,8 +400,8 @@ enum TrackpadGestureFeatureTests {
                      "the other finger count keeps its middle-click tap")
         suite.expect(MiddleClickSupport.radialMenuTapFingers(radialMenuWantsTap: true,
                                                              middleClickTapFingers: 0,
-                                                             trackpadDoubleTapFingers: [4]) == 0,
-                     "the four-finger radial-menu tap stands down for the double tap")
+                                                             trackpadDoubleTapFingers: [4]) == 4,
+                     "the four-finger radial-menu tap remains available alongside the double tap")
         suite.expect(MiddleClickSupport.radialMenuTapFingers(radialMenuWantsTap: true,
                                                              middleClickTapFingers: 0,
                                                              trackpadDoubleTapFingers: [3]) == 4,
@@ -411,15 +411,15 @@ enum TrackpadGestureFeatureTests {
                                                           trackpadDoubleTapFingers: [3]) == [3]
                         && MiddleClickSupport.yieldedTapFingers(middleClickTapFingers: 0,
                                                                 radialMenuTapFingers: 4,
-                                                                trackpadDoubleTapFingers: [4]) == [4],
-                     "Settings can name the single taps that gave way")
+                                                                trackpadDoubleTapFingers: [4]) == [],
+                     "only middle-click taps yield; the radial menu tap is deferred instead")
         suite.expect(MiddleClickSupport.yieldedTapFingers(middleClickTapFingers: 3,
                                                           radialMenuTapFingers: 4,
-                                                          trackpadDoubleTapFingers: [4]) == [4]
+                                                          trackpadDoubleTapFingers: [4]) == []
                         && MiddleClickSupport.yieldedTapFingers(middleClickTapFingers: 4,
                                                                 radialMenuTapFingers: 0,
                                                                 trackpadDoubleTapFingers: [3]) == [],
-                     "only a single tap that exists and matches the count yields")
+                     "a radial-menu tap does not claim the double-tap finger count")
     }
 
     /// A clean tap whose contacts lift over several frames, as they do on a
