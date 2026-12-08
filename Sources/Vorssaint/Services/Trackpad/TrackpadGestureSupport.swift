@@ -294,8 +294,12 @@ enum TrackpadGestureSupport {
             var startSpread: Float?
             var maxMovement: Float = 0
             var maxSpreadChange: Float = 0
-            /// Set when the touch stopped being a candidate: a finger joined,
-            /// a finger left, or the frame carried no readable position.
+            /// A normal multi-finger tap releases contacts one at a time.
+            /// Once the count drops, a return to the full count means a finger
+            /// rejoined and the gesture is no longer a clean tap.
+            var isLifting = false
+            /// Set when a finger joined/rejoined or the frame carried no
+            /// readable position.
             var disqualified = false
         }
 
@@ -343,12 +347,19 @@ enum TrackpadGestureSupport {
                 return .idle
             }
             if fingerCount < fingers {
-                // One of the fingers is lifting out of the touch. A clean tap
-                // of this count puts them all down and takes them all off.
-                if openTap != nil { openTap?.disqualified = true }
+                // Contacts do not necessarily lift in the same frame. Keep
+                // the candidate alive while the remaining fingers leave; a
+                // later return to the full count is what disqualifies it.
+                if var open = openTap {
+                    open.isLifting = true
+                    openTap = open
+                }
                 return .idle
             }
             if var open = openTap {
+                if open.isLifting {
+                    open.disqualified = true
+                }
                 if let geometry {
                     if let start = open.center {
                         open.maxMovement = max(open.maxMovement,
