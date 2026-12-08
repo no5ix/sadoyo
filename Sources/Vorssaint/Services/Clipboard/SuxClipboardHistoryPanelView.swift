@@ -14,7 +14,8 @@ struct SuxClipboardHistoryPanelView: View {
     @FocusState private var focusedEntryID: String?
     @State private var searchText = ""
     @State private var gridColumnCount = 3
-    @State private var lastFocusedFilterID = "all"
+    @State private var lastFocusedFilterID = "pinned"
+    @State private var lastFocusedEntryID: String?
     @State private var previewEntry: SuxClipboardHistoryService.Entry?
 
     var body: some View {
@@ -72,7 +73,8 @@ struct SuxClipboardHistoryPanelView: View {
             }
         }
         .onChange(of: focusedEntryID) { _, value in
-            if value != nil {
+            if let value {
+                lastFocusedEntryID = value
                 searchFocused = false
                 focusedFilterID = nil
             }
@@ -381,10 +383,12 @@ struct SuxClipboardHistoryPanelView: View {
             searchFocused = false
             focusedEntryID = nil
             focusedFilterID = ids[next]
-        } else if let first = service.nativeDisplayedEntries.first {
+        } else if let preferred = service.nativeDisplayedEntries.first(where: {
+            ($0.sourceID ?? $0.id) == lastFocusedEntryID
+        }) ?? service.nativeDisplayedEntries.first {
             searchFocused = false
             focusedFilterID = nil
-            focusedEntryID = first.sourceID ?? first.id
+            focusedEntryID = preferred.sourceID ?? preferred.id
         } else {
             focusedFilterID = nil
             focusedEntryID = nil
