@@ -3,8 +3,8 @@
 
 import SwiftUI
 
-/// The page for the trackpad gestures: the master switch, one switch per
-/// gesture, and the shortcut each finger-count double tap sends.
+/// The page for the trackpad gestures: native Look Up guidance, the master
+/// switch for app-owned gestures, and the shortcut each finger-count double tap sends.
 ///
 /// The gestures are on one page because they are read from one place. The
 /// system-stream gestures need one event tap on the trackpad's gesture stream;
