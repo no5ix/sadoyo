@@ -471,6 +471,16 @@ enum TrackpadGestureFeatureTests {
                      "a stationary three-finger physical click remains eligible and four fingers are not misclassified")
         suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3, frameAge: 0.05,
                                                        settledFor: 0.05,
+                                                       maxMovement: 0.04,
+                                                       maxSpreadChange: 0.01,
+                                                       positionUnavailable: false,
+                                                       sinceLastTransformEnd: nil) == .transform,
+                     "small settling movement does not leak a native left click")
+        suite.expect(!MiddleClickSupport.shouldRestorePrimaryDrag(maxMovement: 0.04)
+                        && MiddleClickSupport.shouldRestorePrimaryDrag(maxMovement: 0.08),
+                     "only deliberate three-finger movement restores the native drag")
+        suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3, frameAge: 0.05,
+                                                       settledFor: 0.05,
                                                        maxMovement: 0.08,
                                                        maxSpreadChange: 0.01,
                                                        positionUnavailable: false,
