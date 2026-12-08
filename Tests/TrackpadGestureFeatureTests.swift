@@ -179,6 +179,25 @@ enum TrackpadGestureFeatureTests {
         suite.expect(!MultitouchBridge.pressureIndicatesPhysicalPress(.nan)
                         && !MultitouchBridge.pressureIndicatesPhysicalPress(10.1),
                      "invalid pressure samples fail closed")
+
+        // Verify the raw record layout, not only the threshold helper: +48 is
+        // total capacitance, while +52 is the pressure field used for clicks.
+        let touches = UnsafeMutableRawPointer.allocate(byteCount: 96 * 3,
+                                                       alignment: MemoryLayout<Float>.alignment)
+        touches.initializeMemory(as: UInt8.self, repeating: 0, count: 96 * 3)
+        defer { touches.deallocate() }
+        for index in 0..<3 {
+            touches.storeBytes(of: Float(2.0),
+                               toByteOffset: index * 96 + 48,
+                               as: Float.self)
+        }
+        suite.expect(!MultitouchBridge.hasPhysicalPress(touches: touches, count: 3),
+                     "high capacitance alone cannot be mistaken for a physical press")
+        touches.storeBytes(of: Float(1.1), toByteOffset: 52, as: Float.self)
+        suite.expect(MultitouchBridge.hasPhysicalPress(touches: touches, count: 3),
+                     "the actual MTTouch pressure field qualifies the physical press")
+        suite.expect(!MultitouchBridge.hasPhysicalPress(touches: touches, count: 2),
+                     "pressure from a non-three-finger contact never qualifies")
         suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3,
                                                        frameAge: 0.01,
                                                        settledFor: 0.05,
