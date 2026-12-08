@@ -3,7 +3,7 @@
 
 import SwiftUI
 
-/// The page for the trackpad gestures: native Look Up guidance, the master
+/// The page for trackpad gestures: a two-finger Look Up remapping, the master
 /// switch for app-owned gestures, and the shortcut each finger-count double tap sends.
 ///
 /// The gestures are on one page because they are read from one place. The
@@ -20,6 +20,8 @@ struct TrackpadGesturesSettings: View {
     @ObservedObject private var middleClick = MiddleClickService.shared
     @ObservedObject private var contacts = MultitouchContactRelay.shared
     @AppStorage(DefaultsKey.trackpadGesturesEnabled) private var enabled = false
+    // Keep the existing preference key so the user's previous gesture choice
+    // survives the change from middle-click to Look Up.
     @AppStorage(DefaultsKey.trackpadGesturesMiddleClickEnabled) private var lookUpEnabled = false
     @AppStorage(DefaultsKey.trackpadGesturesCloseWindowEnabled) private var closeWindowEnabled = false
     @AppStorage(DefaultsKey.trackpadGesturesQuitAppEnabled) private var quitAppEnabled = false
