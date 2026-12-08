@@ -8,6 +8,8 @@ import Foundation
 /// feature: a single event tap watches the trackpad's gesture stream, and the
 /// recognizers below decide what a gesture means.
 enum TrackpadGesture: String, CaseIterable, Codable {
+    /// A two-finger double tap sends macOS's Look Up keyboard shortcut.
+    case lookUp
     /// A clockwise two-finger circle closes the current window.
     case closeWindow
     /// A counterclockwise two-finger circle quits the current application.
@@ -26,7 +28,7 @@ extension TrackpadGesture {
         switch self {
         case .threeFingerDoubleTap: return 3
         case .fourFingerDoubleTap: return 4
-        case .closeWindow, .quitApplication: return nil
+        case .lookUp, .closeWindow, .quitApplication: return nil
         }
     }
 }
