@@ -78,12 +78,10 @@ enum MiddleClickSupport {
     /// gesture enabled a three-finger tap belongs to macOS, so only the
     /// four-finger option stays available.
     ///
-    /// `doubleTapArmedFingers` are the counts a trackpad finger-count double tap
-    /// is switched on for. A double tap is built out of two single taps, so the
-    /// first one of every pair would fire this tap mode as well: a user who put
-    /// a shortcut on the three-finger double tap would get a middle click in the
-    /// middle of it. The single tap therefore waits through the double-tap gap for those counts, and
-    /// Settings says so on both pages.
+    /// This checks whether a contact sequence is a clean, stationary tap.
+    /// Arbitration with a configured double tap happens after recognition:
+    /// MiddleClickService defers the single click through the double-tap gap,
+    /// and the second tap cancels it before the shortcut is sent.
     static func tapShouldFire(duration: TimeInterval,
                               maxMovement: Float,
                               maxSpreadChange: Float,
