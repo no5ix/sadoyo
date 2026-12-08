@@ -184,8 +184,8 @@ enum TrackpadGestureFeatureTests {
                                                                    sinceLastTransformEnd: 0.05),
                      "a release bounce is swallowed while contacts are lifting")
         suite.expect(!MiddleClickSupport.shouldSwallowReleaseBounce(fingerCount: 0,
-                                                                    sinceLastTransformEnd: 0.35),
-                     "a later independent click is not swallowed")
+                                                                    sinceLastTransformEnd: 0.16),
+                     "a deliberate follow-up click outside the short bounce window is not swallowed")
         suite.expect(!MiddleClickSupport.shouldSwallowReleaseBounce(fingerCount: 3,
                                                                     sinceLastTransformEnd: 0.05),
                      "the active three-finger press still uses the normal click arbitration")
