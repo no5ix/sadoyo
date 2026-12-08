@@ -95,6 +95,13 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     private var tapExceededCount = false
     private var tapSawButton = false
     private var tapPositionUnavailable = false
+    /// Movement accumulated while exactly three fingers are down. This lets
+    /// the physical-click path leave a moving three-finger drag to macOS.
+    private var pressContactStartPosition: (x: Float, y: Float)?
+    private var pressContactStartSpread: Float?
+    private var pressContactMaxMovement: Float = 0
+    private var pressContactMaxSpreadChange: Float = 0
+    private var pressContactPositionUnavailable = false
     /// A four-finger radial-menu tap waits briefly so a second tap can claim it.
     private var radialMenuTapGeneration = 0
     /// A three-finger middle-click waits briefly when the same fingers may complete a shortcut.
@@ -255,10 +262,31 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         if count != fingerCount { fingerCountSince = now }
         fingerCount = count
         lastFrameUptime = now
+        let geometry = (count == 3 || tapFingers > 0 || radialMenuTapFingers > 0)
+            ? MultitouchBridge.touchGeometry(touches: touches, count: count)
+            : nil
+        if count == 3 {
+            if pressContactStartPosition == nil {
+                pressContactStartPosition = geometry?.center
+                pressContactStartSpread = geometry?.spread
+                pressContactMaxMovement = 0
+                pressContactMaxSpreadChange = 0
+                pressContactPositionUnavailable = geometry == nil
+            } else if let start = pressContactStartPosition, let geometry {
+                let dx = abs(geometry.center.x - start.x)
+                let dy = abs(geometry.center.y - start.y)
+                pressContactMaxMovement = max(pressContactMaxMovement, max(dx, dy))
+                if let spread = pressContactStartSpread {
+                    pressContactMaxSpreadChange = max(pressContactMaxSpreadChange,
+                                                      abs(geometry.spread - spread))
+                }
+            } else if geometry == nil {
+                pressContactPositionUnavailable = true
+            }
+        } else {
+            resetPressContactLocked()
+        }
         if tapFingers > 0 || radialMenuTapFingers > 0 {
-            // Touch geometry is read only while a tap option is on: with them
-            // off (the default) the per-frame cost stays what it always was.
-            let geometry = MultitouchBridge.touchGeometry(touches: touches, count: count)
             firedFingers = trackTapLocked(count: count, geometry: geometry, now: now)
         }
         let radialMenuFingers = radialMenuTapFingers
@@ -387,6 +415,14 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         // Counts between 1 and tapFingers - 1 are fingers landing or lifting
         // mid-touch; the candidate stays as it is until the pad empties.
         return nil
+    }
+
+    private func resetPressContactLocked() {
+        pressContactStartPosition = nil
+        pressContactStartSpread = nil
+        pressContactMaxMovement = 0
+        pressContactMaxSpreadChange = 0
+        pressContactPositionUnavailable = false
     }
 
     private func resetTapCandidateLocked() {
@@ -519,12 +555,18 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
             let count = fingerCount
             let age = now - lastFrameUptime
             let settledFor = now - fingerCountSince
+            let maxMovement = pressContactMaxMovement
+            let maxSpreadChange = pressContactMaxSpreadChange
+            let positionUnavailable = pressContactPositionUnavailable
             stateLock.unlock()
             let sinceLastTransformEnd = tapStateLock.withLock { lastTransformEnd }
             let action = MiddleClickSupport.actionForClick(
                 fingerCount: count,
                 frameAge: age,
                 settledFor: settledFor,
+                maxMovement: maxMovement,
+                maxSpreadChange: maxSpreadChange,
+                positionUnavailable: positionUnavailable,
                 sinceLastTransformEnd: sinceLastTransformEnd.map { now - $0 }
             )
             switch action {
