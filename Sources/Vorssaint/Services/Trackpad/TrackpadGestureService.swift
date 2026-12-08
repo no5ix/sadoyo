@@ -362,8 +362,17 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
         for fingers in armed.sorted() {
             var accumulator = doubleTapAccumulators[fingers]
                 ?? TrackpadGestureSupport.DoubleTapAccumulator(fingers: fingers)
+            let secondTapBegan = fingers == 4 && fingerCount == fingers
+                && accumulator.hasPendingFirstTap
             let outcome = accumulator.consume(fingerCount: fingerCount, geometry: geometry, at: now)
             doubleTapAccumulators[fingers] = accumulator
+            if secondTapBegan {
+                // The pending four-finger single tap must not open the wheel
+                // underneath the second half of a double tap.
+                DispatchQueue.main.async {
+                    MiddleClickService.shared.cancelPendingRadialMenuTap()
+                }
+            }
             if outcome == .fired {
                 fired = fingers
                 break
