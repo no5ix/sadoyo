@@ -247,6 +247,8 @@ enum WindowLayoutFeatureTests {
             suite.expect(WindowLayoutAction.allCases.contains(action)
                     && action.shortcutID == shortcutID
                     && WindowLayoutAction(shortcutID: shortcutID) == action
+                    && action.shortcutKey == defaultsKey
+                    && WindowLayoutAction.shortcutActions.contains(action)
                     && action.displayPlacementAction == placement,
                    "\(action.rawValue) maps to its placement on the pointer display")
             suite.expect(action.defaultShortcut == nil
