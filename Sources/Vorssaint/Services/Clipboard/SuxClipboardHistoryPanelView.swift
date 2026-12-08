@@ -14,6 +14,7 @@ struct SuxClipboardHistoryPanelView: View {
     @FocusState private var focusedEntryID: String?
     @State private var searchText = ""
     @State private var gridColumnCount = 3
+    @State private var lastFocusedFilterID = "all"
     @State private var previewEntry: SuxClipboardHistoryService.Entry?
 
     var body: some View {
@@ -54,6 +55,19 @@ struct SuxClipboardHistoryPanelView: View {
         }
         .onChange(of: service.panelPresentationID) { _, _ in
             focusSearchForPresentation()
+        }
+        .onChange(of: focusedFilterID) { _, value in
+            if let value {
+                lastFocusedFilterID = value
+                searchFocused = false
+                focusedEntryID = nil
+            }
+        }
+        .onChange(of: focusedEntryID) { _, value in
+            if value != nil {
+                searchFocused = false
+                focusedFilterID = nil
+            }
         }
         .onExitCommand {
             if previewEntry != nil { previewEntry = nil }
@@ -114,6 +128,12 @@ struct SuxClipboardHistoryPanelView: View {
                 }
                 .onKeyPress(.tab) { press in
                     guard !press.modifiers.contains(.shift) else { return .handled }
+                    focusedEntryID = nil
+                    focusedFilterID = "pinned"
+                    searchFocused = false
+                    return .handled
+                }
+                .onKeyPress(.downArrow) { _ in
                     focusedEntryID = nil
                     focusedFilterID = "pinned"
                     searchFocused = false
@@ -182,6 +202,20 @@ struct SuxClipboardHistoryPanelView: View {
         .focused($focusedFilterID, equals: id)
         .onKeyPress(.tab) { press in
             moveTabFocus(fromFilterID: id, backwards: press.modifiers.contains(.shift))
+            return .handled
+        }
+        .onKeyPress(.leftArrow) { _ in moveFilterArrow(from: id, delta: -1); return .handled }
+        .onKeyPress(.rightArrow) { _ in moveFilterArrow(from: id, delta: 1); return .handled }
+        .onKeyPress(.upArrow) { _ in
+            focusedFilterID = nil
+            focusedEntryID = nil
+            searchFocused = true
+            return .handled
+        }
+        .onKeyPress(.downArrow) { _ in
+            focusedFilterID = nil
+            searchFocused = false
+            focusedEntryID = service.nativeDisplayedEntries.first.map { $0.sourceID ?? $0.id }
             return .handled
         }
         .accessibilityIdentifier("clipboard-filter-\(id)")
@@ -318,6 +352,15 @@ struct SuxClipboardHistoryPanelView: View {
         ["pinned", "all"] + service.nativeDateFilters.map(\.key) + ["text", "image"]
     }
 
+    private func moveFilterArrow(from id: String, delta: Int) {
+        let ids = filterIDs
+        guard let index = ids.firstIndex(of: id), !ids.isEmpty else { return }
+        let next = max(0, min(ids.count - 1, index + delta))
+        searchFocused = false
+        focusedEntryID = nil
+        focusedFilterID = ids[next]
+    }
+
     private func moveTabFocus(fromFilterID id: String, backwards: Bool) {
         let ids = filterIDs
         guard let index = ids.firstIndex(of: id) else { return }
@@ -334,6 +377,10 @@ struct SuxClipboardHistoryPanelView: View {
             searchFocused = false
             focusedFilterID = nil
             focusedEntryID = first.sourceID ?? first.id
+        } else {
+            focusedFilterID = nil
+            focusedEntryID = nil
+            searchFocused = true
         }
     }
 
@@ -363,12 +410,21 @@ struct SuxClipboardHistoryPanelView: View {
         switch direction {
         case .left: delta = -1
         case .right: delta = 1
-        case .up: delta = -gridColumnCount
+        case .up:
+            if index < gridColumnCount {
+                focusedEntryID = nil
+                searchFocused = false
+                focusedFilterID = lastFocusedFilterID
+                return
+            }
+            delta = -gridColumnCount
         case .down: delta = gridColumnCount
         @unknown default: delta = 0
         }
         let next = index + delta
         guard entries.indices.contains(next) else { return }
+        searchFocused = false
+        focusedFilterID = nil
         focusedEntryID = entries[next].sourceID ?? entries[next].id
     }
 
