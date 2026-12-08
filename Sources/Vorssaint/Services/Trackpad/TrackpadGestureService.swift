@@ -184,7 +184,7 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
             options: .defaultTap,
-            eventsOfInterest: CGEventMask(1 << Self.gestureEventType),
+            eventsOfInterest: CGEventMask(1) << Int(Self.gestureEventType),
             callback: { _, type, event, userInfo in
                 guard let userInfo else { return Unmanaged.passUnretained(event) }
                 let service = Unmanaged<TrackpadGestureService>.fromOpaque(userInfo).takeUnretainedValue()
@@ -260,7 +260,7 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
     /// Core Graphics groups AppKit trackpad gestures under the generic
     /// `gesture` event. The bridged NSEvent then distinguishes smartMagnify,
     /// rotate and the other gesture kinds.
-    private static let gestureEventType = Int(NSEvent.EventType.gesture.rawValue)
+    private static let gestureEventType = UInt32(NSEvent.EventType.gesture.rawValue)
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
