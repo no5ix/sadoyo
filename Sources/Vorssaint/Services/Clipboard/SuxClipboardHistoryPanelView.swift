@@ -210,6 +210,14 @@ struct SuxClipboardHistoryPanelView: View {
         .focusable()
         .focused($focusedEntryID, equals: uid)
         .onMoveCommand { direction in moveFocus(from: uid, direction: direction) }
+        .onKeyPress(.return) { _ in
+            service.nativePerform("paste", entry: entry)
+            return .handled
+        }
+        .onKeyPress(.space) { _ in
+            service.nativePerform("paste", entry: entry)
+            return .handled
+        }
         .contextMenu {
             Button("Preview", systemImage: "eye") { previewEntry = entry }
             Button("Copy", systemImage: "doc.on.doc") { service.nativePerform("copy", entry: entry) }
