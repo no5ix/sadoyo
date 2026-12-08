@@ -67,6 +67,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
     private var kindFilter = "all"
     private var query = ""
     @Published private(set) var loadedCount = 32
+    @Published private(set) var panelPresentationID = 0
     private var targetApplication: NSRunningApplication?
     private var panel: NSPanel?
     private var outsideClickMonitor: Any?
@@ -124,6 +125,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         selectedIDs = []
         loadedCount = pageSize
         visibleEntries = currentCollection()
+        panelPresentationID += 1
         createPanelIfNeeded()
         guard let panel else { return }
         positionPanel(panel)
@@ -837,6 +839,16 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
     // MARK: - Native clipboard panel interface
 
     var nativeDisplayedEntries: [Entry] { Array(visibleEntries.prefix(loadedCount)) }
+
+    var nativeActiveScopeKey: String {
+        switch scope {
+        case .all: return ""
+        case .pinned: return "pinned"
+        case .date(let key): return key
+        }
+    }
+
+    var nativeActiveKind: String { kindFilter }
 
     var nativeDateFilters: [DateFilter] {
         (0..<7).compactMap { offset in
