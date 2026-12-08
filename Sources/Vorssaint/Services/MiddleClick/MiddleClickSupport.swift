@@ -30,6 +30,25 @@ enum MiddleClickSupport {
     /// treated as a synthesizer bounce and dropped.
     static let repeatGuard: TimeInterval = 0.30
 
+    /// A drag can cross its movement threshold after the physical press has
+    /// already been seen. In that case the service rolls the middle down back
+    /// into the original primary drag sequence.
+    static func shouldRestorePrimaryDrag(maxMovement: Float) -> Bool {
+        maxMovement > tapMovementLimit
+    }
+
+    /// A trackpad may emit a second primary click as the contacts release.
+    /// Suppress that release-generated click even when the fingers have
+    /// already lifted and the current contact count is no longer three.
+    static func shouldSwallowReleaseBounce(fingerCount: Int,
+                                           sinceLastTransformEnd: TimeInterval?) -> Bool {
+        guard fingerCount != 3,
+              let sinceLastTransformEnd,
+              sinceLastTransformEnd >= 0,
+              sinceLastTransformEnd < repeatGuard else { return false }
+        return true
+    }
+
     /// Decides what an incoming press becomes. Only a settled three-finger
     /// press counts; taps, swipes and resting fingers must never click. The
     /// settle guard keeps the beginning of a three-finger drag with macOS.
@@ -40,6 +59,10 @@ enum MiddleClickSupport {
                                maxSpreadChange: Float,
                                positionUnavailable: Bool,
                                sinceLastTransformEnd: TimeInterval?) -> MiddleClickClickAction {
+        if shouldSwallowReleaseBounce(fingerCount: fingerCount,
+                                      sinceLastTransformEnd: sinceLastTransformEnd) {
+            return .swallow
+        }
         guard fingerCount == 3, frameAge >= 0, frameAge <= fingerFreshness,
               !positionUnavailable,
               maxMovement <= tapMovementLimit,
