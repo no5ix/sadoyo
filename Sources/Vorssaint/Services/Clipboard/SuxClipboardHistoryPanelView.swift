@@ -95,7 +95,7 @@ struct SuxClipboardHistoryPanelView: View {
                 .onSubmit {
                     service.nativeSearch(searchText)
                 }
-                .onKeyPress(.escape) {
+                .onKeyPress(.escape) { _ in
                     if !searchText.isEmpty {
                         searchText = ""
                         service.nativeSearch("")
@@ -190,6 +190,8 @@ struct SuxClipboardHistoryPanelView: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
+                .contentShape(Rectangle())
+                .onTapGesture { service.nativePerform("paste", entry: entry) }
         }
         .padding(10)
         .background(isSelected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.045),
@@ -199,9 +201,6 @@ struct SuxClipboardHistoryPanelView: View {
                 .strokeBorder(isSelected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.07), lineWidth: 1)
         }
         .contentShape(RoundedRectangle(cornerRadius: 12))
-        .onTapGesture {
-            service.nativePerform("paste", entry: entry)
-        }
         .contextMenu {
             Button("Preview", systemImage: "eye") { previewEntry = entry }
             Button("Copy", systemImage: "doc.on.doc") { service.nativePerform("copy", entry: entry) }
@@ -247,7 +246,6 @@ struct SuxClipboardHistoryPanelView: View {
                 .frame(height: 160)
                 .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
                 .clipShape(RoundedRectangle(cornerRadius: 7))
-                .onTapGesture { previewEntry = entry }
         } else {
             Label("Image unavailable", systemImage: "photo")
                 .foregroundStyle(.secondary)
