@@ -1253,9 +1253,6 @@ struct QuickControlsSection: View {
                     categoryView(category, editing: editing)
                 }
             }
-            .onAppear {
-                MiddleClickService.shared.refreshDragGestureConflict()
-            }
         }
     }
 
@@ -1882,9 +1879,7 @@ struct QuickControlsSection: View {
     private var middleClickCaption: String {
         guard middleClickEnabled else { return l10n.s.middleClickEnableCaption }
         if !permissions.accessibility { return missingPermission(l10n.s.permissionAccessibility) }
-        // Without a readable trackpad, turning off three-finger drag would not help yet.
         if middleClick.touchDeviceMissing { return l10n.s.middleClickNoTrackpad }
-        if middleClick.systemDragGestureConflict { return l10n.s.middleClickDragConflict }
         return l10n.s.middleClickEnableCaption
     }
 
