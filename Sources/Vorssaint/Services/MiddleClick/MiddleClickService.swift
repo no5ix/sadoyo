@@ -392,7 +392,6 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                                                          positionUnavailable: tapPositionUnavailable,
                                                          systemDragGestureEnabled: tapDragConflict,
                                                          tapFingers: tapCandidateFingers,
-                                                         doubleTapArmedFingers: yieldedTapFingers,
                                                          secondsSinceLastKeyDown: secondsSinceLastKeyDown)
             return fires ? tapCandidateFingers : nil
         }
