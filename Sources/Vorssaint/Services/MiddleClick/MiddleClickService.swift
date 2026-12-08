@@ -53,6 +53,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     /// A native drag replays it; a release without a drag becomes middle click.
     private var pendingPrimaryDown: CGEvent?
     private var pendingPrimaryTargetPID: pid_t?
+    private var pendingPrimaryDownSince: TimeInterval = 0
     /// A duplicate native down was dropped; its drag and up must be dropped too.
     private var suppressedButtonSequence = false
     /// The original primary down was replayed for a drag; its native up passes through.
@@ -210,6 +211,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
             suppressedButtonSequence = false
             pendingPrimaryDown = nil
             pendingPrimaryTargetPID = nil
+            pendingPrimaryDownSince = 0
             primaryDragRestored = false
         }
         stateLock.lock()
@@ -494,9 +496,16 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                 return nil
             }
             if pendingPrimaryDown != nil {
-                suppressedButtonSequence = true
-                tapStateLock.unlock()
-                return nil
+                if now - pendingPrimaryDownSince > 10 {
+                    // A lost up must not leave the recognizer armed forever.
+                    pendingPrimaryDown = nil
+                    pendingPrimaryTargetPID = nil
+                    pendingPrimaryDownSince = 0
+                } else {
+                    suppressedButtonSequence = true
+                    tapStateLock.unlock()
+                    return nil
+                }
             }
             tapStateLock.unlock()
 
@@ -526,6 +535,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                 tapStateLock.withLock {
                     pendingPrimaryDown = originalDown
                     pendingPrimaryTargetPID = targetPID > 0 ? pid_t(targetPID) : nil
+                    pendingPrimaryDownSince = now
                     primaryDragRestored = false
                 }
                 return nil
@@ -537,6 +547,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                 let targetPID = pendingPrimaryTargetPID
                 pendingPrimaryDown = nil
                 pendingPrimaryTargetPID = nil
+                pendingPrimaryDownSince = 0
                 primaryDragRestored = true
                 tapStateLock.unlock()
                 // Replay the original primary down before forwarding the OS's
@@ -571,6 +582,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
             pendingPrimaryDown = nil
             let targetPID = pendingPrimaryTargetPID
             pendingPrimaryTargetPID = nil
+            pendingPrimaryDownSince = 0
             lastTransformEnd = now
             tapStateLock.unlock()
             // The primary down and up are both withheld. A completed click
@@ -610,6 +622,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         tapStateLock.withLock {
             pendingPrimaryDown = nil
             pendingPrimaryTargetPID = nil
+            pendingPrimaryDownSince = 0
             suppressedButtonSequence = false
             primaryDragRestored = false
         }
