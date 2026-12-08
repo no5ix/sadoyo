@@ -49,24 +49,14 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     /// Whether presses are turned into middle clicks. Off while the service
     /// runs only for the radial menu's tap. Guarded by `tapStateLock`.
     private var middleClickOn = false
-    /// A physical primary or secondary press is currently being relayed as a
-    /// middle button, so its drag and release must transform too.
-    private var middleButtonHeld = false
-    /// A duplicate native down was dropped; its drag and up must be dropped as
-    /// well instead of leaking an orphan event or ending the real held click.
+    /// Withhold the primary down until macOS classifies the gesture.
+    /// A native drag replays it; a release without a drag becomes middle click.
+    private var pendingPrimaryDown: CGEvent?
+    private var pendingPrimaryTargetPID: pid_t?
+    /// A duplicate native down was dropped; its drag and up must be dropped too.
     private var suppressedButtonSequence = false
-    /// The process that received the transformed down. A recovery up targets
-    /// the same process even while this app is terminating.
-    private var middleButtonTargetPID: pid_t?
-    /// Original primary down retained until the contact either stays still
-    /// (middle click) or moves far enough to become macOS's three-finger drag.
-    private var middleButtonOriginalDown: CGEvent?
-    /// The middle down was rolled back into a primary drag; its native up must pass through.
+    /// The original primary down was replayed for a drag; its native up passes through.
     private var primaryDragRestored = false
-    /// When the hold began; a hold without its release for far too long means
-    /// the up was lost (tap briefly disabled), and the flag must not keep
-    /// swallowing clicks forever.
-    private var middleButtonHeldSince: TimeInterval = 0
     /// When the last transformed click finished, for the bounce guard.
     private var lastTransformEnd: TimeInterval?
 
@@ -100,13 +90,6 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     private var tapExceededCount = false
     private var tapSawButton = false
     private var tapPositionUnavailable = false
-    /// Movement accumulated while exactly three fingers are down. This lets
-    /// the physical-click path leave a moving three-finger drag to macOS.
-    private var pressContactStartPosition: (x: Float, y: Float)?
-    private var pressContactStartSpread: Float?
-    private var pressContactMaxMovement: Float = 0
-    private var pressContactMaxSpreadChange: Float = 0
-    private var pressContactPositionUnavailable = false
     /// A four-finger radial-menu tap waits briefly so a second tap can claim it.
     private var radialMenuTapGeneration = 0
     /// A three-finger middle-click waits briefly when the same fingers may complete a shortcut.
@@ -144,7 +127,6 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         radialMenuTapFingers = radialMenuTap
         yieldedTapFingers = yielded
         resetTapCandidateLocked()
-        resetPressContactLocked()
         stateLock.unlock()
         tapYieldedFingers = yielded
         if SessionActivitySupport.tapShouldRun(
@@ -226,7 +208,8 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         tapStateLock.withLock {
             lastTransformEnd = nil
             suppressedButtonSequence = false
-            middleButtonOriginalDown = nil
+            pendingPrimaryDown = nil
+            pendingPrimaryTargetPID = nil
             primaryDragRestored = false
         }
         stateLock.lock()
@@ -271,33 +254,9 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         if count != fingerCount { fingerCountSince = now }
         fingerCount = count
         lastFrameUptime = now
-        let geometry = (count == 3 || tapFingers > 0 || radialMenuTapFingers > 0)
+        let geometry = (tapFingers > 0 || radialMenuTapFingers > 0)
             ? MultitouchBridge.touchGeometry(touches: touches, count: count)
             : nil
-        if count == 3 {
-            if pressContactStartPosition == nil && !pressContactPositionUnavailable {
-                if let geometry {
-                    pressContactStartPosition = geometry.center
-                    pressContactStartSpread = geometry.spread
-                } else {
-                    // Once a frame is unreadable, don't infer that the
-                    // unobserved movement was stationary.
-                    pressContactPositionUnavailable = true
-                }
-            } else if let start = pressContactStartPosition, let geometry {
-                let dx = abs(geometry.center.x - start.x)
-                let dy = abs(geometry.center.y - start.y)
-                pressContactMaxMovement = max(pressContactMaxMovement, max(dx, dy))
-                if let spread = pressContactStartSpread {
-                    pressContactMaxSpreadChange = max(pressContactMaxSpreadChange,
-                                                      abs(geometry.spread - spread))
-                }
-            } else {
-                pressContactPositionUnavailable = true
-            }
-        } else {
-            resetPressContactLocked()
-        }
         if tapFingers > 0 || radialMenuTapFingers > 0 {
             firedFingers = trackTapLocked(count: count, geometry: geometry, now: now)
         }
@@ -429,14 +388,6 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         return nil
     }
 
-    private func resetPressContactLocked() {
-        pressContactStartPosition = nil
-        pressContactStartSpread = nil
-        pressContactMaxMovement = 0
-        pressContactMaxSpreadChange = 0
-        pressContactPositionUnavailable = false
-    }
-
     private func resetTapCandidateLocked() {
         tapCandidateFingers = 0
         tapStartUptime = nil
@@ -529,7 +480,11 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         case .leftMouseDown, .rightMouseDown:
             stateLock.lock()
             if tapStartUptime != nil { tapSawButton = true }
+            let count = fingerCount
+            let age = now - lastFrameUptime
+            let settledFor = now - fingerCountSince
             stateLock.unlock()
+
             tapStateLock.lock()
             guard middleClickOn else {
                 tapStateLock.unlock()
@@ -539,46 +494,21 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                 tapStateLock.unlock()
                 return nil
             }
-            var releaseLostHold = false
-            if middleButtonHeld {
-                // A lost release must not swallow the user's clicks forever.
-                if now - middleButtonHeldSince > 10 {
-                    releaseLostHold = true
-                } else {
-                    // Duplicate synthesized press while the middle button is
-                    // already being relayed: drop its whole sequence without
-                    // ending the real held click.
-                    suppressedButtonSequence = true
-                    tapStateLock.unlock()
-                    return nil
-                }
+            if pendingPrimaryDown != nil {
+                suppressedButtonSequence = true
+                tapStateLock.unlock()
+                return nil
             }
             tapStateLock.unlock()
-            // The release posts an event and waits for it, so it happens with
-            // no lock held. It also ends a transform, which the bounce guard
-            // below reads back afterwards, exactly as it did inline.
-            if releaseLostHold { releaseHeldMiddleButton() }
-            // An app on the exception list keeps the plain native click, so a
-            // three-finger click means to it what it always meant (issue #358).
+
             if MouseAppExceptions.shared.excludesPointerTarget(.middleClick, at: event.location) {
                 return Unmanaged.passUnretained(event)
             }
-            stateLock.lock()
-            let count = fingerCount
-            let age = now - lastFrameUptime
-            let settledFor = now - fingerCountSince
-            let maxMovement = pressContactMaxMovement
-            let maxSpreadChange = pressContactMaxSpreadChange
-            let positionUnavailable = pressContactPositionUnavailable
-            stateLock.unlock()
             let sinceLastTransformEnd = tapStateLock.withLock { lastTransformEnd }
             let action = MiddleClickSupport.actionForClick(
                 fingerCount: count,
                 frameAge: age,
                 settledFor: settledFor,
-                maxMovement: maxMovement,
-                maxSpreadChange: maxSpreadChange,
-                positionUnavailable: positionUnavailable,
                 sinceLastTransformEnd: sinceLastTransformEnd.map { now - $0 }
             )
             switch action {
@@ -588,33 +518,41 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                 tapStateLock.withLock { suppressedButtonSequence = true }
                 return nil
             case .transform:
-                // If the original event cannot be retained, leave it native:
-                // without it a later drag could not be restored safely.
+                // Hold the primary down until the OS classifies the physical
+                // gesture. Never send a middle down and later try to undo it.
                 guard let originalDown = event.copy() else {
                     return Unmanaged.passUnretained(event)
                 }
                 let targetPID = event.getIntegerValueField(.eventTargetUnixProcessID)
                 tapStateLock.withLock {
-                    middleButtonHeld = true
-                    middleButtonHeldSince = now
-                    middleButtonTargetPID = targetPID > 0 ? pid_t(targetPID) : nil
-                    middleButtonOriginalDown = originalDown
+                    pendingPrimaryDown = originalDown
+                    pendingPrimaryTargetPID = targetPID > 0 ? pid_t(targetPID) : nil
                     primaryDragRestored = false
                 }
-                return Unmanaged.passUnretained(asMiddle(event, type: .otherMouseDown))
+                return nil
             }
+
         case .leftMouseDragged, .rightMouseDragged:
-            let (held, suppressed) = tapStateLock.withLock {
-                (middleButtonHeld, suppressedButtonSequence)
-            }
-            if held {
-                let movement = stateLock.withLock { pressContactMaxMovement }
-                if MiddleClickSupport.shouldRestorePrimaryDrag(maxMovement: movement) {
-                    return restorePrimaryDrag(from: event)
+            tapStateLock.lock()
+            if let originalDown = pendingPrimaryDown {
+                let targetPID = pendingPrimaryTargetPID
+                pendingPrimaryDown = nil
+                pendingPrimaryTargetPID = nil
+                primaryDragRestored = true
+                tapStateLock.unlock()
+                // Replay the original primary down before forwarding the OS's
+                // native drag event. Both events now form a normal drag.
+                if let targetPID {
+                    originalDown.postToPid(targetPID)
+                } else {
+                    originalDown.post(tap: .cghidEventTap)
                 }
-                return Unmanaged.passUnretained(asMiddle(event, type: .otherMouseDragged))
+                return Unmanaged.passUnretained(event)
             }
+            let suppressed = suppressedButtonSequence
+            tapStateLock.unlock()
             return suppressed ? nil : Unmanaged.passUnretained(event)
+
         case .leftMouseUp, .rightMouseUp:
             tapStateLock.lock()
             if suppressedButtonSequence {
@@ -627,88 +565,55 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                 tapStateLock.unlock()
                 return Unmanaged.passUnretained(event)
             }
-            guard middleButtonHeld else {
+            guard pendingPrimaryDown != nil else {
                 tapStateLock.unlock()
                 return Unmanaged.passUnretained(event)
             }
-            middleButtonHeld = false
-            middleButtonTargetPID = nil
-            middleButtonOriginalDown = nil
+            pendingPrimaryDown = nil
+            let targetPID = pendingPrimaryTargetPID
+            pendingPrimaryTargetPID = nil
             lastTransformEnd = now
             tapStateLock.unlock()
-            return Unmanaged.passUnretained(asMiddle(event, type: .otherMouseUp))
+            // The primary down and up are both withheld. A completed click
+            // therefore cannot also register as a native left click.
+            postMiddleClickSynchronously(at: event.location, targetPID: targetPID)
+            return nil
+
         default:
             return Unmanaged.passUnretained(event)
         }
     }
 
-    /// If a stationary three-finger press starts as a middle click but then
-    /// moves, restore the original primary down before passing the drag through.
-    /// This lets macOS's three-finger drag win even when its drag threshold is
-    /// crossed just after the initial physical click event.
-    private func restorePrimaryDrag(from dragEvent: CGEvent) -> Unmanaged<CGEvent>? {
-        tapStateLock.lock()
-        guard middleButtonHeld, let originalDown = middleButtonOriginalDown else {
-            tapStateLock.unlock()
-            return Unmanaged.passUnretained(dragEvent)
-        }
-        middleButtonHeld = false
-        middleButtonOriginalDown = nil
-        let targetPID = middleButtonTargetPID
-        middleButtonTargetPID = nil
-        primaryDragRestored = true
-        tapStateLock.unlock()
-
-        let middleUp = CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState),
+    private func postMiddleClickSynchronously(at position: CGPoint, targetPID: pid_t?) {
+        let source = CGEventSource(stateID: .hidSystemState)
+        guard let down = CGEvent(mouseEventSource: source,
+                                 mouseType: .otherMouseDown,
+                                 mouseCursorPosition: position,
+                                 mouseButton: .center),
+              let up = CGEvent(mouseEventSource: source,
                                mouseType: .otherMouseUp,
-                               mouseCursorPosition: dragEvent.location,
-                               mouseButton: .center)
+                               mouseCursorPosition: position,
+                               mouseButton: .center) else { return }
+        down.setIntegerValueField(.mouseEventClickState, value: 1)
+        up.setIntegerValueField(.mouseEventClickState, value: 1)
         if let targetPID {
-            middleUp?.postToPid(targetPID)
-            originalDown.postToPid(targetPID)
+            down.postToPid(targetPID)
+            up.postToPid(targetPID)
         } else {
-            middleUp?.post(tap: .cghidEventTap)
-            originalDown.post(tap: .cghidEventTap)
+            down.post(tap: .cghidEventTap)
+            up.post(tap: .cghidEventTap)
         }
-        return Unmanaged.passUnretained(dragEvent)
     }
 
-    /// A transformed down must always get its matching middle-button up, even
-    /// when the native release was lost or the event tap is being torn down.
+    /// Discard an unresolved press when the event tap is torn down. Its
+    /// primary down was withheld, so dropping it cannot leave a button held.
     private func releaseHeldMiddleButton() {
-        tapStateLock.lock()
-        suppressedButtonSequence = false
-        guard middleButtonHeld else {
-            tapStateLock.unlock()
-            return
+        tapStateLock.withLock {
+            pendingPrimaryDown = nil
+            pendingPrimaryTargetPID = nil
+            suppressedButtonSequence = false
+            primaryDragRestored = false
         }
-        middleButtonHeld = false
-        let targetPID = middleButtonTargetPID
-        middleButtonTargetPID = nil
-        middleButtonOriginalDown = nil
-        primaryDragRestored = false
-        tapStateLock.unlock()
-        let position = CGEvent(source: nil)?.location ?? .zero
-        let event = CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState),
-                            mouseType: .otherMouseUp,
-                            mouseCursorPosition: position,
-                            mouseButton: .center)
-        if let targetPID {
-            event?.postToPid(targetPID)
-        } else {
-            event?.post(tap: .cghidEventTap)
-        }
-        // CGEvent posting is asynchronous. During app termination, keep this
-        // process alive just long enough for WindowServer to deliver the up.
-        Thread.sleep(forTimeInterval: 0.02)
-        tapStateLock.withLock { lastTransformEnd = ProcessInfo.processInfo.systemUptime }
     }
 
-    /// Rewrites the event in place: same position, timestamp and modifiers,
-    /// but a middle-button event instead of its native button.
-    private func asMiddle(_ event: CGEvent, type: CGEventType) -> CGEvent {
-        event.type = type
-        event.setIntegerValueField(.mouseEventButtonNumber, value: 2)
-        return event
-    }
 }
