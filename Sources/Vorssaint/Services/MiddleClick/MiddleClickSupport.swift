@@ -36,8 +36,14 @@ enum MiddleClickSupport {
     static func actionForClick(fingerCount: Int,
                                frameAge: TimeInterval,
                                settledFor: TimeInterval,
+                               maxMovement: Float,
+                               maxSpreadChange: Float,
+                               positionUnavailable: Bool,
                                sinceLastTransformEnd: TimeInterval?) -> MiddleClickClickAction {
-        guard fingerCount == 3, frameAge >= 0, frameAge <= fingerFreshness else {
+        guard fingerCount == 3, frameAge >= 0, frameAge <= fingerFreshness,
+              !positionUnavailable,
+              maxMovement <= tapMovementLimit,
+              maxSpreadChange <= tapSpreadChangeLimit else {
             return .passThrough
         }
         if let sinceLastTransformEnd, sinceLastTransformEnd >= 0,
