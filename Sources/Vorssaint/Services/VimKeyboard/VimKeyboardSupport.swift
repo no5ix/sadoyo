@@ -134,7 +134,7 @@ enum VimKeyboardSupport {
     /// ambiguous, so it must be left untouched and reported as a conflict.
     /// Unrelated mappings are safe to preserve.
     static func hasMappingConflict(_ existing: [SuperKeyMapping]) -> Bool {
-        let sources = modifierRemap.map(\\.source)
+        let sources = modifierRemap.map(\.source)
         return existing.contains { mapping in
             sources.contains(mapping.source) && !modifierRemap.contains(mapping)
         }
