@@ -7,8 +7,8 @@ import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
-/// The trackpad gestures: a two-finger double-tap middle-clicks, a clockwise
-/// two-finger circle closes the current window, a counterclockwise circle quits
+/// The trackpad gestures: the native two-finger Look Up gesture, a clockwise
+/// two-finger circle that closes the current window, and a counterclockwise circle that quits
 /// the current application, and a three- or four-finger double tap sends a
 /// shortcut the user recorded. The system-stream gestures are read from ONE
 /// event tap on the trackpad's gesture stream, which is the whole point of
@@ -296,8 +296,9 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
 
         switch gesture.type {
         case .smartMagnify:
-            // Keep macOS's native Look Up & Data Detectors gesture intact.
-            // Trackpad gestures must not reinterpret it as a middle click.
+            // The switch controls the native Look Up & Data Detectors gesture;
+            // never reinterpret it as a synthesized middle click.
+            guard switched.contains(.middleClick) else { return nil }
             return Unmanaged.passUnretained(event)
         case .rotate:
             let handlesRotation = switched.contains(.closeWindow) || switched.contains(.quitApplication)
@@ -387,28 +388,6 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
     static func sendDoubleTapShortcut(fingers: Int) {
         guard let shortcut = doubleTapShortcut(fingers: fingers) else { return }
         postShortcut(shortcut)
-    }
-
-    // MARK: - The double-tap
-
-    /// A two-finger double-tap in an editor is not a middle click: there the
-    /// middle button pastes at the caret (and closes a tab in some), so the
-    /// same gesture does what an editor's "open this at the pointer" means,
-    /// a click where the pointer is and then the Go to Definition key.
-    /// Everywhere else it is MiddleClickService's middle click, posted through
-    /// the service so the pointer exception list and the bounce guard apply to
-    /// both middle-click paths.
-    private func useTrackpadDoubleTap(at pointer: CGPoint) {
-        let front = NSWorkspace.shared.frontmostApplication
-        if TrackpadGestureSupport.isEditorApplication(bundleID: front?.bundleIdentifier,
-                                                      displayName: front?.localizedName) {
-            DispatchQueue.main.async {
-                Self.postLeftClick(at: pointer)
-                Self.postShortcut(keyCode: CGKeyCode(kVK_F12), flags: [])
-            }
-            return
-        }
-        MiddleClickService.shared.postMiddleClick(at: pointer)
     }
 
     // MARK: - Actions
