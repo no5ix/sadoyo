@@ -137,7 +137,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             // Keep the WebView alive between presentations. Reloading the full
             // document replays its entry animation and briefly exposes stale
             // content, which looks like a double flash when the panel opens.
-            evaluate("window.resetMultiSelection && window.resetMultiSelection()")
+            evaluate("window.resetPanelState && window.resetPanelState()")
             evaluate("document.getElementById('clipboard-panel-shell')?.classList.remove('panel-leave')")
             renderPanel()
             // The document already exists, so nothing re-loads, re-focuses, or
@@ -523,7 +523,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         }
         persistPins()
         selectedIDs.removeAll()
-        evaluate("window.resetMultiSelection && window.resetMultiSelection()")
+        evaluate("window.resetPanelState && window.resetPanelState()")
         visibleEntries.removeAll()
         updateCounts()
         renderPanel()
@@ -830,7 +830,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         removeDismissMonitors()
         targetApplication = nil
         selectedIDs.removeAll()
-        evaluate("window.resetMultiSelection && window.resetMultiSelection()")
+        evaluate("window.resetPanelState && window.resetPanelState()")
         panelDragOffset = nil
         guard let panel, panel.isVisible else { return }
         closeWorkItem?.cancel()
@@ -1260,7 +1260,11 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         <script>
         const bridge=(action,p={})=>{try{window.webkit.messageHandlers.clipboardHistory.postMessage({action,...p})}catch(e){}};
         let query='',kind='all',scope='',selected=[],selectedKinds={};const items=document.getElementById('clipboard-items'),search=document.getElementById('search'),menu=document.getElementById('context'),shell=document.getElementById('clipboard-panel-shell'),preview=document.getElementById('clipboard-preview-overlay'),textPreview=preview.querySelector('.text-detail'),imagePreview=preview.querySelector('.image-detail');
-        window.resetMultiSelection=()=>{selected=[];selectedKinds={};menu.style.display='none'};
+        // Multi-selection and the keyboard cursor belong to one presentation.
+        // The document is kept alive, so a carried-over cursor sends Tab from
+        // the filters to whatever card was last visited instead of the newest
+        // result at the top of the list.
+        window.resetPanelState=()=>{selected=[];selectedKinds={};menu.style.display='none';navState.navIndex=-1;navState.lastCardIndex=-1;navState.uid=null;navState.filterIndex=0;navState.lastFilterIndex=0;navState.area='search';clearCardSelection()};
         function updateCards(html,count){items.innerHTML=html;items.querySelectorAll('.item').forEach(x=>x.tabIndex=0);if(window.resetClipboardSelection)window.resetClipboardSelection();document.getElementById('count').textContent=(count??items.querySelectorAll('.item').length)+' matching items'}window.updateCards=updateCards;shell.classList.add('panel-enter');requestAnimationFrame(()=>{shell.classList.add('panel-enter-active');shell.classList.remove('panel-enter')});
         window.showPreview=text=>{textPreview.querySelector('.manual-preview-content').textContent=text;textPreview.classList.add('open');imagePreview.classList.remove('open');preview.classList.add('open')};window.showImagePreview=src=>{imagePreview.querySelector('img').src=src;imagePreview.classList.add('open');textPreview.classList.remove('open');preview.classList.add('open')};
         document.querySelectorAll('[data-scope]').forEach(b=>b.addEventListener('click',()=>{scope=b.dataset.scope;document.querySelectorAll('[data-scope]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));bridge('scope',{dateKey:scope})}));
