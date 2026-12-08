@@ -80,6 +80,7 @@ final class VimKeyboardService: ObservableObject {
 
     private func rearmHotkeysIfNeeded() {
         guard isRunning,
+              !ShortcutCapture.isCapturing,
               AppFeature.vimKeyboard.isAvailable,
               UserDefaults.standard.bool(forKey: DefaultsKey.vimKeyboardEnabled) else { return }
         let defaults = UserDefaults.standard
