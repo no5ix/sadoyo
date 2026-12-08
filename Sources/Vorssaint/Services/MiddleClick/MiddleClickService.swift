@@ -7,10 +7,10 @@ import Combine
 import CoreGraphics
 import Foundation
 
-/// Middle-click emulation for trackpads: a three-finger PHYSICAL click (four
-/// while macOS three-finger drag owns three fingers) becomes a middle click
-/// (mouse wheel click), and an opt-in tap mode fires
-/// it from a light three or four finger tap (issue #161). By default taps,
+/// Middle-click emulation for trackpads: a settled three-finger physical
+/// click becomes a middle click (mouse wheel click), and an opt-in tap mode
+/// fires it from a light three- or four-finger tap (issue #161). A moving
+/// three-finger drag remains a drag. By default taps,
 /// swipes and resting fingers never click. Contact data comes from the
 /// MultitouchSupport private framework (the only source; every middle-click
 /// utility uses it), loaded via dlopen/dlsym so a macOS that changes it
