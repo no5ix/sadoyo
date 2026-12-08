@@ -277,6 +277,18 @@ final class WindowLayoutService: ObservableObject {
             return applied ? finish(.success(restored: false)) : finish(.failure(.failed))
         }
         let screens = NSScreen.screens
+        if let placementAction = action.displayPlacementAction {
+            let pointer = NSEvent.mouseLocation
+            guard let destination = screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main else {
+                return finish(.failure(.failed))
+            }
+            let result = applyPlacement(placementAction,
+                                        to: target,
+                                        visibleFrame: destination.windowLayoutVisibleFrame,
+                                        cyclesRepeatedAction: false)
+            if case .success = result { lastActions[target.key] = action }
+            return result
+        }
         guard let screen = bestScreen(for: target.frame, screens: screens) else {
             return finish(.failure(.failed))
         }
@@ -2511,8 +2523,9 @@ final class WindowLayoutService: ObservableObject {
         // every question this process asks, whoever asks it (#938).
         var rawElement: AXUIElement?
         guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &rawElement) == .success,
-              let element = rawElement
-        else { return nil }
+              let element = rawElement else {
+            return focusedWindowGestureTarget(at: point, requiresResize: requiresResize)
+        }
         AXUIElementSetMessagingTimeout(element, 0.25)
 
         let window: AXUIElement?
@@ -2522,7 +2535,9 @@ final class WindowLayoutService: ObservableObject {
             window = windowAttribute(element, kAXWindowAttribute as String)
                 ?? windowAttribute(element, kAXTopLevelUIElementAttribute as String)
         }
-        guard let window else { return nil }
+        guard let window else {
+            return focusedWindowGestureTarget(at: point, requiresResize: requiresResize)
+        }
         AXUIElementSetMessagingTimeout(window, 0.25)
 
         var pid = pid_t(0)
@@ -2538,8 +2553,23 @@ final class WindowLayoutService: ObservableObject {
               let frame = frame(of: window),
               frame.size.width > 80,
               frame.size.height > 80
-        else { return nil }
+        else {
+            return focusedWindowGestureTarget(at: point, requiresResize: requiresResize)
+        }
         return WindowGestureTarget(window: window, app: app, frame: frame)
+    }
+
+    /// Some applications return an AX element at the pointer without its
+    /// AXWindow/AXTopLevelUIElement relation. Fall back to the frontmost
+    /// focused window only when the pointer is actually inside its AX frame.
+    private func focusedWindowGestureTarget(at point: CGPoint,
+                                            requiresResize: Bool) -> WindowGestureTarget? {
+        guard let target = focusedTarget(for: .center),
+              CGRect(origin: target.frame.origin, size: target.frame.size).contains(point),
+              !requiresResize || canSetSize(on: target.window),
+              let app = NSRunningApplication(processIdentifier: target.key.processID),
+              !app.isTerminated else { return nil }
+        return WindowGestureTarget(window: target.window, app: app, frame: target.frame)
     }
 
     private func canSetFrame(on window: AXUIElement) -> Bool {
