@@ -1,6 +1,6 @@
 # 0017. The trackpad contact stream has one listener
 
-- Status: accepted
+- Status: superseded by [0018](0018-trackpad-taps-are-arbitrated-by-delay.md)
 - Date: 2026-12-07
 - Context: Finger counts and touch positions on a Mac trackpad exist only in
   the private `MultitouchSupport` framework, and its contact callback is
@@ -39,14 +39,10 @@
     `TrackpadGestureService`'s one event tap. macOS reports no gesture that
     counts fingers, which is exactly why the double taps are the contact
     stream's.
-  - **A double tap owns its finger count.** A double tap is made of two single
-    taps, so the first tap of every pair would fire the middle click's tap mode
-    or open the radial menu in the middle of a gesture the user aimed at a
-    shortcut. `MiddleClickSupport.tapShouldFire` and
-    `MiddleClickSupport.radialMenuTapFingers` take the armed counts
-    (`TrackpadGestureService.doubleTapArmedFingers`) and stand down for them,
-    and `MiddleClickService.tapYieldedFingers` publishes the counts so both
-    pages can say which single taps gave way.
+  - **A double tap arbitrates its finger count.** A double tap is made of two
+    single taps. The middle-click single tap is deferred through the double-tap
+    gap, and the second tap cancels it before the shortcut is sent. The radial
+    menu's four-finger tap is likewise deferred. See [0018](0018-trackpad-taps-are-arbitrated-by-delay.md).
   - **The shortcut is typed, never registered.** The recorded combination is a
     plain preference, not a `GlobalShortcutRole`, so no global hot key is
     installed and a recorded `cmd+w` stays the frontmost application's own
@@ -58,9 +54,8 @@
   listener keeps its own lock and does its own work there; the listener list is
   copied under the relay's lock so no listener is called while that lock is
   held. The yield rule is a product decision the UI has to keep explaining:
-  turning a three-finger double tap on takes the three-finger middle-click tap
-  away, and turning a four-finger one on takes the four-finger radial-menu tap
-  away. Nothing is verified on hardware here: the recognizer, the pad behaviour
+  turning a three-finger double tap on delays a three-finger middle-click tap
+  until the double-tap gap expires, and a second tap cancels that click. Nothing is verified on hardware here: the recognizer, the pad behaviour
   and the Settings layout need the built app on a real trackpad.
 - Related code: `Sources/Vorssaint/Services/Input/MultitouchContactRelay.swift`,
   `Sources/Vorssaint/Services/Trackpad/TrackpadGestureService.swift`,
@@ -69,5 +64,4 @@
   `Sources/Vorssaint/Services/MiddleClick/MiddleClickSupport.swift`,
   `Sources/Vorssaint/UI/Settings/TrackpadGesturesSettings.swift`,
   `Tests/TrackpadGestureFeatureTests.swift`.
-- Supersedes: none. The middle click owned the stream alone before this record;
-  its behaviour is unchanged apart from the yield rule.
+- Supersedes: none. The middle click owned the stream alone before this record; [0018](0018-trackpad-taps-are-arbitrated-by-delay.md) supersedes the original tap-yield rule.
