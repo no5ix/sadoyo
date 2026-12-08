@@ -363,7 +363,7 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
             var accumulator = doubleTapAccumulators[fingers]
                 ?? TrackpadGestureSupport.DoubleTapAccumulator(fingers: fingers)
             let secondTapBegan = fingers == 4 && fingerCount == fingers
-                && accumulator.hasPendingFirstTap
+                && accumulator.hasPendingFirstTap(at: now)
             let outcome = accumulator.consume(fingerCount: fingerCount, geometry: geometry, at: now)
             doubleTapAccumulators[fingers] = accumulator
             if secondTapBegan {
