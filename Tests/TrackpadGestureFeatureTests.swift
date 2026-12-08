@@ -183,6 +183,11 @@ enum TrackpadGestureFeatureTests {
                                                        sinceLastTransformEnd: nil) == .passThrough,
                      "a non-three-finger press remains native")
         suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3,
+                                                       frameAge: 0.01,
+                                                       settledFor: 0.02,
+                                                       sinceLastTransformEnd: nil) == .passThrough,
+                     "a press arriving with finger touchdown is not mistaken for a physical click")
+        suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3,
                                                        frameAge: 0.30,
                                                        settledFor: 0.05,
                                                        sinceLastTransformEnd: nil) == .passThrough,
