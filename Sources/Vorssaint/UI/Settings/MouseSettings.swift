@@ -115,9 +115,6 @@ struct MouseSettings: View {
             .padding(22)
         }
         .toggleStyle(.switch)
-        .onAppear {
-            MiddleClickService.shared.refreshDragGestureConflict()
-        }
     }
 
     // MARK: - Overview
@@ -537,12 +534,6 @@ struct MouseSettings: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    if middleClick.systemDragGestureConflict {
-                        Text(l10n.s.middleClickDragConflict)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                     if middleClick.touchDeviceMissing {
                         Text(l10n.s.middleClickNoTrackpad)
                             .font(.caption)
