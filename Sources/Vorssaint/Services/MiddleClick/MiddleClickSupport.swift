@@ -82,7 +82,7 @@ enum MiddleClickSupport {
     /// is switched on for. A double tap is built out of two single taps, so the
     /// first one of every pair would fire this tap mode as well: a user who put
     /// a shortcut on the three-finger double tap would get a middle click in the
-    /// middle of it. The single tap therefore stands down for those counts, and
+    /// middle of it. The single tap therefore waits through the double-tap gap for those counts, and
     /// Settings says so on both pages.
     static func tapShouldFire(duration: TimeInterval,
                               maxMovement: Float,
@@ -117,8 +117,8 @@ enum MiddleClickSupport {
         return 4
     }
 
-    /// The middle-click single-tap count that gives way to a trackpad double
-    /// tap. The radial-menu tap does not give way; its opening is deferred
+    /// The middle-click single-tap count that is deferred for a trackpad double
+    /// tap. The radial-menu tap is also deferred; its opening waits
     /// while a possible double tap is recognized.
     static func yieldedTapFingers(middleClickTapFingers: Int,
                                   radialMenuTapFingers _: Int,
