@@ -493,7 +493,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
     }
 
     private func markTop(_ entry: Entry, marked: Bool) {
-        guard let index = pins.firstIndex(where: { $0.id == entry.id }) else { return }
+        guard let index = pins.firstIndex(where: { $0.id == entry.id || $0.sourceID == entry.id }) else { return }
         pins[index].topMarkedAt = marked ? Date() : nil
         persistPins()
         visibleEntries = currentCollection()
@@ -862,6 +862,12 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
 
     func nativeIsPinned(_ entry: Entry) -> Bool {
         entry.isPinned || pins.contains(where: { $0.sourceID == entry.id || $0.id == entry.id })
+    }
+
+    func nativeIsTopMarked(_ entry: Entry) -> Bool {
+        entry.topMarkedAt != nil || pins.contains(where: {
+            ($0.sourceID == entry.id || $0.id == entry.id) && $0.topMarkedAt != nil
+        })
     }
 
     func nativeSearch(_ value: String) {
