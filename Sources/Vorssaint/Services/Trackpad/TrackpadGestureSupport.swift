@@ -307,6 +307,9 @@ enum TrackpadGestureSupport {
             self.fingers = fingers == 3 || fingers == 4 ? fingers : 0
         }
 
+        /// True between the first tap ending and the second tap beginning.
+        var hasPendingFirstTap: Bool { firstTapEndedAt != nil }
+
         mutating func reset() {
             openTap = nil
             firstTapEndedAt = nil
