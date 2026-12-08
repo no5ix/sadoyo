@@ -49,10 +49,10 @@ struct SuxClipboardHistoryPanelView: View {
                 .strokeBorder(.primary.opacity(0.10), lineWidth: 1)
         }
         .onAppear {
-            searchText = ""
-            DispatchQueue.main.async {
-                searchFocused = true
-            }
+            focusSearchForPresentation()
+        }
+        .onChange(of: service.panelPresentationID) { _, _ in
+            focusSearchForPresentation()
         }
         .onExitCommand {
             if previewEntry != nil { previewEntry = nil }
@@ -60,6 +60,15 @@ struct SuxClipboardHistoryPanelView: View {
         }
         .sheet(item: $previewEntry) { entry in
             preview(entry)
+        }
+    }
+
+    private func focusSearchForPresentation() {
+        searchText = ""
+        previewEntry = nil
+        focusedEntryID = nil
+        DispatchQueue.main.async {
+            searchFocused = true
         }
     }
 
@@ -113,14 +122,26 @@ struct SuxClipboardHistoryPanelView: View {
 
             ScrollView(.horizontal) {
                 HStack(spacing: 7) {
-                    filterButton("Pinned", icon: "pin.fill") { service.nativeSetScope("pinned") }
-                    filterButton("All") { service.nativeSetScope("") }
+                    filterButton("Pinned", id: "pinned", icon: "pin.fill",
+                                 isSelected: service.nativeActiveScopeKey == "pinned") {
+                        service.nativeSetScope("pinned")
+                    }
+                    filterButton("All", id: "all", isSelected: service.nativeActiveScopeKey.isEmpty) {
+                        service.nativeSetScope("")
+                    }
                     ForEach(service.nativeDateFilters) { date in
-                        filterButton(date.label) { service.nativeSetScope(date.key) }
+                        filterButton(date.label, id: date.key,
+                                     isSelected: service.nativeActiveScopeKey == date.key) {
+                            service.nativeSetScope(date.key)
+                        }
                     }
                     Divider().frame(height: 20)
-                    filterButton("Text") { service.nativeSetKind("text") }
-                    filterButton("Images") { service.nativeSetKind("image") }
+                    filterButton("Text", id: "text", isSelected: service.nativeActiveKind == "text") {
+                        service.nativeSetKind("text")
+                    }
+                    filterButton("Images", id: "image", isSelected: service.nativeActiveKind == "image") {
+                        service.nativeSetKind("image")
+                    }
                 }
             }
             .scrollIndicators(.hidden)
@@ -131,7 +152,8 @@ struct SuxClipboardHistoryPanelView: View {
         .background(.regularMaterial)
     }
 
-    private func filterButton(_ title: String, icon: String? = nil, action: @escaping () -> Void) -> some View {
+    private func filterButton(_ title: String, id: String, icon: String? = nil,
+                              isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 if let icon { Image(systemName: icon) }
@@ -140,9 +162,16 @@ struct SuxClipboardHistoryPanelView: View {
             .font(.system(size: 12, weight: .medium))
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .background(Color.primary.opacity(0.075), in: RoundedRectangle(cornerRadius: 8))
+            .background(isSelected ? Color.accentColor.opacity(0.20) : Color.primary.opacity(0.075),
+                        in: RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(isSelected ? Color.accentColor.opacity(0.55) : Color.clear, lineWidth: 1)
+            }
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("clipboard-filter-\(id)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func entryCard(_ entry: SuxClipboardHistoryService.Entry) -> some View {
@@ -225,7 +254,7 @@ struct SuxClipboardHistoryPanelView: View {
                    systemImage: service.nativeIsPinned(entry) ? "pin.slash" : "pin") {
                 service.nativePerform("pin", entry: entry)
             }
-            if entry.isPinned {
+            if service.nativeIsPinned(entry) {
                 Button("Top", systemImage: "arrow.up") { service.nativePerform("top", entry: entry) }
                 if entry.topMarkedAt != nil {
                     Button("Remove from Top", systemImage: "arrow.down") {
@@ -236,6 +265,21 @@ struct SuxClipboardHistoryPanelView: View {
             Divider()
             Button("Paste from Current to First", systemImage: "text.insert") {
                 service.nativePerform("pasteAllFrom", entry: entry)
+            }
+            if !service.selectedIDs.isEmpty {
+                Divider()
+                Button("Paste Selected", systemImage: "clipboard") {
+                    service.nativePerform("pasteSelected")
+                }
+                Button("Paste Selected in Selection Order", systemImage: "list.number") {
+                    service.nativePerform("pasteSelectedOrder")
+                }
+                Button("Paste Selected Paths", systemImage: "photo") {
+                    service.nativePerform("pasteSelectedPaths")
+                }
+                Button("Paste Selected Paths in Selection Order", systemImage: "list.number") {
+                    service.nativePerform("pasteSelectedOrderPaths")
+                }
             }
             if entry.type == "image" {
                 Button("Copy Path", systemImage: "doc.on.clipboard") {
