@@ -16,6 +16,7 @@ struct SuxClipboardHistoryPanelView: View {
     @State private var gridColumnCount = 3
     @State private var lastFocusedFilterID = "pinned"
     @State private var lastFocusedEntryID: String?
+    @State private var panelTransitionActive = false
     @State private var previewEntry: SuxClipboardHistoryService.Entry?
 
     var body: some View {
@@ -59,11 +60,29 @@ struct SuxClipboardHistoryPanelView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(.primary.opacity(0.10), lineWidth: 1)
         }
+        .opacity(panelTransitionActive ? 1 : 0)
+        .scaleEffect(panelTransitionActive ? 1 : 0.965)
+        .offset(y: panelTransitionActive ? 0 : 10)
+        .animation(panelTransitionActive ? .easeOut(duration: 0.22) : .easeIn(duration: 0.12),
+                   value: panelTransitionActive)
         .onAppear {
+            panelTransitionActive = false
+            DispatchQueue.main.async {
+                withAnimation(.easeOut(duration: 0.22)) { panelTransitionActive = true }
+            }
             focusSearchForPresentation()
         }
         .onChange(of: service.panelPresentationID) { _, _ in
+            panelTransitionActive = false
+            DispatchQueue.main.async {
+                withAnimation(.easeOut(duration: 0.22)) { panelTransitionActive = true }
+            }
             focusSearchForPresentation()
+        }
+        .onChange(of: service.panelIsPresented) { _, isPresented in
+            if !isPresented {
+                withAnimation(.easeIn(duration: 0.12)) { panelTransitionActive = false }
+            }
         }
         .onChange(of: focusedFilterID) { _, value in
             if let value {
