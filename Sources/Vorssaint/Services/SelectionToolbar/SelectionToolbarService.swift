@@ -207,7 +207,7 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
             }
             switch type {
             case .leftMouseDown:
-                let point = NSEvent.mouseLocation
+                let point = service.cocoaLocation(for: event)
                 service.dragGeneration += 1
                 SuxClipboardHistoryService.shared.dismissIfOutside(point)
                 if service.toolbarPanel?.frame.contains(point) == true
@@ -220,13 +220,14 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
                 service.mouseDragDistance = 0
                 service.selectionOriginApp = NSWorkspace.shared.frontmostApplication
             case .leftMouseDragged:
-                let point = NSEvent.mouseLocation
+                let point = service.cocoaLocation(for: event)
                 if let start = service.mouseDownPoint {
                     let dx = point.x - start.x
                     let dy = point.y - start.y
                     service.mouseDragDistance = max(service.mouseDragDistance, sqrt(dx * dx + dy * dy))
                 }
             case .leftMouseUp:
+                let point = service.cocoaLocation(for: event)
                 let didDrag = service.mouseDragDistance >= 4
                 let generation = service.dragGeneration
                 service.mouseDownPoint = nil
@@ -234,7 +235,7 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
                 if didDrag {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                         guard service.dragGeneration == generation else { return }
-                        service.showToolbar(at: NSEvent.mouseLocation)
+                        service.showToolbar(at: point)
                     }
                 }
             default: break
@@ -313,6 +314,17 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
            let value = value(for: "apiKey") {
             UserDefaults.standard.set(value, forKey: DefaultsKey.selectionToolbarLocalAIKey)
         }
+    }
+
+    /// Event taps expose CGEvent.location in the CoreGraphics coordinate
+    /// space (top-left origin on the primary display). NSPanel and NSScreen
+    /// frames use Cocoa coordinates (bottom-left origin). Convert the actual
+    /// event point once, instead of sampling NSEvent.mouseLocation later on a
+    /// different run-loop turn; this is especially important on the primary
+    /// display, whose origin is the coordinate-space anchor.
+    private func cocoaLocation(for event: CGEvent) -> CGPoint {
+        let primaryFrame = NSScreen.screens.first?.frame ?? .zero
+        return CGPoint(x: event.location.x, y: primaryFrame.maxY - event.location.y)
     }
 
     private func showToolbar(at point: CGPoint) {
