@@ -588,12 +588,17 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                 tapStateLock.withLock { suppressedButtonSequence = true }
                 return nil
             case .transform:
+                // If the original event cannot be retained, leave it native:
+                // without it a later drag could not be restored safely.
+                guard let originalDown = CGEventCreateCopy(event) else {
+                    return Unmanaged.passUnretained(event)
+                }
                 let targetPID = event.getIntegerValueField(.eventTargetUnixProcessID)
                 tapStateLock.withLock {
                     middleButtonHeld = true
                     middleButtonHeldSince = now
                     middleButtonTargetPID = targetPID > 0 ? pid_t(targetPID) : nil
-                    middleButtonOriginalDown = CGEventCreateCopy(event)
+                    middleButtonOriginalDown = originalDown
                     primaryDragRestored = false
                 }
                 return Unmanaged.passUnretained(asMiddle(event, type: .otherMouseDown))
