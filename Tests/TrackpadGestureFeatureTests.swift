@@ -17,6 +17,7 @@ enum TrackpadGestureFeatureTests {
         testZones(suite)
         testEditors(suite)
         testFingerCountDoubleTaps(suite)
+        testMiddleClickArbitration(suite)
         testAutoMaximizeRules(suite)
     }
 
@@ -166,6 +167,28 @@ enum TrackpadGestureFeatureTests {
         suite.expect(!TrackpadGestureSupport.isEditorApplication(bundleID: "com.jetbrains.python",
                                                                  displayName: "Notes"),
                      "a name is not matched by substring")
+    }
+
+    // MARK: - Middle-click versus three-finger drag
+
+    private static func testMiddleClickArbitration(_ suite: TestSuite) {
+        suite.expect(!MiddleClickSupport.shouldRestorePrimaryDrag(maxMovement: 0.02),
+                     "a stationary three-finger press remains a middle click")
+        suite.expect(MiddleClickSupport.shouldRestorePrimaryDrag(maxMovement: 0.031),
+                     "movement beyond the tap threshold restores the native three-finger drag")
+
+        suite.expect(MiddleClickSupport.shouldSwallowReleaseBounce(fingerCount: 0,
+                                                                   sinceLastTransformEnd: 0.05),
+                     "a release-generated primary click is swallowed after a middle click")
+        suite.expect(MiddleClickSupport.shouldSwallowReleaseBounce(fingerCount: 2,
+                                                                   sinceLastTransformEnd: 0.05),
+                     "a release bounce is swallowed while contacts are lifting")
+        suite.expect(!MiddleClickSupport.shouldSwallowReleaseBounce(fingerCount: 0,
+                                                                    sinceLastTransformEnd: 0.35),
+                     "a later independent click is not swallowed")
+        suite.expect(!MiddleClickSupport.shouldSwallowReleaseBounce(fingerCount: 3,
+                                                                    sinceLastTransformEnd: 0.05),
+                     "the active three-finger press still uses the normal click arbitration")
     }
 
     // MARK: - Maximizing a window at launch
