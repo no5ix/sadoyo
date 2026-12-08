@@ -267,12 +267,15 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
             ? MultitouchBridge.touchGeometry(touches: touches, count: count)
             : nil
         if count == 3 {
-            if pressContactStartPosition == nil {
-                pressContactStartPosition = geometry?.center
-                pressContactStartSpread = geometry?.spread
-                pressContactMaxMovement = 0
-                pressContactMaxSpreadChange = 0
-                pressContactPositionUnavailable = geometry == nil
+            if pressContactStartPosition == nil && !pressContactPositionUnavailable {
+                if let geometry {
+                    pressContactStartPosition = geometry.center
+                    pressContactStartSpread = geometry.spread
+                } else {
+                    // Once a frame is unreadable, don't infer that the
+                    // unobserved movement was stationary.
+                    pressContactPositionUnavailable = true
+                }
             } else if let start = pressContactStartPosition, let geometry {
                 let dx = abs(geometry.center.x - start.x)
                 let dy = abs(geometry.center.y - start.y)
@@ -281,7 +284,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                     pressContactMaxSpreadChange = max(pressContactMaxSpreadChange,
                                                       abs(geometry.spread - spread))
                 }
-            } else if geometry == nil {
+            } else {
                 pressContactPositionUnavailable = true
             }
         } else {
