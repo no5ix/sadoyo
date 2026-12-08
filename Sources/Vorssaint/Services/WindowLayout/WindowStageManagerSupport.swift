@@ -4,13 +4,11 @@
 import AppKit
 import CoreGraphics
 
-/// Shared by the green button and Window Layout. Window-server bounds are in
-/// points and need no screen capture; no window titles or images are read.
+/// Shared by the green button and Window Layout to reserve a stable portion
+/// of each display for Stage Manager.
 enum WindowStageManagerSupport {
     private static let windowManagerDefaults = UserDefaults(suiteName: "com.apple.WindowManager")
     private static let dockDefaults = UserDefaults(suiteName: "com.apple.dock")
-    private static var sampledAt: TimeInterval = -.infinity
-    private static var sampledFrames: [CGRect] = []
 
     static func visibleFrame(for screen: NSScreen) -> CGRect {
         adjustedFrame(
@@ -42,7 +40,6 @@ enum WindowStageManagerSupport {
         return CGRect(x: visibleFrame.minX + (onRight ? 0 : inset), y: visibleFrame.minY,
                       width: visibleFrame.width - inset, height: visibleFrame.height)
     }
-
 }
 
 extension NSScreen {
