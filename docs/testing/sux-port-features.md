@@ -173,14 +173,20 @@ toolbar's click-through (`dismissIfOutside`, `isPointInsidePanel`,
 `suppressSyntheticCapture`); a batch paste into the application in front; the pin
 and Top-mark changes; Clear All; Restart; Load more; the panel on a second
 display; and the WebKit-process and resident-size comparison against the
-pre-migration build, which is staged for that comparison at
-`/tmp/sux-base-build/build/stage/Sadoyo.app`.
+pre-migration build. That build is `git worktree add <tmp> ec0eb339` and
+`./build.sh` inside it; it carries the same bundle identifier, so it is bound by
+the same single-instance rule. Measured on the pre-migration instance in this
+pass: opening its panel started `com.apple.WebKit.GPU`,
+`com.apple.WebKit.WebContent` and `com.apple.WebKit.Networking` bound to the
+`com.apple.Sadoyo.app` container.
 
 The sequence needs one instance, because the two bundles share a bundle
 identifier and the second loses the global hotkey: quit every running Sadoyo,
 launch the build under test, press the history chord, photograph, then walk the
-keys. `/tmp/sux-livepass.sh` drives that, including the resident-size and
-WebKit snapshots, and quits what it launched.
+keys. Record for each implementation, before the chord, with the panel open, and
+after the close: the app's resident size, the machine's WebKit helper processes
+and their total resident size, and the app's window list. Quit what the pass
+launched, and relaunch the instance that was running before it.
 
 ## Not verified live
 
