@@ -590,7 +590,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
             case .transform:
                 // If the original event cannot be retained, leave it native:
                 // without it a later drag could not be restored safely.
-                guard let originalDown = CGEventCreateCopy(event) else {
+                guard let originalDown = event.copy() else {
                     return Unmanaged.passUnretained(event)
                 }
                 let targetPID = event.getIntegerValueField(.eventTargetUnixProcessID)
