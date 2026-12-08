@@ -15,7 +15,6 @@ enum WindowStageManagerMaximizerTests {
         let frameTolerance: CGFloat = 4
         let menuBarScreenTopY: CGFloat = 900
         var current = AXFrame(origin: CGPoint(x: 250, y: 180), size: CGSize(width: 600, height: 450))
-        private let reservedWidth = CGFloat(1440) / 37
         var screen = Screen(windowLayoutVisibleFrame: CGRect(x: CGFloat(1440) / 37, y: 0,
                                                               width: 1440 - CGFloat(1440) / 37,
                                                               height: 875))
