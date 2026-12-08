@@ -253,7 +253,7 @@ struct SuxClipboardHistoryPanelView: View {
                         .font(.system(size: 10))
                         .foregroundStyle(.orange)
                 }
-                if entry.topMarkedAt != nil {
+                if service.nativeIsTopMarked(entry) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(.secondary)
@@ -308,7 +308,7 @@ struct SuxClipboardHistoryPanelView: View {
             }
             if service.nativeIsPinned(entry) {
                 Button("Top", systemImage: "arrow.up") { service.nativePerform("top", entry: entry) }
-                if entry.topMarkedAt != nil {
+                if service.nativeIsTopMarked(entry) {
                     Button("Remove from Top", systemImage: "arrow.down") {
                         service.nativePerform("removeTop", entry: entry)
                     }
