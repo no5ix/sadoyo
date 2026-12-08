@@ -238,6 +238,9 @@ struct WindowLayoutSettings: View {
                     actionRow(.center)
                     actionRow(.previousDisplay)
                     actionRow(.nextDisplay)
+                    actionRow(.moveDisplayLeft)
+                    actionRow(.moveDisplayRight)
+                    actionRow(.moveDisplayMax)
                     actionRow(.restore)
                     if let message = resultMessage {
                         Text(message)
