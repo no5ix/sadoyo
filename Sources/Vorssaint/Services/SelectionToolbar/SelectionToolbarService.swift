@@ -950,6 +950,7 @@ private struct SelectionToolbarView: View {
     let onAction: (String) -> Void
 
     @State private var hoveredActions: Set<String> = []
+    @State private var compactButtonHovered = false
 
     private struct ToolbarButton: Identifiable { let icon: String; let title: String; let action: String; var id: String { action } }
     private let groups: [[ToolbarButton]] = [
@@ -1002,9 +1003,14 @@ private struct SelectionToolbarView: View {
                 }
             } else {
                 Button(action: onDismiss) {
-                    Text("🧩").font(.system(size: 20)).frame(width: 38, height: 38)
+                    Text("🧩")
+                        .font(.system(size: 20))
+                        .frame(width: 38, height: 38)
+                        .background(compactButtonHovered ? Color.primary.opacity(0.14) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
+                .onHover { compactButtonHovered = $0 }
                 .help("Show selection actions")
             }
         }
