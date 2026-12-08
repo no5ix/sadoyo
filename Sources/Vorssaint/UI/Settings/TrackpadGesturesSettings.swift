@@ -20,7 +20,6 @@ struct TrackpadGesturesSettings: View {
     @ObservedObject private var middleClick = MiddleClickService.shared
     @ObservedObject private var contacts = MultitouchContactRelay.shared
     @AppStorage(DefaultsKey.trackpadGesturesEnabled) private var enabled = false
-    @AppStorage(DefaultsKey.trackpadGesturesMiddleClickEnabled) private var middleClickEnabled = false
     @AppStorage(DefaultsKey.trackpadGesturesCloseWindowEnabled) private var closeWindowEnabled = false
     @AppStorage(DefaultsKey.trackpadGesturesQuitAppEnabled) private var quitAppEnabled = false
     @AppStorage(DefaultsKey.trackpadGesturesThreeFingerDoubleTapEnabled) private var threeFingerDoubleTapEnabled = false
@@ -48,19 +47,21 @@ struct TrackpadGesturesSettings: View {
                 }
             }
 
-            // Every gesture is opt-in. A circle that closes windows and a
-            // circle that quits applications are two of the most destructive
-            // things a trackpad can be asked to do, so neither is on for
-            // anybody until they put it on.
+            // Look Up & Data Detectors is a native macOS gesture, not an
+            // app-owned action. Keep it out of the app's gesture switches and
+            // always pass its smartMagnify event through to the frontmost app.
             Section {
-                Toggle(text.middleClick, isOn: $middleClickEnabled)
-                    .onChange(of: middleClickEnabled) { _, _ in
-                        TrackpadGestureService.shared.syncWithPreferences()
-                    }
+                Label(text.middleClick, systemImage: "hand.tap")
+                    .font(.body)
                 Text(text.middleClickCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
 
+            // Every app-owned gesture is opt-in. A circle that closes windows
+            // and a circle that quits applications are destructive, so neither
+            // is enabled until the user explicitly turns it on.
+            Section {
                 Toggle(text.closeWindow, isOn: $closeWindowEnabled)
                     .onChange(of: closeWindowEnabled) { _, _ in
                         TrackpadGestureService.shared.syncWithPreferences()
