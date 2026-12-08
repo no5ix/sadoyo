@@ -29,33 +29,42 @@ enum WindowStageManagerTests {
                 stageManagerEnabled: true, autoHide: false, dockPosition: dock,
                 rightToLeft: rtl, stripFrames: rects)
         }
+        let reservedWidth = screen.width / 37
         let reserved = adjusted([strip])
-        suite.expect(reserved == CGRect(x: 136, y: 48, width: 1304, height: 827),
-                     "measured strip bounds reserve one side while retaining the Dock and menu bar exclusions")
-        suite.expect(adjusted([CGRect(x: 8, y: 200, width: 172, height: 400)]).minX == 188,
-                     "the reserved width follows the strip artwork instead of a fixed margin")
+        suite.expect(abs(reserved.minX - reservedWidth) < 0.01
+                && abs(reserved.width - (visible.width - reservedWidth)) < 0.01
+                && reserved.minY == visible.minY && reserved.height == visible.height,
+                     "Stage Manager reserves exactly one thirty-seventh of the display width")
+        suite.expect(abs(adjusted([CGRect(x: 8, y: 200, width: 172, height: 400)]).minX
+                            - reservedWidth) < 0.01 && reads == 0,
+                     "the reservation is fixed and does not depend on measuring the live strip")
         let rightStrip = CGRect(x: 1312, y: 200, width: 120, height: 400)
         let leftDock = CGRect(x: 60, y: 0, width: 1380, height: 875)
-        suite.expect(adjusted([rightStrip], dock: "left", visibleFrame: leftDock)
-            == CGRect(x: 60, y: 0, width: 1244, height: 875),
-            "a left Dock keeps its exclusion and reserves the strip on the right")
-        suite.expect(adjusted([rightStrip], rtl: true).maxX == 1304
-                && adjusted([strip], dock: "right", rtl: true).minX == 136,
+        let rightReserved = adjusted([rightStrip], dock: "left", visibleFrame: leftDock)
+        suite.expect(rightReserved.minX == leftDock.minX
+                && abs(rightReserved.width - (leftDock.width - reservedWidth)) < 0.01,
+                     "a left Dock keeps its exclusion and reserves one thirty-seventh on the right")
+        let rtlRight = adjusted([rightStrip], rtl: true)
+        let dockRightRTL = adjusted([strip], dock: "right", rtl: true)
+        suite.expect(abs(rtlRight.maxX - (screen.maxX - reservedWidth)) < 0.01
+                && abs(dockRightRTL.minX - reservedWidth) < 0.01,
                      "right-to-left desktops use the right strip unless the Dock occupies that side")
-        let fallback = CGRect(x: 75, y: 48, width: 1365, height: 827)
-        suite.expect(adjusted([]) == fallback,
-                     "a covered or unavailable strip leaves room to reveal recent apps on the first placement")
+        suite.expect(adjusted([]) == reserved,
+                     "an obscured or unavailable strip still receives the same fixed reservation")
         suite.expect(adjusted([screen, CGRect(x: 400, y: 200, width: 120, height: 400),
-                               CGRect(x: 8, y: 200, width: 12, height: 12)]) == fallback,
-                     "desktop overlays, dragged windows away from the edge and tiny icons cannot define a strip")
+                               CGRect(x: 8, y: 200, width: 12, height: 12)]) == reserved,
+                     "desktop overlays and dragged windows cannot change the reserved width")
         let neighbour = screen.offsetBy(dx: -1920, dy: 1080)
         let neighbourVisible = visible.offsetBy(dx: -1920, dy: 1080)
         let neighbourStrip = strip.offsetBy(dx: -1920, dy: 1080)
-        suite.expect(adjusted([strip, neighbourStrip], screenFrame: neighbour, visibleFrame: neighbourVisible)
-            == reserved.offsetBy(dx: -1920, dy: 1080),
-            "each display measures its own strip with negative origins and vertical offsets")
-        suite.expect(adjusted([strip.offsetBy(dx: 0, dy: 1080)]) == fallback,
-                     "a vertically adjacent display never supplies this display's strip")
+        let neighbourReserved = adjusted([strip, neighbourStrip], screenFrame: neighbour,
+                                          visibleFrame: neighbourVisible)
+        suite.expect(abs(neighbourReserved.minX - (neighbour.minX + reservedWidth)) < 0.01
+                && neighbourReserved.minY == neighbourVisible.minY
+                && abs(neighbourReserved.width - (neighbourVisible.width - reservedWidth)) < 0.01,
+                     "each display reserves one thirty-seventh of its own width, including negative origins")
+        suite.expect(adjusted([strip.offsetBy(dx: 0, dy: 1080)]) == reserved,
+                     "another display's strip cannot change this display's fixed reservation")
         let alreadyInset = CGRect(x: 100, y: 48, width: 1340, height: 827)
         suite.expect(adjusted([], visibleFrame: alreadyInset) == alreadyInset,
                      "an existing system inset is not charged twice")
