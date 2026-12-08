@@ -20,6 +20,20 @@ enum MiddleClickSupport {
     /// trackpad, so anything older means the fingers already lifted.
     static let fingerFreshness: TimeInterval = 0.25
 
+    /// A pressure-positive sample must be close to mouse-down. A stale spike
+    /// during the same three-finger chord must not turn a later drag into a click.
+    static let physicalPressFreshness: TimeInterval = 0.08
+
+    /// HID mouse-down and raw touch frames arrive on separate callback threads.
+    /// Hold a candidate down briefly so the matching pressure frame can win.
+    static let physicalPressArbitrationWait: TimeInterval = 0.02
+
+    static func physicalPressIsFresh(now: TimeInterval, sampledAt: TimeInterval?) -> Bool {
+        guard let sampledAt else { return false }
+        let age = now - sampledAt
+        return age >= 0 && age <= physicalPressFreshness
+    }
+
     /// The fingers must have been resting this long before the press: a
     /// click that arrives together with the last finger's touchdown is a
     /// synthesized tap-to-click, not a press (a real press needs the fingers
@@ -47,7 +61,7 @@ enum MiddleClickSupport {
     }
 
     /// A physical click is recognized only when raw MultitouchSupport frames
-    /// report a sufficiently large contact-size signal. macOS three-finger
+    /// report a sufficiently large pressure signal. macOS three-finger
     /// drag emits primary mouse events without this physical-press signal.
     static func actionForClick(fingerCount: Int,
                                frameAge: TimeInterval,
