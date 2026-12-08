@@ -140,6 +140,9 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             evaluate("window.resetMultiSelection && window.resetMultiSelection()")
             evaluate("document.getElementById('clipboard-panel-shell')?.classList.remove('panel-leave')")
             renderPanel()
+            // The document already exists, so nothing re-loads and nothing
+            // re-focuses by itself: ask for the search box on every opening.
+            focusSearchField(clearQuery: true)
         }
         installDismissMonitors(for: panel)
     }
@@ -840,9 +843,31 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         renderPanel()
+        // The first opening builds the document after the window is on screen,
+        // so the search box only exists from here on.
+        focusSearchField(clearQuery: true)
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        // Covers openings where the panel turns key a beat after it is ordered
+        // front, and re-openings over another app.
+        focusSearchField()
     }
 
     func windowWillClose(_ notification: Notification) { closePanel(animated: false) }
+
+    /// Puts the caret in the panel's search box.
+    ///
+    /// A DOM `focus()` is dropped while the web view is not the window's first
+    /// responder, so the responder is claimed first; that is why focusing from
+    /// the page script alone does not survive the panel opening.
+    private func focusSearchField(clearQuery: Bool = false) {
+        guard let panel, let webView, panel.isVisible else { return }
+        if panel.firstResponder !== webView {
+            panel.makeFirstResponder(webView)
+        }
+        evaluate("window.focusSearchField && window.focusSearchField(\(clearQuery ? "true" : "false"))")
+    }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
@@ -1255,6 +1280,11 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
           navState.area='search';clearCardSelection();search.focus({preventScroll:true});
           if(search.setSelectionRange){try{search.setSelectionRange(search.value.length,search.value.length)}catch(_){}}
         }
+        // Opening the panel always hands the keyboard to the search box. The
+        // host resets the query on its side, so the box is cleared to match
+        // the unfiltered list it is showing.
+        window.focusSearchField=clearQuery=>{if(clearQuery&&search.value!==''){search.value='';query=''}focusSearch()};
+        focusSearch();
         function setFilterFocus(index){
           const filters=filterButtons();
           if(!filters.length){focusSearch();return}
