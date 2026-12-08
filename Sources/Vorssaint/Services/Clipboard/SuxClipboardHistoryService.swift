@@ -140,9 +140,10 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             evaluate("window.resetMultiSelection && window.resetMultiSelection()")
             evaluate("document.getElementById('clipboard-panel-shell')?.classList.remove('panel-leave')")
             renderPanel()
-            // The document already exists, so nothing re-loads and nothing
-            // re-focuses by itself: ask for the search box on every opening.
-            focusSearchField(clearQuery: true)
+            // The document already exists, so nothing re-loads, re-focuses, or
+            // scrolls by itself: ask for the search box at the top of the list
+            // on every opening.
+            focusSearchField(clearQuery: true, resetScroll: true)
         }
         installDismissMonitors(for: panel)
     }
@@ -844,8 +845,8 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         renderPanel()
         // The first opening builds the document after the window is on screen,
-        // so the search box only exists from here on.
-        focusSearchField(clearQuery: true)
+        // so the search box and the scroller only exist from here on.
+        focusSearchField(clearQuery: true, resetScroll: true)
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -856,17 +857,18 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
 
     func windowWillClose(_ notification: Notification) { closePanel(animated: false) }
 
-    /// Puts the caret in the panel's search box.
+    /// Puts the caret in the panel's search box, optionally starting the list
+    /// at its top.
     ///
     /// A DOM `focus()` is dropped while the web view is not the window's first
     /// responder, so the responder is claimed first; that is why focusing from
     /// the page script alone does not survive the panel opening.
-    private func focusSearchField(clearQuery: Bool = false) {
+    private func focusSearchField(clearQuery: Bool = false, resetScroll: Bool = false) {
         guard let panel, let webView, panel.isVisible else { return }
         if panel.firstResponder !== webView {
             panel.makeFirstResponder(webView)
         }
-        evaluate("window.focusSearchField && window.focusSearchField(\(clearQuery ? "true" : "false"))")
+        evaluate("window.focusSearchField && window.focusSearchField(\(clearQuery ? "true" : "false"), \(resetScroll ? "true" : "false"))")
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -1280,10 +1282,14 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
           navState.area='search';clearCardSelection();search.focus({preventScroll:true});
           if(search.setSelectionRange){try{search.setSelectionRange(search.value.length,search.value.length)}catch(_){}}
         }
-        // Opening the panel always hands the keyboard to the search box. The
-        // host resets the query on its side, so the box is cleared to match
-        // the unfiltered list it is showing.
-        window.focusSearchField=clearQuery=>{if(clearQuery&&search.value!==''){search.value='';query=''}focusSearch()};
+        // Opening the panel always hands the keyboard to the search box and
+        // puts the newest results in view. The document is kept alive between
+        // presentations, so it keeps the scroll offset the user left it at,
+        // which strands the opening on some middle row. The host resets the
+        // query on its side, so the box is cleared to match the unfiltered
+        // list it is showing. Scrolling stays in the opening path only: a
+        // search, filter, or Load more re-render must not move the list.
+        window.focusSearchField=(clearQuery,resetScroll)=>{if(clearQuery&&search.value!==''){search.value='';query=''}if(resetScroll){document.querySelectorAll('main').forEach(m=>{m.scrollTop=0});window.scrollTo(0,0)}focusSearch()};
         focusSearch();
         function setFilterFocus(index){
           const filters=filterButtons();
