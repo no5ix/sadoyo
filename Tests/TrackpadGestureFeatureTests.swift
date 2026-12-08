@@ -301,6 +301,15 @@ enum TrackpadGestureFeatureTests {
                         && staggeredTap(&staggeredFour, fingers: 4, start: 0.25, duration: 0.16) == .fired,
                      "a four-finger double tap survives one-by-one finger release")
 
+        var pendingFour = TrackpadGestureSupport.DoubleTapAccumulator(fingers: 4)
+        _ = pendingFour.consume(fingerCount: 4, geometry: (center: (0.5, 0.5), spread: 0.2), at: 0)
+        _ = pendingFour.consume(fingerCount: 0, geometry: nil, at: 0.12)
+        suite.expect(pendingFour.hasPendingFirstTap,
+                     "the first four-finger tap remains pending during the double-tap gap")
+        _ = pendingFour.consume(fingerCount: 4, geometry: (center: (0.5, 0.5), spread: 0.2), at: 0.30)
+        suite.expect(pendingFour.hasPendingFirstTap,
+                     "the second four-finger tap can claim the pending first tap")
+
         // The pair: the first tap waits, the second one inside the gap fires.
         suite.expect(tap(&taps, fingers: 3, start: 0, duration: 0.12) == .firstTap,
                      "the first tap of a pair is only the first tap")
