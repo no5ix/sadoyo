@@ -46,13 +46,13 @@ enum MiddleClickSupport {
         return true
     }
 
-    /// Identifies a physical press candidate. The service withholds its
-    /// primary down until the event stream resolves it: a native drag restores
-    /// the primary sequence, while a release without a drag emits one middle
-    /// click. The settle guard excludes touchdown-generated tap-to-clicks.
+    /// A physical click is recognized only when raw MultitouchSupport frames
+    /// report Force Touch pressure. macOS three-finger drag also emits primary
+    /// mouse events, but has no corresponding physical-pressure signal.
     static func actionForClick(fingerCount: Int,
                                frameAge: TimeInterval,
                                settledFor: TimeInterval,
+                               pressureDetected: Bool,
                                sinceLastTransformEnd: TimeInterval?) -> MiddleClickClickAction {
         if shouldSwallowReleaseBounce(fingerCount: fingerCount,
                                       sinceLastTransformEnd: sinceLastTransformEnd) {
@@ -65,7 +65,7 @@ enum MiddleClickSupport {
            sinceLastTransformEnd < repeatGuard {
             return .swallow
         }
-        guard settledFor >= minimumSettle else { return .passThrough }
+        guard settledFor >= minimumSettle, pressureDetected else { return .passThrough }
         return .transform
     }
 
