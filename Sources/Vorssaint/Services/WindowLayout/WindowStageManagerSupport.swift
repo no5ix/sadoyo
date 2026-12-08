@@ -39,25 +39,10 @@ enum WindowStageManagerSupport {
         guard enabled, stageManagerEnabled, autoHide == false,
               visibleFrame.width > 80, visibleFrame.height > 0 else { return visibleFrame }
         let onRight = dockPosition == "left" || (dockPosition != "right" && rightToLeft)
-        let candidates = stripFrames().filter { frame in
-            guard !frame.isNull, !frame.isInfinite,
-                  frame.width >= 16, frame.height >= 32,
-                  frame.width <= screenFrame.width / 4,
-                  frame.minY >= screenFrame.minY, frame.maxY <= screenFrame.maxY else { return false }
-            // WindowManager also owns desktop overlays and a dragged-window
-            // proxy. Only narrow, on-screen artwork beside the expected edge
-            // can describe this display's recent-apps strip.
-            let distance = onRight ? screenFrame.maxX - frame.maxX : frame.minX - screenFrame.minX
-            return distance >= -1 && distance <= 24
-        }
-        let boundary: CGFloat
-        if onRight {
-            boundary = candidates.map(\.minX).min().map { $0 - 8 } ?? (screenFrame.maxX - 75)
-        } else {
-            boundary = candidates.map(\.maxX).max().map { $0 + 8 } ?? (screenFrame.minX + 75)
-        }
-        let inset = min(max(0, onRight ? visibleFrame.maxX - boundary : boundary - visibleFrame.minX),
-                        visibleFrame.width - 80)
+        // Reserve a stable 1/37 of this display's width for the Stage
+        // Manager strip. The live strip bounds vary during animation and can
+        // be obscured by windows, making placement jump between widths.
+        let inset = min(screenFrame.width / 37, visibleFrame.width - 80)
         return CGRect(x: visibleFrame.minX + (onRight ? 0 : inset), y: visibleFrame.minY,
                       width: visibleFrame.width - inset, height: visibleFrame.height)
     }
