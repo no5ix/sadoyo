@@ -95,8 +95,7 @@ enum MiddleClickSupport {
                               doubleTapArmedFingers: Set<Int> = [],
                               secondsSinceLastKeyDown: TimeInterval = .infinity) -> Bool {
         guard tapFingers == 3 || tapFingers == 4 else { return false }
-        guard !doubleTapArmedFingers.contains(tapFingers) else { return false }
-        guard !exceededFingerCount, !buttonPressedDuring, !positionUnavailable else { return false }
+                guard !exceededFingerCount, !buttonPressedDuring, !positionUnavailable else { return false }
         guard secondsSinceLastKeyDown >= tapKeyboardIdle else { return false }
         guard duration > 0, duration <= tapMaxDuration else { return false }
         guard maxMovement <= tapMovementLimit else { return false }
