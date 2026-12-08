@@ -8,9 +8,6 @@ import Foundation
 /// feature: a single event tap watches the trackpad's gesture stream, and the
 /// recognizers below decide what a gesture means.
 enum TrackpadGesture: String, CaseIterable, Codable {
-    /// The native two-finger double-tap (Look Up & Data Detectors) passes
-    /// through to macOS when enabled.
-    case middleClick
     /// A clockwise two-finger circle closes the current window.
     case closeWindow
     /// A counterclockwise two-finger circle quits the current application.
@@ -23,14 +20,13 @@ enum TrackpadGesture: String, CaseIterable, Codable {
 
 extension TrackpadGesture {
     /// The finger count a double-tap gesture is armed for, nil for the
-    /// gestures read from the system's own gesture stream. The count is what
-    /// the middle click's tap mode has to be told about: a double tap is built
-    /// out of two of its single taps.
+    /// gestures read from the system's own gesture stream. The count lets
+    /// middle-click tap mode defer its single tap while a double tap is possible.
     var doubleTapFingerCount: Int? {
         switch self {
         case .threeFingerDoubleTap: return 3
         case .fourFingerDoubleTap: return 4
-        case .middleClick, .closeWindow, .quitApplication: return nil
+        case .closeWindow, .quitApplication: return nil
         }
     }
 }
