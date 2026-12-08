@@ -7,20 +7,19 @@ import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
-/// The trackpad gestures: the native two-finger Look Up gesture, a clockwise
-/// two-finger circle that closes the current window, and a counterclockwise circle that quits
-/// the current application, and a three- or four-finger double tap sends a
-/// shortcut the user recorded. The system-stream gestures are read from ONE
-/// event tap on the trackpad's gesture stream, which is the whole point of
-/// keeping them in one feature: a second tap in the same stream would make every
-/// gesture depend on which of two callbacks sees the event first.
+/// The trackpad gestures: macOS's native two-finger Look Up gesture, a
+/// clockwise two-finger circle that closes the current window, a
+/// counterclockwise circle that quits the current application, and three- or
+/// four-finger double taps that send recorded shortcuts. The system gestures
+/// share ONE event tap, so they never compete for the same event.
 ///
-/// The two double taps are the exceptions to "macOS's own gestures": the system
-/// stream has nothing that counts fingers, so their contacts come from
+/// Only the three- and four-finger double taps need their own recognizer:
+/// macOS reports no gesture that counts fingers. Their contacts come from
 /// `MultitouchContactRelay`, the app's one MultitouchSupport listener, and
-/// `TrackpadGestureSupport.DoubleTapAccumulator` assembles a tap out of the
-/// frames. A four-finger radial-menu single tap is delayed while a possible
-/// double tap is being recognized, so neither gesture steals the other's first tap.
+/// `TrackpadGestureSupport.DoubleTapAccumulator` assembles each tap from the
+/// frames. A single middle-click or radial-menu tap that shares a finger count
+/// is deferred while a possible double tap is being recognized; the second tap
+/// cancels the pending single-tap action before the shortcut is sent.
 ///
 /// The gestures are macOS's own, not imitations: System Settings → Trackpad →
 /// More Gestures decides when the system reports a `smartMagnify` (the
