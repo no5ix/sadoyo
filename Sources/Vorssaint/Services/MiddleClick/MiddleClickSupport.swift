@@ -30,12 +30,9 @@ enum MiddleClickSupport {
     /// treated as a synthesizer bounce and dropped.
     static let repeatGuard: TimeInterval = 0.30
 
-    /// Decides what an incoming press becomes. Only real presses count
-    /// (owner decision: taps, swipes and resting fingers must never click),
-    /// and while the system's own three-finger drag gesture is enabled it
-    /// owns three-finger touches: it synthesizes clicks from unpressed
-    /// contact that are indistinguishable from real presses here, so the
-    /// press moves to four fingers, as the tap does (issue #2061).
+    /// Decides what an incoming press becomes. Only a settled three-finger
+    /// press counts; taps, swipes and resting fingers must never click. The
+    /// settle guard keeps the beginning of a three-finger drag with macOS.
     static func actionForClick(fingerCount: Int,
                                frameAge: TimeInterval,
                                settledFor: TimeInterval,
@@ -99,9 +96,8 @@ enum MiddleClickSupport {
     }
 
     /// The finger count whose tap opens the radial menu, or 0 for none. Only
-    /// four fingers: macOS keeps no gesture of its own there, while three
-    /// belong to Look Up and three-finger drag. A middle click already set to
-    /// four fingers keeps them, so turning this on never changes it. A
+    /// four fingers: three-finger taps are available to middle click and
+    /// double-tap shortcuts, while four fingers remain the radial-menu gesture. A
     /// four-finger trackpad double tap can coexist with it: the service delays
     /// opening the wheel until the double-tap gap has passed.
     static func radialMenuTapFingers(radialMenuWantsTap: Bool,
