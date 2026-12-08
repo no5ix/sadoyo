@@ -107,6 +107,8 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     private var tapExceededCount = false
     private var tapSawButton = false
     private var tapPositionUnavailable = false
+    /// A four-finger radial-menu tap waits briefly so a second tap can claim it.
+    private var radialMenuTapGeneration = 0
 
     private init() {
         // Multitouch callbacks and the filter tap belong only to the login
@@ -318,11 +320,35 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         stateLock.unlock()
         if let firedFingers {
             if firedFingers == radialMenuFingers {
-                DispatchQueue.main.async { RadialMenuService.shared.toggleFromTrackpad() }
+                let doubleTapEnabled = TrackpadGestureService.doubleTapArmedFingers(
+                    available: AppFeature.trackpadGestures.isAvailable
+                ).contains(4)
+                DispatchQueue.main.async { [weak self] in
+                    self?.scheduleRadialMenuTap(doubleTapMayFollow: doubleTapEnabled)
+                }
             } else {
                 postMiddleTap()
             }
         }
+    }
+
+    /// The single tap remains available alongside the four-finger double tap.
+    /// It waits only for the double-tap gap; a second tap cancels it before the
+    /// recognizer sends its shortcut.
+    private func scheduleRadialMenuTap(doubleTapMayFollow: Bool) {
+        radialMenuTapGeneration += 1
+        let generation = radialMenuTapGeneration
+        let delay = doubleTapMayFollow
+            ? TrackpadGestureSupport.doubleTapMaxGap + 0.08
+            : 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.radialMenuTapGeneration == generation else { return }
+            RadialMenuService.shared.toggleFromTrackpad()
+        }
+    }
+
+    func cancelPendingRadialMenuTap() {
+        radialMenuTapGeneration += 1
     }
 
     /// The tap candidate's life, under `stateLock`: born when the chosen
