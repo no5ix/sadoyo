@@ -138,6 +138,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             // document replays its entry animation and briefly exposes stale
             // content, which looks like a double flash when the panel opens.
             evaluate("window.resetPanelState && window.resetPanelState()")
+            evaluate("window.resetFilters && window.resetFilters()")
             evaluate("document.getElementById('clipboard-panel-shell')?.classList.remove('panel-leave')")
             renderPanel()
             // The document already exists, so nothing re-loads, re-focuses, or
@@ -853,7 +854,9 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         renderPanel()
         // The first opening builds the document after the window is on screen,
-        // so the search box and the scroller only exist from here on.
+        // so the search box, the scroller, and the chips only exist from here
+        // on. The fresh markup already reads All with no kind filter.
+        evaluate("window.resetFilters && window.resetFilters()")
         focusSearchField(clearQuery: true, resetScroll: true)
     }
 
@@ -1269,6 +1272,10 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         window.showPreview=text=>{textPreview.querySelector('.manual-preview-content').textContent=text;textPreview.classList.add('open');imagePreview.classList.remove('open');preview.classList.add('open')};window.showImagePreview=src=>{imagePreview.querySelector('img').src=src;imagePreview.classList.add('open');textPreview.classList.remove('open');preview.classList.add('open')};
         document.querySelectorAll('[data-scope]').forEach(b=>b.addEventListener('click',()=>{scope=b.dataset.scope;document.querySelectorAll('[data-scope]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));bridge('scope',{dateKey:scope})}));
         document.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',()=>{kind=b.dataset.kind===kind?'all':b.dataset.kind;document.querySelectorAll('[data-kind]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind===kind)));bridge('filter',{kind})}));
+        // The host opens the panel on All with no kind filter. The document is
+        // kept alive between presentations, so the chips keep whatever the user
+        // last pressed and read as a filter the list is not honoring.
+        window.resetFilters=()=>{kind='all';scope='';document.querySelectorAll('[data-scope]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.scope==='')));document.querySelectorAll('[data-kind]').forEach(x=>x.setAttribute('aria-pressed','false'))};
         search.addEventListener('keydown',e=>{if(e.key==='Enter'){query=search.value.trim();bridge('search',{query})}if(e.key==='Escape'&&search.value){e.preventDefault();e.stopPropagation();search.value='';query='';bridge('search',{query})}});
         function menuFor(card,x,y){const index=Number(card.dataset.index);const uid=card.dataset.uid||'';const pinned=card.dataset.pinned==='true';const selectedImages=selected.some(id=>selectedKinds[id]==='image');const options=[['preview','👁️ Preview'],['copyHistoryEntry','📋 Copy'],['pin',pinned?'📌 Unpin':'📍 Pin'],...(pinned?[['top','⬆️ Top']]:[]),...(pinned&&card.dataset.topMarked==='true'?[['removeTop','⬇️ Remove from Top']]:[]),['pasteAllFrom','🧴 Paste from Current to First'],...(selected.length?[['pasteSelected','📥 Paste All Selected'],['pasteSelectedOrder','🔢 Paste Selected in Selection Order']]:[]),...(card.dataset.kind==='image'?[['pastePath','🖼️ Paste Path'],['copyPath','📋 Copy Path'],...(selectedImages?[['pasteSelectedPaths','🖼️ Paste All Selected Paths'],['pasteSelectedOrderPaths','🔢 Paste Selected Paths in Order']]:[]),['pasteAllFromPaths','🖼️ Paste Paths from Current to First']]:[])];menu.innerHTML=options.map(([a,l])=>'<button data-context-action="'+a+'">'+l+'</button>').join('');menu.style.display='block';menu.style.left=Math.min(x,innerWidth-270)+'px';menu.style.top=Math.min(y,innerHeight-menu.offsetHeight-8)+'px';menu.dataset.index=String(index);menu.dataset.uid=uid;menu.querySelectorAll('button').forEach(b=>b.onclick=()=>{const visibleUIDs=[...items.querySelectorAll('.item')].map(x=>x.dataset.uid).filter(Boolean);bridge(b.dataset.contextAction,{index,uid,visibleUIDs,uids:selected});menu.style.display='none'})}
         document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b){if(b.dataset.action==='clearAll'&&!confirm('Delete all clipboard history and pinned items?'))return;bridge(b.dataset.action,{index:Number(b.closest('.item')?.dataset.index||0),uids:selected});return}const cb=e.target.closest('input[type=checkbox]');if(cb){const id=cb.dataset.uid;if(cb.checked){if(!selected.includes(id)){if(selected.length>=99){alert('You can select up to 99 clipboard items');cb.checked=false;return}selected.push(id)}selectedKinds[id]=cb.closest('.item')?.dataset.kind||'text';bridge('selectItem',{uid:id})}else{selected=selected.filter(x=>x!==id);delete selectedKinds[id];bridge('deselectItem',{uid:id})}return}const meta=e.target.closest('.card-meta-row');if(meta){const card=meta.closest('.item');const cb=meta.querySelector('input[type=checkbox]');if(card&&cb){const id=cb.dataset.uid;if(selected.includes(id)){selected=selected.filter(x=>x!==id);delete selectedKinds[id];cb.checked=false;bridge('deselectItem',{uid:id})}else{if(selected.length>=99){alert('You can select up to 99 clipboard items');return}selected.push(id);selectedKinds[id]=card.dataset.kind||'text';cb.checked=true;bridge('selectItem',{uid:id})}return}}const card=e.target.closest('.item');if(card){bridge('paste',{index:Number(card.dataset.index)})}if(!e.target.closest('#context'))menu.style.display='none'});
