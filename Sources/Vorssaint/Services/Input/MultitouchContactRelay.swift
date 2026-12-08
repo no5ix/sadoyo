@@ -297,6 +297,12 @@ enum MultitouchBridge {
     private static let touchSizeOffset = 48
     static let physicalPressSizeThreshold: Float = 1.0
 
+    /// The size field is a contact-area proxy. Keep its range check and threshold
+    /// in one pure rule so the recognition boundary can be regression-tested.
+    static func contactSizeIndicatesPhysicalPress(_ size: Float) -> Bool {
+        size.isFinite && size >= physicalPressSizeThreshold && size <= 3
+    }
+
     /// Read contact size from each of the three MTTouch records. Invalid or
     /// implausible values fail closed so an unknown layout cannot steal clicks.
     static func hasPhysicalPress(touches: UnsafeMutableRawPointer?, count: Int) -> Bool {
@@ -308,7 +314,7 @@ enum MultitouchBridge {
             guard size.isFinite, size >= 0, size <= 3 else { return false }
             maximumSize = max(maximumSize, size)
         }
-        return maximumSize >= physicalPressSizeThreshold
+        return contactSizeIndicatesPhysicalPress(maximumSize)
     }
 
     /// Centroid plus spread (mean distance of the touches from the centroid):
