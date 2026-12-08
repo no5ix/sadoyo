@@ -114,8 +114,7 @@ enum MiddleClickSupport {
     static func radialMenuTapFingers(radialMenuWantsTap: Bool,
                                      middleClickTapFingers: Int,
                                      trackpadDoubleTapFingers: Set<Int> = []) -> Int {
-        guard radialMenuWantsTap, middleClickTapFingers != 4,
-              !trackpadDoubleTapFingers.contains(4) else { return 0 }
+        guard radialMenuWantsTap, middleClickTapFingers != 4 else { return 0 }
         return 4
     }
 
@@ -127,7 +126,6 @@ enum MiddleClickSupport {
                                   trackpadDoubleTapFingers: Set<Int>) -> Set<Int> {
         var configured: Set<Int> = []
         if middleClickTapFingers == 3 || middleClickTapFingers == 4 { configured.insert(middleClickTapFingers) }
-        if radialMenuTapFingers == 4 { configured.insert(4) }
         return configured.intersection(trackpadDoubleTapFingers)
     }
 }
