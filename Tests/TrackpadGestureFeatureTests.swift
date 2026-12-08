@@ -275,7 +275,6 @@ enum TrackpadGestureFeatureTests {
         // any count would fire a shortcut for the other gesture's taps.
         suite.expect(TrackpadGesture.threeFingerDoubleTap.doubleTapFingerCount == 3
                         && TrackpadGesture.fourFingerDoubleTap.doubleTapFingerCount == 4
-                        && TrackpadGesture.middleClick.doubleTapFingerCount == nil
                         && TrackpadGesture.closeWindow.doubleTapFingerCount == nil
                         && TrackpadGesture.quitApplication.doubleTapFingerCount == nil,
                      "only the double taps carry a finger count")
@@ -396,7 +395,6 @@ enum TrackpadGestureFeatureTests {
                                                        exceededFingerCount: false,
                                                        buttonPressedDuring: false,
                                                        positionUnavailable: false,
-                                                       systemDragGestureEnabled: false,
                                                        tapFingers: 3),
                      "a three-finger middle-click tap remains eligible and is deferred for the double tap")
         suite.expect(MiddleClickSupport.tapShouldFire(duration: 0.15, maxMovement: 0.01,
@@ -404,9 +402,29 @@ enum TrackpadGestureFeatureTests {
                                                       exceededFingerCount: false,
                                                       buttonPressedDuring: false,
                                                       positionUnavailable: false,
-                                                      systemDragGestureEnabled: false,
                                                       tapFingers: 4),
                      "the other finger count keeps its middle-click tap")
+        suite.expect(MiddleClickSupport.tapShouldFire(duration: 0.15, maxMovement: 0.01,
+                                                       maxSpreadChange: 0.01,
+                                                       exceededFingerCount: false,
+                                                       buttonPressedDuring: false,
+                                                       positionUnavailable: false,
+                                                       tapFingers: 3),
+                     "a stationary three-finger tap remains a middle click regardless of macOS drag settings")
+        suite.expect(!MiddleClickSupport.tapShouldFire(duration: 0.15, maxMovement: 0.08,
+                                                        maxSpreadChange: 0.01,
+                                                        exceededFingerCount: false,
+                                                        buttonPressedDuring: false,
+                                                        positionUnavailable: false,
+                                                        tapFingers: 3),
+                     "a moving three-finger contact is a drag, not a middle-click tap")
+        suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3, frameAge: 0.05,
+                                                       settledFor: 0.05,
+                                                       sinceLastTransformEnd: nil) == .transform
+                        && MiddleClickSupport.actionForClick(fingerCount: 4, frameAge: 0.05,
+                                                             settledFor: 0.05,
+                                                             sinceLastTransformEnd: nil) == .passThrough,
+                     "a settled three-finger physical click remains eligible and four fingers are not misclassified")
         suite.expect(MiddleClickSupport.radialMenuTapFingers(radialMenuWantsTap: true,
                                                              middleClickTapFingers: 0,
                                                              trackpadDoubleTapFingers: [4]) == 4,
