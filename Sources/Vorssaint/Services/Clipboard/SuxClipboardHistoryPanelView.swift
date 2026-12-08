@@ -112,6 +112,8 @@ struct SuxClipboardHistoryPanelView: View {
         previewEntry = nil
         focusedEntryID = nil
         focusedFilterID = nil
+        lastFocusedEntryID = nil
+        lastFocusedFilterID = "pinned"
         DispatchQueue.main.async {
             searchFocused = true
         }
