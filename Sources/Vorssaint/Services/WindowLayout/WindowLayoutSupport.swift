@@ -35,7 +35,7 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
     case bottomLeftSixth, bottomCenterSixth, bottomRightSixth
     case topLeft, topRight, bottomLeft, bottomRight
     case maximize, marginMaximize, fullScreen, center
-    case previousDisplay, nextDisplay, restore
+    case previousDisplay, nextDisplay, moveDisplayLeft, moveDisplayRight, moveDisplayMax, restore
 
     var id: String { rawValue }
 
@@ -49,11 +49,21 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
         .bottomLeftSixth, .bottomCenterSixth, .bottomRightSixth,
         .topLeft, .topRight, .bottomLeft, .bottomRight,
         .maximize, .marginMaximize, .fullScreen, .center, .restore,
-        .previousDisplay, .nextDisplay,
+        .previousDisplay, .nextDisplay, .moveDisplayLeft, .moveDisplayRight, .moveDisplayMax,
     ]
 
     var supportsShortcut: Bool {
         Self.shortcutActions.contains(self)
+    }
+
+    /// The actual placement performed on the display under the pointer.
+    var displayPlacementAction: WindowLayoutAction? {
+        switch self {
+        case .moveDisplayLeft: return .leftHalf
+        case .moveDisplayRight: return .rightHalf
+        case .moveDisplayMax: return .maximize
+        default: return nil
+        }
     }
 
     var targetCapability: WindowLayoutTargetCapability {
@@ -112,6 +122,9 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
         case .leftMiddleQuarter: return 68
         case .rightMiddleQuarter: return 69
         case .rightQuarter: return 70
+        case .moveDisplayLeft: return 71
+        case .moveDisplayRight: return 72
+        case .moveDisplayMax: return 73
         }
     }
 
@@ -157,6 +170,9 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
         case .rightQuarter: return DefaultsKey.windowLayoutShortcutRightQuarter
         case .previousDisplay: return DefaultsKey.windowLayoutShortcutPreviousDisplay
         case .nextDisplay: return DefaultsKey.windowLayoutShortcutNextDisplay
+        case .moveDisplayLeft: return DefaultsKey.windowLayoutShortcutMoveDisplayLeft
+        case .moveDisplayRight: return DefaultsKey.windowLayoutShortcutMoveDisplayRight
+        case .moveDisplayMax: return DefaultsKey.windowLayoutShortcutMoveDisplayMax
         case .topLeftSixth: return DefaultsKey.windowLayoutShortcutTopLeftSixth
         case .topCenterSixth: return DefaultsKey.windowLayoutShortcutTopCenterSixth
         case .topRightSixth: return DefaultsKey.windowLayoutShortcutTopRightSixth
@@ -193,7 +209,8 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
                 .topThird, .middleThird, .bottomThird, .topTwoThirds, .bottomTwoThirds,
                 .topQuarter, .upperMiddleQuarter, .lowerMiddleQuarter, .bottomQuarter,
                 .leftQuarter, .leftMiddleQuarter, .rightMiddleQuarter, .rightQuarter,
-                .marginMaximize, .fullScreen, .previousDisplay, .centerHalf, .centerTwoThirds:
+                .marginMaximize, .fullScreen, .previousDisplay, .centerHalf, .centerTwoThirds,
+                .moveDisplayLeft, .moveDisplayRight, .moveDisplayMax:
             // New actions must never claim a system-wide combination unasked.
             return nil
         }
@@ -278,6 +295,9 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
         case .bottomRightSixth: return text.bottomRightSixth
         case .previousDisplay: return text.previousDisplay
         case .nextDisplay: return text.nextDisplay
+        case .moveDisplayLeft: return text.moveDisplayLeft
+        case .moveDisplayRight: return text.moveDisplayRight
+        case .moveDisplayMax: return text.moveDisplayMax
         }
     }
 
@@ -319,6 +339,9 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
         case .center: return "scope"
         case .previousDisplay: return "arrow.left.to.line"
         case .nextDisplay: return "arrow.right.to.line"
+        case .moveDisplayLeft: return "rectangle.lefthalf.inset.filled"
+        case .moveDisplayRight: return "rectangle.righthalf.inset.filled"
+        case .moveDisplayMax: return "arrow.up.left.and.arrow.down.right"
         case .restore: return "arrow.uturn.backward"
         }
     }
