@@ -174,6 +174,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // One binding per feature: only available features are touched, so a
         // feature switched off in the hub never even instantiates here.
         FeatureRuntime.shared.syncAtLaunch()
+        // Splash Dashboard is a persistent monitoring preference: resume its
+        // local status reader on every app launch when the feature is enabled.
+        if NotchSplashSupport.isEnabled() {
+            NotchSplashService.shared.start()
+        }
         if AppFeature.monitorPower.isAvailable, PowerSampler.hasInternalBattery {
             MaxCapacityProbe.shared.refreshIfStale()
         }
