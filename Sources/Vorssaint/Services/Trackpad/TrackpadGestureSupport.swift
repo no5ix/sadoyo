@@ -8,8 +8,8 @@ import Foundation
 /// feature: a single event tap watches the trackpad's gesture stream, and the
 /// recognizers below decide what a gesture means.
 enum TrackpadGesture: String, CaseIterable, Codable {
-    /// A two-finger double-tap (macOS's own "Look Up" gesture) becomes a
-    /// middle click.
+    /// The native two-finger double-tap (Look Up & Data Detectors) passes
+    /// through to macOS when enabled.
     case middleClick
     /// A clockwise two-finger circle closes the current window.
     case closeWindow
