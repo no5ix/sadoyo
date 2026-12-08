@@ -50,3 +50,4 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0015. A drag that begins on the island's capture controls belongs to the region under them
 - 0016. The Vim keyboard shares one global key mapping table with Super Key
 - 0017. The trackpad contact stream has one listener
+- 0018. Trackpad single taps are deferred when a double tap is armed
