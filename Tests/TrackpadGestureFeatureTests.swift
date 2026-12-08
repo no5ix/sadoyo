@@ -420,11 +420,31 @@ enum TrackpadGestureFeatureTests {
                      "a moving three-finger contact is a drag, not a middle-click tap")
         suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3, frameAge: 0.05,
                                                        settledFor: 0.05,
+                                                       maxMovement: 0.01,
+                                                       maxSpreadChange: 0.01,
+                                                       positionUnavailable: false,
                                                        sinceLastTransformEnd: nil) == .transform
                         && MiddleClickSupport.actionForClick(fingerCount: 4, frameAge: 0.05,
                                                              settledFor: 0.05,
+                                                             maxMovement: 0.01,
+                                                             maxSpreadChange: 0.01,
+                                                             positionUnavailable: false,
                                                              sinceLastTransformEnd: nil) == .passThrough,
-                     "a settled three-finger physical click remains eligible and four fingers are not misclassified")
+                     "a stationary three-finger physical click remains eligible and four fingers are not misclassified")
+        suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3, frameAge: 0.05,
+                                                       settledFor: 0.05,
+                                                       maxMovement: 0.08,
+                                                       maxSpreadChange: 0.01,
+                                                       positionUnavailable: false,
+                                                       sinceLastTransformEnd: nil) == .passThrough,
+                     "a moving three-finger physical drag stays with macOS")
+        suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3, frameAge: 0.05,
+                                                       settledFor: 0.05,
+                                                       maxMovement: 0,
+                                                       maxSpreadChange: 0,
+                                                       positionUnavailable: true,
+                                                       sinceLastTransformEnd: nil) == .passThrough,
+                     "an unreadable contact geometry is never mistaken for a click")
         suite.expect(MiddleClickSupport.radialMenuTapFingers(radialMenuWantsTap: true,
                                                              middleClickTapFingers: 0,
                                                              trackpadDoubleTapFingers: [4]) == 4,
