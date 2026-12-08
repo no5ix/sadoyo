@@ -237,6 +237,23 @@ enum WindowLayoutFeatureTests {
                "previous display exists and answers to its own shortcut id")
         suite.expect(WindowLayoutAction.previousDisplay.defaultShortcut == nil,
                "previous display does not claim a new system-wide combination")
+
+        let pointerDisplayActions: [(WindowLayoutAction, UInt32, String, WindowLayoutAction)] = [
+            (.moveDisplayLeft, 71, DefaultsKey.windowLayoutShortcutMoveDisplayLeft, .leftHalf),
+            (.moveDisplayRight, 72, DefaultsKey.windowLayoutShortcutMoveDisplayRight, .rightHalf),
+            (.moveDisplayMax, 73, DefaultsKey.windowLayoutShortcutMoveDisplayMax, .maximize),
+        ]
+        for (action, shortcutID, defaultsKey, placement) in pointerDisplayActions {
+            suite.expect(WindowLayoutAction.allCases.contains(action)
+                    && action.shortcutID == shortcutID
+                    && WindowLayoutAction(shortcutID: shortcutID) == action
+                    && action.displayPlacementAction == placement,
+                   "\(action.rawValue) maps to its placement on the pointer display")
+            suite.expect(action.defaultShortcut == nil
+                    && Defaults.registeredDefaults[defaultsKey] as? String
+                        == WindowLayoutAction.clearedShortcutStorageValue,
+                   "\(action.rawValue) starts unassigned and has independent shortcut storage")
+        }
         suite.expect(WindowLayoutAction.allCases.contains(.marginMaximize)
                 && WindowLayoutAction.marginMaximize.shortcutID == 55
                 && WindowLayoutAction(shortcutID: 55) == .marginMaximize,
