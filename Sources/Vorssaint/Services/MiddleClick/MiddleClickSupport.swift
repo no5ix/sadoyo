@@ -113,7 +113,7 @@ enum MiddleClickSupport {
     /// middle-click tap yields it: its first tap would open the wheel.
     static func radialMenuTapFingers(radialMenuWantsTap: Bool,
                                      middleClickTapFingers: Int,
-                                     trackpadDoubleTapFingers: Set<Int> = []) -> Int {
+                                     trackpadDoubleTapFingers _: Set<Int> = []) -> Int {
         guard radialMenuWantsTap, middleClickTapFingers != 4 else { return 0 }
         return 4
     }
@@ -122,7 +122,7 @@ enum MiddleClickSupport {
     /// or as the radial menu's tap) and is therefore handed to a trackpad
     /// double tap. Settings shows the note on the rows that give way.
     static func yieldedTapFingers(middleClickTapFingers: Int,
-                                  radialMenuTapFingers: Int,
+                                  radialMenuTapFingers _: Int,
                                   trackpadDoubleTapFingers: Set<Int>) -> Set<Int> {
         var configured: Set<Int> = []
         if middleClickTapFingers == 3 || middleClickTapFingers == 4 { configured.insert(middleClickTapFingers) }
