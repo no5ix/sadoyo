@@ -303,7 +303,7 @@ final class VimKeyboardService: ObservableObject {
         let report = runHID(["property", "--matching", "keyboard",
                              "--get", VimKeyboardSupport.mappingProperty])
         guard report.status == 0 else {
-            publish(generation: generation) { self.isMappingApplied = false }
+            publish(generation: generation) { self.mappingFailure = .systemRefused }
             return
         }
         guard let existing = SuperKeySupport.consistentMappings(
