@@ -20,22 +20,18 @@ enum WindowStageManagerSupport {
             stageManagerEnabled: windowManagerDefaults?.bool(forKey: "GloballyEnabled") == true,
             autoHide: windowManagerDefaults?.object(forKey: "AutoHide") as? Bool,
             dockPosition: dockDefaults?.string(forKey: "orientation"),
-            rightToLeft: Locale.current.language.characterDirection == .rightToLeft,
-            stripFrames: currentStripFrames())
+            rightToLeft: Locale.current.language.characterDirection == .rightToLeft)
     }
 
-    /// `stripFrames` is lazy: the default/off paths never query the window server.
-    /// Keep the existing menu-bar and Dock exclusions and remove only the strip's
-    /// side. A hidden/temporarily unavailable strip gets a 75pt fallback, allowing
-    /// a window which already covers it to move out of the way on the first use.
+    /// Keep the existing menu-bar and Dock exclusions and reserve a fixed
+    /// 1/37 of the current display width on the side opposite the Dock.
     static func adjustedFrame(visibleFrame: CGRect,
                               screenFrame: CGRect,
                               enabled: Bool,
                               stageManagerEnabled: Bool,
                               autoHide: Bool?,
                               dockPosition: String?,
-                              rightToLeft: Bool = false,
-                              stripFrames: @autoclosure () -> [CGRect]) -> CGRect {
+                              rightToLeft: Bool = false) -> CGRect {
         guard enabled, stageManagerEnabled, autoHide == false,
               visibleFrame.width > 80, visibleFrame.height > 0 else { return visibleFrame }
         let onRight = dockPosition == "left" || (dockPosition != "right" && rightToLeft)
@@ -47,29 +43,6 @@ enum WindowStageManagerSupport {
                       width: visibleFrame.width - inset, height: visibleFrame.height)
     }
 
-    static func stripFrames(from windows: [[String: Any]], screenTop: CGFloat) -> [CGRect] {
-        windows.compactMap { window in
-            guard window[kCGWindowOwnerName as String] as? String == "WindowManager",
-                  (window[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1 > 0,
-                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
-                  let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
-            return CGRect(x: frame.minX, y: screenTop - frame.maxY,
-                          width: frame.width, height: frame.height)
-        }
-    }
-
-    private static func currentStripFrames() -> [CGRect] {
-        // Edge-snap previews may ask on each pointer sample. Share a short-lived
-        // snapshot across displays instead of querying on every mouse event.
-        let now = ProcessInfo.processInfo.systemUptime
-        if now - sampledAt >= 0.25 {
-            sampledAt = now
-            let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                                     kCGNullWindowID) as? [[String: Any]] ?? []
-            sampledFrames = stripFrames(from: windows, screenTop: NSScreen.screens.first?.frame.maxY ?? 0)
-        }
-        return sampledFrames
-    }
 }
 
 extension NSScreen {
