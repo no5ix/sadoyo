@@ -308,7 +308,10 @@ enum TrackpadGestureSupport {
         }
 
         /// True between the first tap ending and the second tap beginning.
-        var hasPendingFirstTap: Bool { firstTapEndedAt != nil }
+        func hasPendingFirstTap(at now: TimeInterval) -> Bool {
+            guard let firstTapEndedAt else { return false }
+            return now - firstTapEndedAt <= TrackpadGestureSupport.doubleTapMaxGap
+        }
 
         mutating func reset() {
             openTap = nil
