@@ -21,9 +21,9 @@ import Foundation
 /// The contacts come from `MultitouchContactRelay`, the app's one
 /// MultitouchSupport listener: the finger-count double taps read the same
 /// stream, and two listeners of that private framework would stop each other.
-/// A single-tap mode of this service stands down while a trackpad double tap
-/// owns the same finger count, because the double tap is built out of two of
-/// those single taps and its first one would fire this feature.
+/// A single-tap mode of this service is deferred while a trackpad double tap
+/// may follow on the same finger count. A second tap cancels the pending click
+/// before the shortcut is sent.
 final class MiddleClickService: ObservableObject, MultitouchContactListener {
     static let shared = MiddleClickService()
 
@@ -36,8 +36,8 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     /// no contact can ever arrive. A pause or session switch clears it.
     @Published private(set) var touchDeviceMissing = false
     /// Finger counts whose single tap this service leaves to a trackpad double
-    /// tap, for Settings to say so. `yieldedTapFingers` is the copy the
-    /// contact thread reads.
+    /// tap, for Settings to explain the short arbitration delay. `yieldedTapFingers`
+    /// is the copy the contact thread reads.
     @Published private(set) var tapYieldedFingers: Set<Int> = []
 
     private var tap: CFMachPort?
