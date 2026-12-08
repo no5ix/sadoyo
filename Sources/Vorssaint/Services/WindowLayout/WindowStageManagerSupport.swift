@@ -34,9 +34,12 @@ enum WindowStageManagerSupport {
               visibleFrame.width > 80, visibleFrame.height > 0 else { return visibleFrame }
         let onRight = dockPosition == "left" || (dockPosition != "right" && rightToLeft)
         // Reserve a stable 1/37 of this display's width for the Stage
-        // Manager strip. The live strip bounds vary during animation and can
-        // be obscured by windows, making placement jump between widths.
-        let inset = min(screenFrame.width / 37, visibleFrame.width - 80)
+        // Manager strip. Preserve any inset the system has already applied.
+        let desiredInset = screenFrame.width / 37
+        let existingInset = onRight
+            ? screenFrame.maxX - visibleFrame.maxX
+            : visibleFrame.minX - screenFrame.minX
+        let inset = min(max(0, desiredInset - existingInset), visibleFrame.width - 80)
         return CGRect(x: visibleFrame.minX + (onRight ? 0 : inset), y: visibleFrame.minY,
                       width: visibleFrame.width - inset, height: visibleFrame.height)
     }
