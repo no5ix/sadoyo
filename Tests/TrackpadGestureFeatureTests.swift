@@ -396,7 +396,7 @@ enum TrackpadGestureFeatureTests {
                                                        buttonPressedDuring: false,
                                                        positionUnavailable: false,
                                                        tapFingers: 3),
-                     "a three-finger middle-click tap remains eligible and is deferred for the double tap")
+                     "a three-finger tap remains eligible even when macOS three-finger drag is enabled")
         suite.expect(MiddleClickSupport.tapShouldFire(duration: 0.15, maxMovement: 0.01,
                                                       maxSpreadChange: 0.01,
                                                       exceededFingerCount: false,
@@ -404,13 +404,6 @@ enum TrackpadGestureFeatureTests {
                                                       positionUnavailable: false,
                                                       tapFingers: 4),
                      "the other finger count keeps its middle-click tap")
-        suite.expect(MiddleClickSupport.tapShouldFire(duration: 0.15, maxMovement: 0.01,
-                                                       maxSpreadChange: 0.01,
-                                                       exceededFingerCount: false,
-                                                       buttonPressedDuring: false,
-                                                       positionUnavailable: false,
-                                                       tapFingers: 3),
-                     "a stationary three-finger tap remains a middle click regardless of macOS drag settings")
         suite.expect(!MiddleClickSupport.tapShouldFire(duration: 0.15, maxMovement: 0.08,
                                                         maxSpreadChange: 0.01,
                                                         exceededFingerCount: false,
