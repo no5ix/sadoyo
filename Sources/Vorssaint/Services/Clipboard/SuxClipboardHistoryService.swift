@@ -68,6 +68,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
     private var query = ""
     @Published private(set) var loadedCount = 32
     @Published private(set) var panelPresentationID = 0
+    @Published private(set) var panelIsPresented = false
     private var targetApplication: NSRunningApplication?
     private var panel: NSPanel?
     private var outsideClickMonitor: Any?
@@ -125,6 +126,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         selectedIDs = []
         loadedCount = pageSize
         visibleEntries = currentCollection()
+        panelIsPresented = true
         panelPresentationID += 1
         createPanelIfNeeded()
         guard let panel else { return }
@@ -808,10 +810,24 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         targetApplication = nil
         selectedIDs.removeAll()
         panelDragOffset = nil
+        panelIsPresented = false
         closeWorkItem?.cancel()
         closeWorkItem = nil
-        panel?.orderOut(nil)
-        panel?.alphaValue = 1
+
+        guard animated, let panel, panel.isVisible else {
+            panel?.orderOut(nil)
+            panel?.alphaValue = 1
+            return
+        }
+
+        let work = DispatchWorkItem { [weak self, weak panel] in
+            guard let self, let panel else { return }
+            panel.orderOut(nil)
+            panel.alphaValue = 1
+            self.closeWorkItem = nil
+        }
+        closeWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14, execute: work)
     }
 
     private func selectedEntryMap() -> [String: Entry] {
