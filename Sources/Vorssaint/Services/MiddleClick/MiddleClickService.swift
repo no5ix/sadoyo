@@ -255,8 +255,8 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
             threeFingerPhysicalPressDetected = false
         } else if count == 3,
                   MultitouchBridge.hasPhysicalPress(touches: touches, count: count) {
-            // Latch until the chord ends: pressure and CGEvents can arrive on
-            // different callback threads in adjacent frames.
+            // Latch until the chord ends: contact size and CGEvents can arrive
+            // on different callback threads in adjacent frames.
             threeFingerPhysicalPressDetected = true
         }
         let geometry = (tapFingers > 0 || radialMenuTapFingers > 0)
