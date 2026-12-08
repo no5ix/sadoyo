@@ -118,9 +118,9 @@ enum MiddleClickSupport {
         return 4
     }
 
-    /// The finger counts whose single tap is configured here (as a middle click
-    /// or as the radial menu's tap) and is therefore handed to a trackpad
-    /// double tap. Settings shows the note on the rows that give way.
+    /// The middle-click single-tap count that gives way to a trackpad double
+    /// tap. The radial-menu tap does not give way; its opening is deferred
+    /// while a possible double tap is recognized.
     static func yieldedTapFingers(middleClickTapFingers: Int,
                                   radialMenuTapFingers _: Int,
                                   trackpadDoubleTapFingers: Set<Int>) -> Set<Int> {
