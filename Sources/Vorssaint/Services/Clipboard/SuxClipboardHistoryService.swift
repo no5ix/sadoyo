@@ -1236,6 +1236,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         document.addEventListener('contextmenu',e=>{const card=e.target.closest('.item');if(!card)return;e.preventDefault();menuFor(card,e.clientX,e.clientY)});
         menu.addEventListener('contextmenu',e=>e.preventDefault());
         preview.addEventListener('click',e=>{if(e.target===preview||e.target.closest('.preview-close')){preview.classList.remove('open');textPreview.classList.remove('open');imagePreview.classList.remove('open')}});
+        items.tabIndex=0;items.setAttribute('role','listbox');items.setAttribute('aria-label','Clipboard history results');
         const navState={navIndex:-1,lastCardIndex:-1,uid:null,area:'search',filterIndex:0,lastFilterIndex:0};
         const filterButtons=()=>[...document.querySelectorAll('.filter-button')];
         const cards=()=>[...items.querySelectorAll('.item')].filter(card=>!card.hidden);
@@ -1285,6 +1286,8 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
           if(oldArea==='history'&&navState.navIndex>=0){const list=cards();list.forEach((card,i)=>card.classList.toggle('selected',i===navState.navIndex))}
           else clearCardSelection();
         }
+        items.addEventListener('focus',()=>{const list=cards();if(list.length){const index=Math.max(0,Math.min(list.length-1,navState.lastCardIndex));list.forEach((card,i)=>card.classList.toggle('selected',i===index))}});
+        items.addEventListener('blur',clearCardSelection);
         document.addEventListener('focusin',e=>{
           const list=cards(),index=list.indexOf(e.target);
           if(index>=0){navState.navIndex=index;navState.lastCardIndex=index;navState.uid=cardUIDs()[index]||null;navState.area='history';list.forEach((card,i)=>card.classList.toggle('selected',i===index))}
@@ -1300,7 +1303,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             if(target!==search&&search.value!==''){e.preventDefault();search.value='';query='';bridge('search',{query});focusSearch();return}
             bridge('close');return
           }
-          if(e.key==='Enter'&&target===search){query=search.value.trim();bridge('search',{query});return}
+          if(target===search&&e.key==='Enter')return;
           if(e.key==='Tab'&&(target===document.body||target===search||isCard||isFilter||target===items)){
             e.preventDefault();e.stopPropagation();navMove(!e.shiftKey);return
           }
@@ -1316,7 +1319,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
             const index=list.indexOf(target),columns=Math.max(1,Math.round((target.closest('main')?.clientWidth||250)/250));
             if(index>=0&&index<columns){e.preventDefault();setFilterFocus(navState.lastFilterIndex);return}
           }
-          if(['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key)&&(isCard||target===items||target===search)){
+          if(['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key)&&(isCard||target===items||(target===search&&e.key==='ArrowDown'))){
             e.preventDefault();
             const current=isCard?list.indexOf(target):(navState.lastCardIndex>=0?navState.lastCardIndex:0);
             let next=current;
