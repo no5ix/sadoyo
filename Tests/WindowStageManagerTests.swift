@@ -13,9 +13,8 @@ enum WindowStageManagerTests {
         ] {
             let unchanged = WindowStageManagerSupport.adjustedFrame(
                 visibleFrame: visible, screenFrame: screen, enabled: enabled,
-                stageManagerEnabled: active, autoHide: hidden, dockPosition: nil,
-                stripFrames: frames())
-            suite.expect(unchanged == visible  ,
+                stageManagerEnabled: active, autoHide: hidden, dockPosition: nil)
+            suite.expect(unchanged == visible,
                          "Stage Manager off, hidden or unknown preserves the frame without reading windows")
         }
         func adjusted(dock: String? = nil, rtl: Bool = false,
@@ -24,7 +23,7 @@ enum WindowStageManagerTests {
             WindowStageManagerSupport.adjustedFrame(
                 visibleFrame: visibleFrame, screenFrame: screenFrame, enabled: true,
                 stageManagerEnabled: true, autoHide: false, dockPosition: dock,
-                rightToLeft: rtl, stripFrames: rects)
+                rightToLeft: rtl)
         }
         let reservedWidth = screen.width / 37
         let reserved = adjusted()
@@ -32,9 +31,8 @@ enum WindowStageManagerTests {
                 && abs(reserved.width - (visible.width - reservedWidth)) < 0.01
                 && reserved.minY == visible.minY && reserved.height == visible.height,
                      "Stage Manager reserves exactly one thirty-seventh of the display width")
-        suite.expect(abs(adjusted([CGRect(x: 8, y: 200, width: 172, height: 400)]).minX
-                            - reservedWidth) < 0.01 && reads == 0,
-                     "the reservation is fixed and does not depend on measuring the live strip")
+        suite.expect(abs(adjusted().minX - reservedWidth) < 0.01,
+                     "the reservation is fixed and independent of the live strip's dimensions")
         let leftDock = CGRect(x: 60, y: 0, width: 1380, height: 875)
         let rightReserved = adjusted(dock: "left", visibleFrame: leftDock)
         suite.expect(rightReserved.minX == leftDock.minX
@@ -59,10 +57,10 @@ enum WindowStageManagerTests {
         suite.expect(adjusted() == reserved,
                      "another display's strip cannot change this display's fixed reservation")
         let alreadyInset = CGRect(x: 100, y: 48, width: 1340, height: 827)
-        suite.expect(adjusted([], visibleFrame: alreadyInset) == alreadyInset,
+        suite.expect(adjusted(visibleFrame: alreadyInset) == alreadyInset,
                      "an existing system inset is not charged twice")
         let narrow = CGRect(x: 0, y: 0, width: 100, height: 200)
-        suite.expect(adjusted([], screenFrame: narrow, visibleFrame: narrow).width == 80,
+        suite.expect(adjusted(screenFrame: narrow, visibleFrame: narrow).width == 80,
                      "fallback reservation never leaves less than the minimum layout width")
 
         suite.expect(WindowLayoutGeometry.rect(for: .maximize, current: screen, visibleFrame: reserved) == reserved,
