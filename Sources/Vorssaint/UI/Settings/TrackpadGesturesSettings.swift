@@ -51,11 +51,11 @@ struct TrackpadGesturesSettings: View {
             // The two-finger double tap normally means Smart Zoom. This
             // option remaps it to macOS's standard Look Up keyboard shortcut.
             Section {
-                Toggle(text.middleClick, isOn: $lookUpEnabled)
+                Toggle(text.lookUp, isOn: $lookUpEnabled)
                     .onChange(of: lookUpEnabled) { _, _ in
                         TrackpadGestureService.shared.syncWithPreferences()
                     }
-                Text(text.middleClickCaption)
+                Text(text.lookUpCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
