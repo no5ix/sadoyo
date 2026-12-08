@@ -47,8 +47,8 @@ enum MiddleClickSupport {
     }
 
     /// A physical click is recognized only when raw MultitouchSupport frames
-    /// report Force Touch pressure. macOS three-finger drag also emits primary
-    /// mouse events, but has no corresponding physical-pressure signal.
+    /// report a sufficiently large contact-size signal. macOS three-finger
+    /// drag emits primary mouse events without this physical-press signal.
     static func actionForClick(fingerCount: Int,
                                frameAge: TimeInterval,
                                settledFor: TimeInterval,
