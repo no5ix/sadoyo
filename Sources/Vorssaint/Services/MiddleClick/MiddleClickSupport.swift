@@ -29,6 +29,10 @@ enum MiddleClickSupport {
     /// Window after a transformed click in which another qualifying click is
     /// treated as a synthesizer bounce and dropped.
     static let repeatGuard: TimeInterval = 0.30
+    /// Release-generated tap-to-click duplicates arrive immediately after
+    /// the transformed physical click; keep this shorter than the general
+    /// repeated-click guard so a deliberate follow-up click is not lost.
+    static let releaseBounceGuard: TimeInterval = 0.15
 
     /// A drag can cross its movement threshold after the physical press has
     /// already been seen. In that case the service rolls the middle down back
@@ -45,7 +49,7 @@ enum MiddleClickSupport {
         guard fingerCount != 3,
               let sinceLastTransformEnd,
               sinceLastTransformEnd >= 0,
-              sinceLastTransformEnd < repeatGuard else { return false }
+              sinceLastTransformEnd < releaseBounceGuard else { return false }
         return true
     }
 
