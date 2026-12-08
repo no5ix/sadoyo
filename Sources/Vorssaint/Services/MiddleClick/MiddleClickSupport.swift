@@ -109,8 +109,8 @@ enum MiddleClickSupport {
     /// four fingers: macOS keeps no gesture of its own there, while three
     /// belong to Look Up and three-finger drag. A middle click already set to
     /// four fingers keeps them, so turning this on never changes it. A
-    /// four-finger trackpad double tap takes the count for the same reason the
-    /// middle-click tap yields it: its first tap would open the wheel.
+    /// four-finger trackpad double tap can coexist with it: the service delays
+    /// opening the wheel until the double-tap gap has passed.
     static func radialMenuTapFingers(radialMenuWantsTap: Bool,
                                      middleClickTapFingers: Int,
                                      trackpadDoubleTapFingers _: Set<Int> = []) -> Int {
