@@ -1008,7 +1008,10 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, WKScriptMess
         let dates = (0..<7).compactMap { offset -> String? in
             guard let date = Calendar.current.date(byAdding: .day, value: -offset, to: Date()) else { return nil }
             let key = Self.dateKey(for: date)
-            guard entries.contains(where: { $0.dateKey == key }) else { return nil }
+            // Today is a permanent filter, even before the first item is
+            // captured. Otherwise a panel opened early in the day has no way
+            // to switch to today's scope when new items arrive.
+            if offset != 0 && !entries.contains(where: { $0.dateKey == key }) { return nil }
             let label = offset == 0 ? "Today" : offset == 1 ? "Yesterday" : String(key.suffix(5)).replacingOccurrences(of: "-", with: ".")
             return "<button class='action filter-button' data-scope='\(key)'>\(label)</button>"
         }.joined()
