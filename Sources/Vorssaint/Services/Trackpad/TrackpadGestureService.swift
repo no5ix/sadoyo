@@ -75,6 +75,8 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
     static func enabledGestures(available: Bool, defaults: UserDefaults = .standard) -> Set<TrackpadGesture> {
         guard available, defaults.bool(forKey: DefaultsKey.trackpadGesturesEnabled) else { return [] }
         var enabled = Set<TrackpadGesture>()
+        // This persisted key originally controlled two-finger middle-click;
+        // it now controls the two-finger Look Up remapping.
         if defaults.bool(forKey: DefaultsKey.trackpadGesturesMiddleClickEnabled) {
             enabled.insert(.lookUp)
         }
