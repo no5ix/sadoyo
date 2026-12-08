@@ -26,6 +26,21 @@ not part of this port and are not tested here.
   fallback when a stored value is unusable, the conflict rules (a binding that
   needs a modifier, a reserved chord, an action already owned), the mapping
   table's ownership helpers, and the refusal of a foreign table.
+- `./build.sh --test-suite=sux-clipboard` runs
+  `Tests/SuxClipboardHistoryPanelTests.swift` over the clipboard history
+  panel's model, keyboard router, view model, and the service's command
+  dispatch: the list order and the pinned copy that replaces its original, the
+  pinned and dated scopes, the kind filters, search over the body, the file
+  name, and the stamped time, the 12-per-page paging, the chip labels and their
+  order, the 99-item selection cap with its order and renumbering, the batch's
+  resolution and the rejection of a stale card, the paste plans (the newest
+  copy, a file path, an image file), how a text batch is joined, the preview's
+  4,000-character cut, the keyboard walk (Tab into the chips, Tab into the
+  cards, the arrows by column, Space to select, Return to paste, Escape from
+  the cards back to the search field and out), the grid's column arithmetic,
+  and the view model's open, filter, select, preview, menu, and close paths.
+  It cannot prove that the panel opens, that a paste lands in the application
+  in front, or that a thumbnail draws.
 - `--test-suite=features`, `localization`, `harness`, and `app-identity` cover the
   catalog (83 features, the pinned declaration order), presets, release aliases,
   the hub entries, and a non-empty localized field in all fifteen languages.
@@ -99,6 +114,73 @@ carried over here as the evidence the next reader inherits.
   `CFBundleIdentifier` `com.sadoyo.app`, short version 3.4.3.
   `./build/Sadoyo --selftest` printed `SELFTEST OK` and exited 0.
 - The full `./build.sh --test` run takes 4 min 21 s on this machine.
+
+## Live macOS record, 2026-12-08 (the clipboard history panel goes native)
+
+- Branch `wt/migrate-clipboard-history-fn`, worktree `wt-migrate-clipboard-history-fn`,
+  from `main` at `ec0eb339`. The panel's HTML document and its `WKWebView` are
+  gone: the panel is `SuxClipboardHistoryPanelView` in an `NSHostingController`
+  inside the same `NSPanel` ([0018](../decisions/0018-the-legacy-clipboard-history-panel-is-native.md)).
+- Machine: Mac16,5 with the Apple M4 Max (arm64), macOS 27.2.1 (26B131). Only the
+  built-in display was up for this pass, 1728x1117 points at 2.0x.
+- Clean Release build: `./build.sh --clean` printed
+  `✓ Bundle ready: build/stage/Sadoyo.app` and exited 0, and
+  `build/stage/Sadoyo.app/Contents/MacOS/Sadoyo --selftest` printed `SELFTEST OK`.
+- `sux-clipboard` passes 149 checks (`sux-clipboard: OK (149 checks, 0.01s)`,
+  `TESTS OK (149 checks)`). It is compiled and run standalone - every
+  `Sources/Vorssaint` file except the app's entry, `Tests/TestSuite.swift`,
+  `Tests/SuxClipboardHistoryPanelTests.swift`, the harness's `TestFormat`
+  helper, and a shim entry - for the reason in the next bullet. The compile
+  took 608 s on this machine.
+- The app's own test binary does not build on this tree, and did not before this
+  change. `TEST_SOURCES` is `Tests/*.swift`, so every `--test-suite=<name>` run
+  compiles `Tests/WindowEdgeSnapRuntimeTests.swift:155`, which passes
+  `stripFrames:` to `WindowStageManagerSupport.adjustedFrame`; the function on
+  `origin/main` declares no such parameter. The test comes from `8f33b1e7`, an
+  ancestor of `main`. Moving that file aside is not a way through -
+  `Tests/WindowLayoutFeatureTests.swift:19` and the generated glue name it - so
+  the clipboard group cannot be run through `build.sh` here at all. It is a
+  window-layout fix, and it was left to its owner.
+- The panel photographed during this pass belongs to the **pre-migration**
+  instance. Two Release builds of the same bundle identifier were live, and the
+  one that owned the `Control-Option-Command-V` registration answered it: the
+  main checkout's app at
+  `/Users/lynx/Documents/github/sadoyo/build/stage/Sadoyo.app`. Its panel is the
+  document, and it is the reference the native panel has to reproduce: the title
+  row with `⚠️ Clear All` and `↻ Restart`, the search field, the `📍`, `All`,
+  `Today`, `Text`, `Images` chips, cards with the selection box, the order slot,
+  the centred stamp, the `📍` pin marker, the clipped text excerpt, a card's image
+  thumbnail, and the footer's hint line over `20 matching items`. These
+  photographs say nothing about the migrated build.
+- What the pre-migration instance cost is visible in the log: opening its panel
+  started `com.apple.WebKit.GPU`, `com.apple.WebKit.WebContent`, and
+  `com.apple.WebKit.Networking` bound to the `com.apple.Sadoyo.app` container
+  (pids 33785, 33787, 33789 on this pass). A `WKWebView` is not free, and that
+  is one of the costs the migration takes away.
+- The migrated panel has not been photographed. The GUI session locked during
+  the pass, and Peekaboo then refuses screen capture and synthetic input, so the
+  native panel has not been opened on a running instance in this environment.
+
+## Not verified live (the clipboard history panel, 2026-12-08)
+
+The GUI session locked part-way through the pass and Peekaboo then refused both
+capture and synthetic input (`Screen capture is unavailable while the macOS GUI
+session is locked`), so the panel's own window was not photographed on the
+migrated build and these stay unproven on a running app: the `Tab`, arrow,`Space`,
+`Return` and `Escape` walk; a card's context menu; the manual image and text
+preview; the header drag; the click-outside close and the floating selection
+toolbar's click-through (`dismissIfOutside`, `isPointInsidePanel`,
+`suppressSyntheticCapture`); a batch paste into the application in front; the pin
+and Top-mark changes; Clear All; Restart; Load more; the panel on a second
+display; and the WebKit-process and resident-size comparison against the
+pre-migration build, which is staged for that comparison at
+`/tmp/sux-base-build/build/stage/Sadoyo.app`.
+
+The sequence needs one instance, because the two bundles share a bundle
+identifier and the second loses the global hotkey: quit every running Sadoyo,
+launch the build under test, press the history chord, photograph, then walk the
+keys. `/tmp/sux-livepass.sh` drives that, including the resident-size and
+WebKit snapshots, and quits what it launched.
 
 ## Not verified live
 

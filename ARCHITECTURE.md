@@ -123,6 +123,25 @@ The dashboard's first token's card answers one question, the p50, and draws it a
 
 The dashboard's recorded past is appended, not rewritten. The polling reads the engine once a second, and one reading's cost on disk is one line of `Splash/history.journal`; the compacted `Splash/history.json` archive is rewritten when the journal reaches its limit, at the end of a session, and on the app's way out - never on a timer. `NotchSplashHistory.record(sample:counters:at:calendar:)` is the one keeping of a reading, answered by the live path and by the journal's replay alike, and a reading that keeps nothing writes nothing. Nothing else in the app may put the measured past on a rewrite timer: rewriting a document of a megabyte every half minute is gigabytes a day of disk, on a chart of ten minutes. See [0014](docs/decisions/0014-the-measured-past-is-appended-a-reading-at-a-time.md).
 
+### Clipboard history surfaces
+
+Sadoyo carries two clipboard history surfaces and they are not interchangeable.
+The grid panel (`SuxClipboardHistoryService`, hosted by
+`SuxClipboardHistoryPanelView` through an `NSHostingController`) is the ported
+page: its entry points are the menu bar clipboard preview, the
+`clipboardHistoryShortcut` hotkey, and the settings row, and its store is
+`Sadoyo/SuxClipboardHistory` with day folders, a pinned copy beside each pinned
+entry, and a pinned index. The quick panel (`ClipboardHistoryService`,
+`ClipboardQuickPanelView`) is the native feature: its entries are the copy
+actions and their toast, and its store is its own. The grid panel's behaviour
+lives in `SuxClipboardHistoryModel`, `SuxClipboardHistoryKeyboardRouter`, and
+`SuxClipboardHistoryViewModel`, so the list, filter, search, selection, keyboard,
+and paste-plan rules are answered in Swift and tested by the `sux-clipboard`
+suite (`Tests/SuxClipboardHistoryPanelTests.swift`); the service keeps stores,
+pasteboards, event monitors, and windows. Do not host a `WKWebView` in this app,
+and do not route one panel's entry points into the other's store.
+See [0018](docs/decisions/0018-the-legacy-clipboard-history-panel-is-native.md).
+
 ### Menu bar and app panel
 Status items and AppDelegate coordinate multiple presentation destinations. A metric click is not equivalent to opening the general app panel. Preserve the requested metric identity through fallback paths and verify the actual Release interaction where possible.
 

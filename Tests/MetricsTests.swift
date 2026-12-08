@@ -31,6 +31,7 @@ struct MetricsTests {
             ("clipboard", {
                 ClipboardFeatureTests.run(suite)
                 PastePlainTests.run(suite)
+                SuxClipboardHistoryPanelTests.run(suite)
             }),
             ("pointer-input", {
                 PointerOnDisplayContract.run(suite)
