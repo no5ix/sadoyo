@@ -275,6 +275,7 @@ enum TrackpadGestureFeatureTests {
         // any count would fire a shortcut for the other gesture's taps.
         suite.expect(TrackpadGesture.threeFingerDoubleTap.doubleTapFingerCount == 3
                         && TrackpadGesture.fourFingerDoubleTap.doubleTapFingerCount == 4
+                        && TrackpadGesture.lookUp.doubleTapFingerCount == nil
                         && TrackpadGesture.closeWindow.doubleTapFingerCount == nil
                         && TrackpadGesture.quitApplication.doubleTapFingerCount == nil,
                      "only the double taps carry a finger count")
