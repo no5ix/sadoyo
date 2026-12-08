@@ -388,10 +388,10 @@ enum TrackpadGestureFeatureTests {
                         && tap(&four, fingers: 4, start: 0.25, duration: 0.12) == .fired,
                      "the four-finger gesture fires on its own taps")
 
-        // The middle-click single tap gives way to a double tap. The radial
-        // menu keeps its four-finger tap, but the service defers opening it
-        // until the double-tap gap has passed.
-        suite.expect(!MiddleClickSupport.tapShouldFire(duration: 0.15, maxMovement: 0.01,
+        // A middle-click single tap remains eligible alongside a double tap; the
+        // service defers it until the double-tap gap has passed. The radial
+        // menu follows the same deferred-single-tap arbitration.
+        suite.expect(MiddleClickSupport.tapShouldFire(duration: 0.15, maxMovement: 0.01,
                                                        maxSpreadChange: 0.01,
                                                        exceededFingerCount: false,
                                                        buttonPressedDuring: false,
@@ -399,7 +399,7 @@ enum TrackpadGestureFeatureTests {
                                                        systemDragGestureEnabled: false,
                                                        tapFingers: 3,
                                                        doubleTapArmedFingers: [3]),
-                     "a three-finger middle-click tap stands down for the double tap")
+                     "a three-finger middle-click tap remains eligible and is deferred for the double tap")
         suite.expect(MiddleClickSupport.tapShouldFire(duration: 0.15, maxMovement: 0.01,
                                                       maxSpreadChange: 0.01,
                                                       exceededFingerCount: false,
