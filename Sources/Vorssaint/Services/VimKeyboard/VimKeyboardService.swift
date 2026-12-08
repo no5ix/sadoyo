@@ -60,7 +60,43 @@ final class VimKeyboardService: ObservableObject {
     private let mappingQueue = DispatchQueue(label: "com.vorssaint.vim-keyboard.mapping")
     private var observers: [Any] = []
 
-    private init() { }
+    private init() {
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        observers.append(workspaceCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            // Carbon registrations can become stale across sleep/wake even
+            // though their EventHotKeyRef is still non-nil.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                self?.rearmHotkeysIfNeeded()
+            }
+        })
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.rearmHotkeysIfNeeded()
+        })
+    }
+
+    private func rearmHotkeysIfNeeded() {
+        guard isRunning,
+              AppFeature.vimKeyboard.isAvailable,
+              UserDefaults.standard.bool(forKey: DefaultsKey.vimKeyboardEnabled) else { return }
+        let defaults = UserDefaults.standard
+        let active = VimKeyboardSupport.activeShortcuts(VimKeyboardSupport.shortcuts(defaults: defaults))
+        // Force Carbon to release and reacquire every registration. A stale
+        // non-nil EventHotKeyRef otherwise makes sync() incorrectly skip it.
+        for hotkey in hotkeys.values { hotkey.unregister() }
+        hotkeys.removeAll()
+        escapeHotkey.unregister()
+        let refused = register(active)
+        refusedActions = refused
+        escapeHotkey.onPress = { [weak self] in self?.clearMapping(userInitiated: true) }
+        escapeHotkey.sync(enabled: true,
+                          shortcut: VimKeyboardSupport.remapClearShortcut,
+                          storageKey: VimKeyboardSupport.escapeHotkeyKey)
+        registeredCount = active.count - refused.count
+    }
 
     private static var nextHotkeyID: UInt32 = 900
 
