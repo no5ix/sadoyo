@@ -39,10 +39,8 @@ enum MiddleClickSupport {
     static func actionForClick(fingerCount: Int,
                                frameAge: TimeInterval,
                                settledFor: TimeInterval,
-                               sinceLastTransformEnd: TimeInterval?,
-                               systemDragGestureEnabled: Bool) -> MiddleClickClickAction {
-        let pressFingers = systemDragGestureEnabled ? 4 : 3
-        guard fingerCount == pressFingers, frameAge >= 0, frameAge <= fingerFreshness else {
+                               sinceLastTransformEnd: TimeInterval?) -> MiddleClickClickAction {
+        guard fingerCount == 3, frameAge >= 0, frameAge <= fingerFreshness else {
             return .passThrough
         }
         if let sinceLastTransformEnd, sinceLastTransformEnd >= 0,
@@ -55,7 +53,7 @@ enum MiddleClickSupport {
 
     // MARK: - Tap to middle click (issue #161, opt-in)
 
-    /// A touch that lasts longer than this is a rest or a press, not a tap.
+    /// A touch that lasts longer than this is a drag or a rest, not a tap.
     static let tapMaxDuration: TimeInterval = 0.35
 
     /// How far the fingers' average position may travel (normalized trackpad
@@ -73,10 +71,9 @@ enum MiddleClickSupport {
     /// trackpad contact cannot move focus while the user is entering text.
     static let tapKeyboardIdle: TimeInterval = 0.5
 
-    /// Decides whether a finished touch was a deliberate tap. `tapFingers` is
-    /// the user's chosen count (3 or 4); with the system three-finger drag
-    /// gesture enabled a three-finger tap belongs to macOS, so only the
-    /// four-finger option stays available.
+    /// Decides whether a finished touch was a deliberate tap. A three-finger
+    /// tap remains available even when macOS three-finger drag is enabled:
+    /// duration, movement and spread distinguish a tap from a drag.
     ///
     /// This checks whether a contact sequence is a clean, stationary tap.
     /// Arbitration with a configured double tap happens after recognition:
@@ -98,7 +95,6 @@ enum MiddleClickSupport {
         guard duration > 0, duration <= tapMaxDuration else { return false }
         guard maxMovement <= tapMovementLimit else { return false }
         guard maxSpreadChange <= tapSpreadChangeLimit else { return false }
-        if tapFingers == 3, systemDragGestureEnabled { return false }
         return true
     }
 
