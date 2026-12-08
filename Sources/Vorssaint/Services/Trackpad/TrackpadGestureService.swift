@@ -19,8 +19,8 @@ import Foundation
 /// stream has nothing that counts fingers, so their contacts come from
 /// `MultitouchContactRelay`, the app's one MultitouchSupport listener, and
 /// `TrackpadGestureSupport.DoubleTapAccumulator` assembles a tap out of the
-/// frames. That is also why a single-tap mode of the middle click or the radial
-/// menu stands down while a double tap owns the same finger count.
+/// frames. A four-finger radial-menu single tap is delayed while a possible
+/// double tap is being recognized, so neither gesture steals the other's first tap.
 ///
 /// The gestures are macOS's own, not imitations: System Settings → Trackpad →
 /// More Gestures decides when the system reports a `smartMagnify` (the
