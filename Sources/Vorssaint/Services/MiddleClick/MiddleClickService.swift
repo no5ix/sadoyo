@@ -213,6 +213,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         fingerCount = 0
         lastFrameUptime = 0
         fingerCountSince = 0
+        threeFingerPhysicalPressDetected = false
         resetTapCandidateLocked()
         stateLock.unlock()
         isRunning = false
@@ -250,7 +251,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         if count != fingerCount { fingerCountSince = now }
         fingerCount = count
         lastFrameUptime = now
-        if count == 0 || count > 3 {
+        if count != 3 {
             threeFingerPhysicalPressDetected = false
         } else if count == 3,
                   MultitouchBridge.hasPhysicalPress(touches: touches, count: count) {
@@ -482,7 +483,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
             let count = fingerCount
             let age = now - lastFrameUptime
             let settledFor = now - fingerCountSince
-            let pressureDetected = threeFingerPhysicalPressDetected
+            let physicalPressDetected = threeFingerPhysicalPressDetected
             stateLock.unlock()
 
             tapStateLock.lock()
@@ -505,7 +506,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
                 fingerCount: count,
                 frameAge: age,
                 settledFor: settledFor,
-                pressureDetected: pressureDetected,
+                physicalPressDetected: physicalPressDetected,
                 sinceLastTransformEnd: sinceLastTransformEnd
             )
             switch action {
