@@ -338,7 +338,10 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         // first created the panel. Refresh the screen bounds before reusing it,
         // or the compact button can be positioned against a stale display frame.
         let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main
-        toolbarScreenFrame = screen?.frame ?? .zero
+        // Keep the affordance out of the primary display's menu bar and Dock.
+        // The visible frame also gives the same safe placement on displays with
+        // a side-mounted Dock.
+        toolbarScreenFrame = screen?.visibleFrame ?? screen?.frame ?? .zero
         if let toolbarPanel, toolbarPanel.isVisible {
             // A new drag is a new selection, not a request to dismiss the
             // previous toolbar. Reuse the panel, return it to compact mode and
