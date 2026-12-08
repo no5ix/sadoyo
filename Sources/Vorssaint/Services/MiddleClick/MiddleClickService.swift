@@ -50,7 +50,8 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     /// runs only for the radial menu's tap. Guarded by `tapStateLock`.
     private var middleClickOn = false
     /// Convert a primary-button sequence only after raw multitouch confirms
-    /// a physical three-finger press. Native three-finger-drag events remain native.
+    /// a physical three-finger press. The HID-level tap intercepts it before
+    /// WindowServer/application delivery, avoiding a second session-level click.
     private var transformedButtonSequence = false
     /// A duplicate primary sequence was dropped; its drag and up are dropped too.
     private var suppressedButtonSequence = false
@@ -154,7 +155,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
         }
 
         guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
+            tap: .cghidEventTap,
             place: .headInsertEventTap,
             options: .defaultTap,
             eventsOfInterest: CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
@@ -255,8 +256,8 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
             threeFingerPhysicalPressDetected = false
         } else if count == 3,
                   MultitouchBridge.hasPhysicalPress(touches: touches, count: count) {
-            // Latch until the chord ends: contact size and CGEvents can arrive
-            // on different callback threads in adjacent frames.
+            // Latch until the chord ends: pressure samples and HID events can
+            // arrive on different callback threads in adjacent frames.
             threeFingerPhysicalPressDetected = true
         }
         let geometry = (tapFingers > 0 || radialMenuTapFingers > 0)
