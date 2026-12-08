@@ -75,9 +75,6 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
     static func enabledGestures(available: Bool, defaults: UserDefaults = .standard) -> Set<TrackpadGesture> {
         guard available, defaults.bool(forKey: DefaultsKey.trackpadGesturesEnabled) else { return [] }
         var enabled = Set<TrackpadGesture>()
-        if defaults.bool(forKey: DefaultsKey.trackpadGesturesMiddleClickEnabled) {
-            enabled.insert(.middleClick)
-        }
         if defaults.bool(forKey: DefaultsKey.trackpadGesturesCloseWindowEnabled) {
             enabled.insert(.closeWindow)
         }
@@ -257,11 +254,10 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
 
     // MARK: - Gesture stream (pointer thread)
 
-    /// The raw AppKit gesture event type. `CGEventType` has no case for it,
-    /// which is why the subtypes have to be read off the bridged `NSEvent`:
-    /// a plain `CGEventType` comparison can never tell a circle from a
-    /// double-tap.
-    private static let gestureEventType = 29
+    /// Core Graphics groups AppKit trackpad gestures under the generic
+    /// `gesture` event. The bridged NSEvent then distinguishes smartMagnify,
+    /// rotate and the other gesture kinds.
+    private static let gestureEventType = Int(NSEvent.EventType.gesture.rawValue)
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -295,9 +291,9 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
 
         switch gesture.type {
         case .smartMagnify:
-            // The switch controls the native Look Up & Data Detectors gesture;
-            // never reinterpret it as a synthesized middle click.
-            guard switched.contains(.middleClick) else { return nil }
+            // This is macOS's native two-finger Look Up & Data Detectors
+            // gesture. Never suppress it, even while another app gesture is
+            // being observed by this event tap.
             return Unmanaged.passUnretained(event)
         case .rotate:
             let handlesRotation = switched.contains(.closeWindow) || switched.contains(.quitApplication)
