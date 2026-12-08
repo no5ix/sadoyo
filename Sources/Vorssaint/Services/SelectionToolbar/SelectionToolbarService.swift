@@ -316,14 +316,29 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         }
     }
 
-    /// Event taps expose CGEvent.location in the CoreGraphics coordinate
-    /// space (top-left origin on the primary display). NSPanel and NSScreen
-    /// frames use Cocoa coordinates (bottom-left origin). Convert the actual
-    /// event point once, instead of sampling NSEvent.mouseLocation later on a
-    /// different run-loop turn; this is especially important on the primary
-    /// display, whose origin is the coordinate-space anchor.
+    /// AppKit screen ordering is not a coordinate-system contract: the first
+    /// NSScreen can change as displays are attached, rearranged or reconfigured.
+    /// Resolve the actual menu-bar display by its CoreGraphics display ID before
+    /// converting a session event's global Quartz point into AppKit coordinates.
+    private var primaryDisplayScreen: NSScreen? {
+        let mainDisplayID = CGMainDisplayID()
+        return NSScreen.screens.first { screen in
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            else { return false }
+            return number.uint32Value == mainDisplayID
+        }
+    }
+
+    /// CGEvent.location uses a top-left origin anchored to the primary display;
+    /// AppKit windows use a bottom-left origin. Use the frame of the *identified*
+    /// primary display, not screens.first or NSScreen.main (which can refer to
+    /// the app's key-window display), so all attached displays share one stable
+    /// transform even when their order changes.
     private func cocoaLocation(for event: CGEvent) -> CGPoint {
-        let primaryFrame = NSScreen.screens.first?.frame ?? .zero
+        let primaryFrame = primaryDisplayScreen?.frame
+            ?? NSScreen.screens.first(where: { $0.frame.origin == .zero })?.frame
+            ?? NSScreen.screens.first?.frame
+            ?? .zero
         return CGPoint(x: event.location.x, y: primaryFrame.maxY - event.location.y)
     }
 
@@ -337,7 +352,7 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         // A later drag may happen on a different display from the one that
         // first created the panel. Refresh the screen bounds before reusing it,
         // or the compact button can be positioned against a stale display frame.
-        let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? primaryDisplayScreen
         // Keep the affordance out of the primary display's menu bar and Dock.
         // The visible frame also gives the same safe placement on displays with
         // a side-mounted Dock.
