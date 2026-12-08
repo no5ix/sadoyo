@@ -190,9 +190,8 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     }
 
     private func stop() {
-        // Close a transformed press while this process and its event tap are
-        // still alive, before tearing down either source.
-        releaseHeldMiddleButton()
+        // Discard an unresolved physical press before tearing down the event tap.
+        cancelPendingPhysicalPress()
         let (port, source) = tapStateLock.withLock { () -> (CFMachPort?, CFRunLoopSource?) in
             let current = (tap, runLoopSource)
             tap = nil
@@ -446,7 +445,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            releaseHeldMiddleButton()
+            cancelPendingPhysicalPress()
             let enabled = AppFeature.middleClick.isAvailable
                 && UserDefaults.standard.bool(forKey: DefaultsKey.middleClickEnabled)
                 || stateLock.withLock { radialMenuTapFingers > 0 }
@@ -464,7 +463,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
             case .rearm:
                 if let port { CGEvent.tapEnable(tap: port, enable: true) }
             case .tearDown:
-                // The matching middle-up was sent above. Tear the disabled tap
+                // The unresolved primary press was discarded above. Tear the disabled tap
                 // down after its callback returns instead of resurrecting it.
                 DispatchQueue.main.async { [weak self] in
                     self?.stop()
@@ -618,7 +617,7 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
 
     /// Discard an unresolved press when the event tap is torn down. Its
     /// primary down was withheld, so dropping it cannot leave a button held.
-    private func releaseHeldMiddleButton() {
+    private func cancelPendingPhysicalPress() {
         tapStateLock.withLock {
             pendingPrimaryDown = nil
             pendingPrimaryTargetPID = nil
