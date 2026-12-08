@@ -15,7 +15,7 @@ enum WindowStageManagerTests {
                 visibleFrame: visible, screenFrame: screen, enabled: enabled,
                 stageManagerEnabled: active, autoHide: hidden, dockPosition: nil)
             suite.expect(unchanged == visible,
-                         "Stage Manager off, hidden or unknown preserves the frame without reading windows")
+                         "Stage Manager off, hidden or unknown preserves the frame")
         }
         func adjusted(dock: String? = nil, rtl: Bool = false,
                       screenFrame: CGRect = CGRect(x: 0, y: 0, width: 1440, height: 900),
@@ -32,7 +32,7 @@ enum WindowStageManagerTests {
                 && reserved.minY == visible.minY && reserved.height == visible.height,
                      "Stage Manager reserves exactly one thirty-seventh of the display width")
         suite.expect(abs(adjusted().minX - reservedWidth) < 0.01,
-                     "the reservation is fixed and independent of the live strip's dimensions")
+                     "the reservation is fixed and independent of Stage Manager animation")
         let leftDock = CGRect(x: 60, y: 0, width: 1380, height: 875)
         let rightReserved = adjusted(dock: "left", visibleFrame: leftDock)
         suite.expect(rightReserved.minX == leftDock.minX
@@ -44,9 +44,9 @@ enum WindowStageManagerTests {
                 && abs(dockRightRTL.minX - reservedWidth) < 0.01,
                      "right-to-left desktops use the right strip unless the Dock occupies that side")
         suite.expect(adjusted() == reserved,
-                     "an obscured or unavailable strip still receives the same fixed reservation")
+                     "an obscured Stage Manager strip still receives the same fixed reservation")
         suite.expect(adjusted() == reserved,
-                     "desktop overlays and dragged windows cannot change the reserved width")
+                     "the reserved width does not depend on other visible windows")
         let neighbour = screen.offsetBy(dx: -1920, dy: 1080)
         let neighbourVisible = visible.offsetBy(dx: -1920, dy: 1080)
         let neighbourReserved = adjusted(screenFrame: neighbour, visibleFrame: neighbourVisible)
@@ -55,13 +55,14 @@ enum WindowStageManagerTests {
                 && abs(neighbourReserved.width - (neighbourVisible.width - reservedWidth)) < 0.01,
                      "each display reserves one thirty-seventh of its own width, including negative origins")
         suite.expect(adjusted() == reserved,
-                     "another display's strip cannot change this display's fixed reservation")
+                     "another display cannot change this display's fixed reservation")
         let alreadyInset = CGRect(x: 100, y: 48, width: 1340, height: 827)
         suite.expect(adjusted(visibleFrame: alreadyInset) == alreadyInset,
                      "an existing system inset is not charged twice")
         let narrow = CGRect(x: 0, y: 0, width: 100, height: 200)
-        suite.expect(adjusted(screenFrame: narrow, visibleFrame: narrow).width == 80,
-                     "fallback reservation never leaves less than the minimum layout width")
+        suite.expect(abs(adjusted(screenFrame: narrow, visibleFrame: narrow).width
+                            - (narrow.width - narrow.width / 37)) < 0.01,
+                     "the one-thirty-seventh reservation scales down on narrow displays")
 
         suite.expect(WindowLayoutGeometry.rect(for: .maximize, current: screen, visibleFrame: reserved) == reserved,
                      "keyboard maximize fills all remaining space beside Stage Manager")
