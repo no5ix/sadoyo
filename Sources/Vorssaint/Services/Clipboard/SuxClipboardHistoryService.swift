@@ -9,6 +9,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+import SwiftUI
 
 /// Native port of sux-mac's day-partitioned clipboard history.
 final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDelegate {
@@ -49,6 +50,8 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         }()
     }
 
+    struct DateFilter: Identifiable { let key: String; let label: String; var id: String { key } }
+
     private enum Scope { case all, pinned, date(String) }
     private let fileManager = FileManager.default
     private let pasteboard = NSPasteboard.general
@@ -63,7 +66,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
     private var scope: Scope = .all
     private var kindFilter = "all"
     private var query = ""
-    private var loadedCount = 32
+    @Published private(set) var loadedCount = 32
     private var targetApplication: NSRunningApplication?
     private var panel: NSPanel?
     private var outsideClickMonitor: Any?
@@ -835,13 +838,13 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
 
     var nativeDisplayedEntries: [Entry] { Array(visibleEntries.prefix(loadedCount)) }
 
-    var nativeDateFilters: [(key: String, label: String)] {
+    var nativeDateFilters: [DateFilter] {
         (0..<7).compactMap { offset in
             guard let date = Calendar.current.date(byAdding: .day, value: -offset, to: Date()) else { return nil }
             let key = Self.dateKey(for: date)
             if offset != 0 && !entries.contains(where: { $0.dateKey == key }) { return nil }
             let label = offset == 0 ? "Today" : offset == 1 ? "Yesterday" : String(key.suffix(5)).replacingOccurrences(of: "-", with: ".")
-            return (key, label)
+            return DateFilter(key: key, label: label)
         }
     }
 
