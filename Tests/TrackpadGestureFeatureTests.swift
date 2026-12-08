@@ -172,6 +172,13 @@ enum TrackpadGestureFeatureTests {
     // MARK: - Middle-click versus three-finger drag
 
     private static func testMiddleClickArbitration(_ suite: TestSuite) {
+        suite.expect(MultitouchBridge.contactSizeIndicatesPhysicalPress(1.0),
+                     "the calibrated contact-size threshold recognizes a deliberate press")
+        suite.expect(!MultitouchBridge.contactSizeIndicatesPhysicalPress(0.99),
+                     "ordinary contact size does not become a physical press")
+        suite.expect(!MultitouchBridge.contactSizeIndicatesPhysicalPress(.nan)
+                        && !MultitouchBridge.contactSizeIndicatesPhysicalPress(3.1),
+                     "invalid contact-size samples fail closed")
         suite.expect(MiddleClickSupport.actionForClick(fingerCount: 3,
                                                        frameAge: 0.01,
                                                        settledFor: 0.05,
