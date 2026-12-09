@@ -499,6 +499,13 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         toolbarCapturePending = true
         hideToolbar()
         let origin = selectionOriginApp
+        // The floating panel is key while its button is clicked, so Sadoyo is
+        // frontmost when the probe keystroke is sent. Activation is
+        // cooperative on recent macOS and a global keystroke follows focus:
+        // a slow activation used to drop the Cmd+C onto Sadoyo itself and the
+        // copy silently failed. Posting to the pid that owns the selection
+        // delivers it regardless of which app is frontmost.
+        let targetPid: pid_t? = (origin?.isTerminated == false) ? origin?.processIdentifier : nil
         let original: [[(String, Data)]] = snapshotPasteboard()
         let originalCount = pasteboard.changeCount
 
@@ -514,8 +521,8 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
                 let expectedChanges = action.hasPrefix("custom-") && provider == "web" ? 3 : 2
                 self.suppressClipboardCapture(expectedChanges: expectedChanges)
             }
-            self.postKey(CGKeyCode(kVK_ANSI_C), modifiers: .maskCommand)
-            self.readCapturedSelection(action: action, original: original, originalCount: originalCount, attempt: 1)
+            self.postKey(CGKeyCode(kVK_ANSI_C), modifiers: .maskCommand, to: targetPid)
+            self.readCapturedSelection(action: action, original: original, originalCount: originalCount, targetPid: targetPid, attempt: 1)
         }
         if let origin, !origin.isTerminated,
            NSWorkspace.shared.frontmostApplication?.processIdentifier != origin.processIdentifier {
@@ -526,7 +533,7 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         }
     }
 
-    private func readCapturedSelection(action: String, original: [[(String, Data)]], originalCount: Int, attempt: Int) {
+    private func readCapturedSelection(action: String, original: [[(String, Data)]], originalCount: Int, targetPid: pid_t?, attempt: Int) {
         DispatchQueue.main.asyncAfter(deadline: .now() + (attempt == 1 ? 0.18 : 0.12)) { [weak self] in
             guard let self else { return }
             let count = self.pasteboard.changeCount
@@ -545,8 +552,13 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
                 self.dispatchCapturedAction(action, text: text)
                 return
             }
-            if attempt < 3 {
-                self.readCapturedSelection(action: action, original: original, originalCount: originalCount, attempt: attempt + 1)
+            if attempt < 4 {
+                // The app may not have been ready for the keystroke (activating,
+                // busy); re-post the probe to its pid and poll again. A copy of
+                // the same selection is idempotent, so an extra delivery is
+                // harmless.
+                self.postKey(CGKeyCode(kVK_ANSI_C), modifiers: .maskCommand, to: targetPid)
+                self.readCapturedSelection(action: action, original: original, originalCount: originalCount, targetPid: targetPid, attempt: attempt + 1)
             } else {
                 self.toolbarCapturePending = false
             }
@@ -562,7 +574,7 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
                 // No `ignoreNextChange` here: the cut's own clipboard write is
                 // meant to be recorded. The history service deduplicates the
                 // identical text the probe copy already put in the clipboard.
-                self.postKey(CGKeyCode(kVK_ANSI_X), modifiers: .maskCommand)
+                self.postKey(CGKeyCode(kVK_ANSI_X), modifiers: .maskCommand, to: origin.processIdentifier)
             }
         } else if action == "open-link" {
             let destination = text.contains("://") ? text : "https://" + text
@@ -755,14 +767,19 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         ClipboardHistoryService.shared.ignoreNextChange(upTo: pasteboard.changeCount)
     }
 
-    private func postKey(_ keyCode: CGKeyCode, modifiers: CGEventFlags) {
+    private func postKey(_ keyCode: CGKeyCode, modifiers: CGEventFlags, to pid: pid_t? = nil) {
         guard let source = CGEventSource(stateID: .hidSystemState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) else { return }
         down.flags = modifiers
         up.flags = modifiers
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        if let pid, pid > 0 {
+            down.postToPid(pid)
+            up.postToPid(pid)
+        } else {
+            down.post(tap: .cghidEventTap)
+            up.post(tap: .cghidEventTap)
+        }
     }
 
     // MARK: - Ctrl+V replacement mode
