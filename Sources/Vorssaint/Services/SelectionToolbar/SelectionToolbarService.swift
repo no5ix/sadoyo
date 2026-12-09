@@ -506,6 +506,24 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         // copy silently failed. Posting to the pid that owns the selection
         // delivers it regardless of which app is frontmost.
         let targetPid: pid_t? = (origin?.isTerminated == false) ? origin?.processIdentifier : nil
+        // Read the selection through Accessibility first. It asks the owning
+        // app directly, so no keystroke is routed, no activation race exists,
+        // and the pasteboard is not borrowed. The synthetic Cmd+C below is
+        // the fallback for apps that do not expose AXSelectedText (some
+        // Chromium builds, no Accessibility permission, timed-out apps).
+        if action != "cut", let pid = targetPid,
+           let text = capturedTextViaAccessibility(pid: pid) {
+            toolbarCapturePending = false
+            if action == "copy" {
+                // The copy's whole point is the pasteboard write; the history
+                // service records it like a hand-made Cmd+C (decision 0020).
+                pasteboard.clearContents()
+                pasteboard.setString(text, forType: .string)
+                return
+            }
+            dispatchCapturedAction(action, text: text)
+            return
+        }
         let original: [[(String, Data)]] = snapshotPasteboard()
         let originalCount = pasteboard.changeCount
 
@@ -796,7 +814,27 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         let accepted = ["AXTextField", "AXTextArea", "AXTextView", "AXComboBox", "AXSearchField"]
         guard accepted.contains(role) else { return false }
         var settable = DarwinBoolean(false)
-        return AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable) == .success && settable.boolValue
+        return AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable)
+            == .success && settable.boolValue
+    }
+
+    /// The current selection of the focused element of `pid`, read over the
+    /// Accessibility API. Bounded messaging timeouts keep an unresponsive
+    /// app from freezing the main queue. Nil when the app exposes no
+    /// selectable focused element, the read fails, or nothing is selected.
+    private func capturedTextViaAccessibility(pid: pid_t) -> String? {
+        let appElement = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appElement, 0.4)
+        var focused: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
+        let element = unsafeBitCast(focused, to: AXUIElement.self)
+        AXUIElementSetMessagingTimeout(element, 0.4)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute as CFString, &value) == .success,
+              let selected = value as? String else { return nil }
+        let trimmed = selected.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private func beginReplacementSession() {
