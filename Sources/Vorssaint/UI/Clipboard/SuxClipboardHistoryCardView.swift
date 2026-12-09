@@ -216,19 +216,22 @@ private struct SuxClipboardSelectionTick: View {
 }
 
 /// A panel button in the document's idiom: a quiet rounded chip that lights
-/// up on hover and reads as pressed while its filter is in force.
+/// up on hover, reads as pressed while its filter is in force, and carries the
+/// keyboard caret ring while the arrow keys have it focused.
 struct SuxClipboardChipStyle: ButtonStyle {
     let palette: SuxClipboardPalette
     var foreground: Color?
     var bold = false
     var pressed = false
+    var focused = false
 
     func makeBody(configuration: Configuration) -> some View {
         SuxClipboardChipBody(configuration: configuration,
                              palette: palette,
                              foreground: foreground,
                              bold: bold,
-                             pressed: pressed)
+                             pressed: pressed,
+                             focused: focused)
     }
 
     private struct SuxClipboardChipBody: View {
@@ -237,6 +240,7 @@ struct SuxClipboardChipStyle: ButtonStyle {
         let foreground: Color?
         let bold: Bool
         let pressed: Bool
+        let focused: Bool
 
         @State private var hovered = false
 
@@ -247,13 +251,24 @@ struct SuxClipboardChipStyle: ButtonStyle {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 8).fill(fill))
+                .overlay {
+                    // The chip under the keyboard caret is tinted and ringed,
+                    // the way the card under the caret is, so the arrow walk is
+                    // visible on the chips and not only on the grid.
+                    if focused {
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(palette.selectedBorder, lineWidth: 2)
+                            .padding(0.5)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .contentShape(RoundedRectangle(cornerRadius: 8))
                 .onHover { hovered = $0 }
         }
 
         private var fill: Color {
             if pressed { return palette.pressedBackground }
-            if configuration.isPressed || hovered { return palette.selected }
+            if focused || configuration.isPressed || hovered { return palette.selected }
             return palette.button
         }
     }

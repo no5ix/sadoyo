@@ -121,7 +121,8 @@ struct SuxClipboardHistoryPanelView: View {
                 }
                 Button(chip.label) { model.activate(chip: index) }
                     .buttonStyle(SuxClipboardChipStyle(palette: palette,
-                                                      pressed: chip.isPressed(scope: model.scope, kind: model.kind)))
+                                                      pressed: chip.isPressed(scope: model.scope, kind: model.kind),
+                                                      focused: model.focusedChip == index))
                     .focused($chipFocus, equals: index)
                     .accessibilityLabel(chip.accessibilityLabel)
                     .accessibilityValue(chip.isPressed(scope: model.scope, kind: model.kind) ? "on" : "off")
@@ -140,15 +141,34 @@ struct SuxClipboardHistoryPanelView: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) { resultsGrid(in: proxy) }
                 .background(palette.panel)
+                // The panel window is kept between openings, and with it the
+                // scroll view's offset. The newest cards are the ones a fresh
+                // opening adds, and the lazy grid has not drawn them while the
+                // list is scrolled down, so a `scrollTo` aimed at them lands on
+                // nothing and the top row stays above the fold. Re-keying the
+                // scroll view on each opening builds a fresh one, and a fresh
+                // scroll view starts at its top.
+                .id(model.openToken)
                 .onChange(of: model.cursorIndex) { _, index in
                     guard index >= 0, index < model.drawn.count else { return }
                     let uid = model.drawn[index].uid
                     withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(uid, anchor: .center) }
                 }
-                .onChange(of: model.scrollResetToken) { _, _ in
-                    proxy.scrollTo(Self.emptyID, anchor: .top)
-                    if let first = model.drawn.first { proxy.scrollTo(first.uid, anchor: .top) }
-                }
+                .onChange(of: model.scrollResetToken) { _, _ in scrollToTop(in: proxy) }
+                .onAppear { scrollToTop(in: proxy) }
+        }
+    }
+
+    /// Put the grid back at its newest row: once now, for the cards already
+    /// drawn, and once after the layout pass, for the cards the lazy grid
+    /// renders together with the data the opening just installed.
+    private func scrollToTop(in proxy: ScrollViewProxy) {
+        let newest = model.drawn.first?.uid
+        proxy.scrollTo(Self.emptyID, anchor: .top)
+        if let newest { proxy.scrollTo(newest, anchor: .top) }
+        DispatchQueue.main.async {
+            proxy.scrollTo(Self.emptyID, anchor: .top)
+            if let newest { proxy.scrollTo(newest, anchor: .top) }
         }
     }
 
@@ -276,14 +296,24 @@ struct SuxClipboardHistoryPanelView: View {
         }
     }
 
+    /// The preview card. It closes on its backdrop, on its own close button,
+    /// and on the previewed content itself: a click on what is being previewed
+    /// is the shortest way back to the grid. Dragging to select text is not a
+    /// click, so the text preview stays selectable.
     @ViewBuilder
     private func previewCard(_ preview: SuxClipboardHistoryPreview, size: CGSize) -> some View {
-        switch preview {
-        case .image(let path):
-            imagePreview(path: path, size: size)
-        case .text(let text):
-            textPreview(text: text, size: size)
+        Group {
+            switch preview {
+            case .image(let path):
+                imagePreview(path: path, size: size)
+            case .text(let text):
+                textPreview(text: text, size: size)
+            }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { model.dismissPreview() }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "Close preview") { model.dismissPreview() }
     }
 
     private func imagePreview(path: String, size: CGSize) -> some View {

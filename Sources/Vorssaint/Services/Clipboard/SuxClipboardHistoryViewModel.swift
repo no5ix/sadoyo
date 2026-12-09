@@ -395,10 +395,14 @@ final class SuxClipboardHistoryViewModel: ObservableObject {
             return true
         case .focusCard(let index):
             area = .cards
+            // Only one thing carries the caret at a time: leaving the chips for
+            // the grid takes the ring off the chip it last sat on.
+            focusedChip = nil
             cursorIndex = index
             return true
         case .focusResults:
             area = .cards
+            focusedChip = nil
             cursorIndex = -1
             return true
         case .pasteCard(let index):
@@ -432,6 +436,7 @@ final class SuxClipboardHistoryViewModel: ObservableObject {
                         context: SuxClipboardKeyboardRouter.Context(filterCount: chips.count,
                                                                    cardUIDs: drawn.map(\.uid),
                                                                    columns: columns))
+        focusedChip = nil
         cursorIndex = index
     }
 
