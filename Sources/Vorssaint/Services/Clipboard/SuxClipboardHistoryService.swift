@@ -152,7 +152,11 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = false
+        // The shell fills the window, so the panel's shadow is the window's own:
+        // the window server draws it from the shell's rounded alpha shape and it
+        // follows the entry and exit animation. A SwiftUI `.shadow` on the shell
+        // has no room to draw, because it is clipped at the window edge.
+        panel.hasShadow = true
         let host = NSHostingController(rootView: SuxClipboardHistoryPanelView(model: model))
         // The window owns the size; the SwiftUI tree fills it.
         host.sizingOptions = []

@@ -38,7 +38,9 @@ struct SuxClipboardHistoryPanelView: View {
             .foregroundStyle(palette.foreground)
             .background(palette.panel)
             .clipShape(RoundedRectangle(cornerRadius: 18))
-            .shadow(color: .black.opacity(0.22), radius: 15, x: 0, y: 10)
+            // No shadow here: the shell is edge to edge in the window, so a
+            // SwiftUI shadow would be clipped at the window bounds. The panel's
+            // shadow is the window's (`hasShadow` in the service).
             .opacity(entered && !model.isLeaving ? 1 : 0)
             .scaleEffect(entered && !model.isLeaving ? 1 : (model.isLeaving ? 0.985 : 0.965))
             .offset(y: entered && !model.isLeaving ? 0 : (model.isLeaving ? 6 : 10))
