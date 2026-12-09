@@ -252,10 +252,10 @@ struct SuxClipboardHistoryPanelTests {
         suite.expect(SuxClipboardHistoryPastePlan.range(drawn: drawn, startUID: "absent") == nil,
                      "a card that is not drawn yields no range")
 
-        suite.expect(SuxClipboardHistoryPastePlan.textBatch([old, mid, new]) == "old\nmid\nnew\n",
-                     "a text batch joins its items with the newlines the step-by-step paste inserts")
-        suite.expect(SuxClipboardHistoryPastePlan.textBatch([old]) == "old\n",
-                     "a single text item keeps the trailing newline the original pasted")
+        suite.expect(SuxClipboardHistoryPastePlan.textBatch([old, mid, new]) == "old\nmid\nnew",
+                     "a text batch joins its items with newlines and ends on the last item")
+        suite.expect(SuxClipboardHistoryPastePlan.textBatch([old]) == "old",
+                     "a single text item is pasted without a trailing newline")
         suite.expect(SuxClipboardHistoryPastePlan.textBatch([old, image("pic", at: base)]) == nil,
                      "a batch with an image in it is pasted item by item, not joined")
         suite.expect(SuxClipboardHistoryPastePlan.textBatch([]) == nil, "an empty batch joins to nothing")

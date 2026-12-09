@@ -873,10 +873,11 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
             return
         }
         let entry = list[index]
-        // sux-mac appends a newline to text and path payloads before their one
-        // paste. A native image is different: paste the image, then paste a
-        // separate newline after it so the target can insert the next item.
-        let appendNewline = entry.type == Entry.textKind || pathsOnly
+        // Text and path payloads carry a trailing newline so the *next* item
+        // lands on its own line. The final item must not: the panel should
+        // never simulate a Return keypress in the target after the last paste.
+        let isLast = index == list.count - 1
+        let appendNewline = !isLast && (entry.type == Entry.textKind || pathsOnly)
         guard setPasteboard(entry, pathsOnly: pathsOnly, appendNewline: appendNewline) else {
             pasteStep(list, index: index + 1, generation: generation, pathsOnly: pathsOnly)
             return
@@ -887,7 +888,9 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
             let advance = {
                 self.pasteStep(list, index: index + 1, generation: generation, pathsOnly: pathsOnly)
             }
-            guard entry.type == Entry.imageKind, !pathsOnly else {
+            // The separate newline after an image only separates it from the
+            // next item; the last image pastes with no trailing newline.
+            guard !isLast, entry.type == Entry.imageKind, !pathsOnly else {
                 advance()
                 return
             }

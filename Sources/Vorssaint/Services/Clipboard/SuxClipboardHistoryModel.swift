@@ -261,12 +261,13 @@ enum SuxClipboardHistoryPastePlan {
     }
 
     /// A batch of only text has one unambiguous result: the entries in the
-    /// requested order joined by the newlines the step-by-step paste inserts.
+    /// requested order joined by newlines, with no trailing newline. The
+    /// target must not receive a simulated Return after the final item.
     static func textBatch(_ entries: [SuxClipboardHistoryEntry]) -> String? {
         guard !entries.isEmpty, entries.allSatisfy({ $0.type == SuxClipboardHistoryEntry.textKind && $0.content != nil }) else {
             return nil
         }
-        return entries.compactMap(\.content).joined(separator: "\n") + "\n"
+        return entries.compactMap(\.content).joined(separator: "\n")
     }
 }
 
