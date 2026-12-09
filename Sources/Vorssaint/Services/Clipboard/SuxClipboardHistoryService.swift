@@ -227,10 +227,11 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
     }
 
     /// The panel's own keys: Tab and Shift+Tab walk search, chips, and cards,
-    /// the arrows move inside a region, Space and Return paste the card under
-    /// the caret, and Escape peels off the menu, the preview, the search, then
-    /// the panel. Everything else reaches the focused control, so typing,
-    /// selection, ⌘C, ⌘V, and an input method's candidates stay theirs.
+    /// the arrows move inside a region, Space pastes the card under the caret,
+    /// Return is left to the search box as its own commit, and Escape peels off
+    /// the menu, the preview, the search, then the panel. Everything else
+    /// reaches the focused control, so typing, selection, ⌘C, ⌘V, and an input
+    /// method's candidates stay theirs.
     private func installKeyMonitor(for panel: NSPanel) {
         removeKeyMonitor()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak panel] event in
@@ -241,12 +242,12 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
                                                      isEditable: textView.isEditable) {
                 return event
             }
-            guard let key = Self.routedKey(for: event, areaIsSearch: model.area == .search) else { return event }
+            guard let key = Self.routedKey(for: event) else { return event }
             return self.model.handle(key) ? nil : event
         }
     }
 
-    private static func routedKey(for event: NSEvent, areaIsSearch: Bool) -> SuxClipboardKey? {
+    private static func routedKey(for event: NSEvent) -> SuxClipboardKey? {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control])
         guard modifiers.isEmpty else { return nil }
         let shift = event.modifierFlags.contains(.shift)
@@ -258,9 +259,11 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         case kVK_DownArrow: return .arrow(.down)
         case kVK_UpArrow: return .arrow(.up)
         case kVK_Space: return .activate
-        // `Return` belongs to the search box while the caret is there, so the
-        // keystroke is left to the field and its own commit.
-        case kVK_Return, kVK_ANSI_KeypadEnter: return areaIsSearch ? .searchReturn : .activate
+        // `Return` is the search box's keystroke and never the grid's, so the
+        // keystroke is left to the field and its own commit wherever the caret
+        // sits: Enter confirms the query that was typed, and Enter on a card
+        // cannot paste it. The router turns it into a chip press on a chip.
+        case kVK_Return, kVK_ANSI_KeypadEnter: return .searchReturn
         default: return nil
         }
     }

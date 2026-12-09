@@ -36,8 +36,10 @@ not part of this port and are not tested here.
   resolution and the rejection of a stale card, the paste plans (the newest
   copy, a file path, an image file), how a text batch is joined, the preview's
   4,000-character cut, the keyboard walk (Tab into the chips, Tab into the
-  cards, the arrows by column, Space to select, Return to paste, Escape from
-  the cards back to the search field and out), the grid's column arithmetic,
+  cards, the arrows by column, Space to paste the card under the caret, Return
+  left to the search box so it can only confirm a search and never paste, and
+  Escape from the cards back to the search field and out), the card's
+  middle-click preview and the clicks it leaves alone, the grid's column arithmetic,
   and the view model's open, filter, select, preview, menu, and close paths.
   It cannot prove that the panel opens, that a paste lands in the application
   in front, or that a thumbnail draws.
@@ -167,8 +169,8 @@ The GUI session locked part-way through the pass and Peekaboo then refused both
 capture and synthetic input (`Screen capture is unavailable while the macOS GUI
 session is locked`), so the panel's own window was not photographed on the
 migrated build and these stay unproven on a running app: the `Tab`, arrow,`Space`,
-`Return` and `Escape` walk; a card's context menu; the manual image and text
-preview; the header drag; the click-outside close and the floating selection
+`Return` and `Escape` walk; a card's middle-click preview; a card's context
+menu; the manual image and text preview; the header drag; the click-outside close and the floating selection
 toolbar's click-through (`dismissIfOutside`, `isPointInsidePanel`,
 `suppressSyntheticCapture`); a batch paste into the application in front; the pin
 and Top-mark changes; Clear All; Restart; Load more; the panel on a second

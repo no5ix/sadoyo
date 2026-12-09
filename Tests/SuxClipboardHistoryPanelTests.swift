@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import Foundation
 
 /// The rules the clipboard history panel's web document used to run in
@@ -281,6 +282,25 @@ struct SuxClipboardHistoryPanelTests {
         let words = text("t", at: base, content: "hello")
         suite.expect(SuxClipboardHistoryPreview.content(for: words) == .text("hello"),
                      "a text preview shows the entry's text")
+
+        // A card's middle click opens that preview, and takes nothing else.
+        let card = CGRect(x: 0, y: 0, width: 230, height: 120)
+        suite.expect(SuxClipboardCardClick.handlesMiddleClick(eventType: .otherMouseDown, buttonNumber: 2,
+                                                             point: CGPoint(x: 40, y: 40),
+                                                             bounds: card, isHidden: false),
+                     "middle click on a card opens its preview")
+        suite.expect(!SuxClipboardCardClick.handlesMiddleClick(eventType: .leftMouseDown, buttonNumber: 0,
+                                                              point: CGPoint(x: 40, y: 40),
+                                                              bounds: card, isHidden: false),
+                     "a left click stays the card's own paste")
+        suite.expect(!SuxClipboardCardClick.handlesMiddleClick(eventType: .otherMouseDown, buttonNumber: 2,
+                                                              point: CGPoint(x: 300, y: 40),
+                                                              bounds: card, isHidden: false),
+                     "a middle click beside the card is not its preview")
+        suite.expect(!SuxClipboardCardClick.handlesMiddleClick(eventType: .otherMouseDown, buttonNumber: 2,
+                                                              point: CGPoint(x: 40, y: 40),
+                                                              bounds: card, isHidden: true),
+                     "a card in a hidden branch claims no middle click")
     }
 
     // MARK: - The keyboard walk
@@ -362,7 +382,9 @@ struct SuxClipboardHistoryPanelTests {
                      "Space on a card pastes it")
         _ = router.focusCard(1, context: context)
         suite.expect(router.handle(.activate, context: context) == .pasteCard(1),
-                     "Return on a card pastes it")
+                     "Space pastes the card the caret sits on")
+        suite.expect(router.handle(.searchReturn, context: context) == .none,
+                     "Return on a card is not a paste: Enter belongs to the search box")
         var quiet = SuxClipboardKeyboardRouter()
         suite.expect(quiet.handle(.activate, context: context) == .none,
                      "Space in the search box types a space")
@@ -370,7 +392,9 @@ struct SuxClipboardHistoryPanelTests {
                      "Return in the search box is the field's own commit")
         _ = router.setFilterFocus(2, context: context)
         suite.expect(router.handle(.activate, context: context) == .activateFilter(2),
-                     "Return on a chip presses it")
+                     "Space on a chip presses it")
+        suite.expect(router.handle(.searchReturn, context: context) == .activateFilter(2),
+                     "Return on a chip presses it, and pastes nothing")
 
         // Escape peels off the menu, then the preview, then the search, then
         // closes the panel.
@@ -515,11 +539,14 @@ struct SuxClipboardHistoryPanelTests {
         model.handle(.activate)
         suite.expect(recorder.commands.count == 1 && model.cursorIndex == 0,
                      "Space on the card under the caret pastes it")
-        suite.expect(!model.handle(.searchReturn), "Return in the search box is left to the field")
+        suite.expect(!model.handle(.searchReturn) && recorder.commands.isEmpty,
+                     "Return on the caret's card pastes nothing: the panel leaves it to the search box")
         model.searchDraft = "note 3"
         model.handle(.escape)
         suite.expect(model.query.isEmpty && model.searchDraft.isEmpty,
                      "Escape in the search box clears what is typed there")
+        suite.expect(model.area == .search && !model.handle(.searchReturn) && recorder.commands.isEmpty,
+                     "Return in the search box is left to the field")
         model.handle(.escape)
         suite.expect(recorder.commands.contains(.close), "Escape with nothing to clear closes the panel")
         recorder.commands.removeAll()

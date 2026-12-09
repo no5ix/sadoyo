@@ -256,7 +256,7 @@ struct SuxClipboardHistoryPanelView: View {
     }
 
     private var hintText: String {
-        "Tab: next result · Shift+Tab: previous · Arrow keys: navigate · Click: paste · Esc: close"
+        "Tab: next result · Shift+Tab: previous · Arrow keys: navigate · Enter: search · Click: paste · Middle click: preview · Esc: close"
     }
 
     private var countText: String {

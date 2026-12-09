@@ -7,9 +7,11 @@ import Foundation
 enum SuxClipboardKey: Equatable {
     case tab(forward: Bool)
     case arrow(SuxClipboardDirection)
-    /// Space or Return pressed in the search box.
+    /// Return (or the keypad's Enter) pressed anywhere in the panel. It is the
+    /// search box's keystroke: it confirms the query that was typed there, and
+    /// on a chip it presses the chip. It never pastes.
     case searchReturn
-    /// Space or Return pressed on a card, or Return pressed on a filter chip.
+    /// Space pressed on a card, or Space pressed on a filter chip.
     case activate
     case escape
 }
@@ -24,12 +26,13 @@ enum SuxClipboardDirection: Equatable {
 /// This is the panel's Tab-and-arrow walk: Tab goes search → filters → the
 /// last card visited (or the newest) → search, Shift+Tab reverses, the arrows
 /// move inside one region, Up from the first card row climbs back to the chips
-/// it last touched, Space and Return paste the card under the caret, and
-/// Escape peels off the menu, then the preview, then the search, then the
-/// panel. The card caret is kept by identity, so a search, a filter, or
-/// `Load more` that removes the card under it lands on its old row when it can
-/// and on nothing when it cannot - the behaviour the web document had, stated
-/// where it can be tested.
+/// it last touched, Space pastes the card under the caret, Return stays the
+/// search box's own commit (it presses the chip the caret sits on, and does
+/// nothing on a card), and Escape peels off the menu, then the preview, then
+/// the search, then the panel. The card caret is kept by identity, so a search,
+/// a filter, or `Load more` that removes the card under it lands on its old row
+/// when it can and on nothing when it cannot - the behaviour the web document
+/// had, stated where it can be tested.
 struct SuxClipboardKeyboardRouter {
     /// What the panel must show.
     enum Action: Equatable {
@@ -112,7 +115,18 @@ struct SuxClipboardKeyboardRouter {
         case .arrow(let direction):
             return arrow(direction, context: context)
         case .searchReturn:
-            return .none
+            // Enter is the search box's keystroke, whatever region holds the
+            // caret: it confirms the query the user typed and must never paste
+            // the card under the caret, because the field keeps the responder
+            // while the arrows walk the grid. On a chip Enter presses the chip,
+            // where it has no other meaning.
+            switch area {
+            case .filters:
+                guard filterIndex < context.filterCount else { return .none }
+                return .activateFilter(filterIndex)
+            case .cards, .search:
+                return .none
+            }
         case .activate:
             switch area {
             case .cards:

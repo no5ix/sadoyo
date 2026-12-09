@@ -9,9 +9,10 @@ import SwiftUI
 /// right-click menu.
 ///
 /// Clicking the body pastes, clicking the meta strip toggles the selection,
-/// and the menu carries the actions that need words: Preview, Copy, Pin, Top,
-/// the batch pastes, and the image path actions. The caret the keyboard moves
-/// draws the same background as a ticked card, as the web document did.
+/// middle clicking the card opens its preview, and the menu carries the actions
+/// that need words: Preview, Copy, Pin, Top, the batch pastes, and the image
+/// path actions. The caret the keyboard moves draws the same background as a
+/// ticked card, as the web document did.
 struct SuxClipboardHistoryCardView: View {
     @ObservedObject var model: SuxClipboardHistoryViewModel
     let entry: SuxClipboardHistoryEntry
@@ -33,12 +34,17 @@ struct SuxClipboardHistoryCardView: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: pasteFromCard)
             .onHover { hovered = $0 }
+            // Middle click previews the card: the wheel button's answer to the
+            // menu's Preview item. It is an `NSView` over the card because
+            // SwiftUI has no middle-click gesture, and it claims nothing else.
+            .overlay { middleClickTarget }
             .contextMenu { menuContent }
             .overlay(caretRing)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(accessibilitySummary)
             .accessibilityAction(.default) { model.paste(entry) }
             .accessibilityAction(named: "Paste") { model.paste(entry) }
+            .accessibilityAction(named: "Preview") { model.showPreview(for: entry) }
             .accessibilityAction(named: "Toggle selection") { model.toggleSelection(entry) }
     }
 
@@ -53,9 +59,24 @@ struct SuxClipboardHistoryCardView: View {
         RoundedRectangle(cornerRadius: 12).fill(background)
     }
 
+    /// The card's middle-click target, spelled out on its own: the body's
+    /// modifier chain is long enough that the compiler is glad of one less
+    /// expression to infer.
+    private var middleClickTarget: SuxClipboardCardMiddleClick {
+        SuxClipboardCardMiddleClick(onPreview: previewFromCard)
+    }
+
     private func pasteFromCard() {
         model.noteCardCaret(index)
         model.paste(entry)
+    }
+
+    /// Middle click: this card's preview. The caret follows the card the pointer
+    /// touched, as a click's paste does, so the arrows carry on from the card the
+    /// user last looked at.
+    private func previewFromCard() {
+        model.noteCardCaret(index)
+        model.showPreview(for: entry)
     }
 
     private var background: Color {
@@ -179,6 +200,60 @@ struct SuxClipboardHistoryCardView: View {
             }
             Button("🖼️ Paste Paths from Current to First") { model.pasteRange(from: entry, pathsOnly: true) }
         }
+    }
+}
+
+/// Which pointer events a card's middle-click target claims: the wheel button
+/// only. Left clicks, drags, and the right-click menu keep reaching the SwiftUI
+/// card underneath, and the rule is stated here, away from the view, so it can
+/// be tested. The Dock Preview card's middle click is the same shape.
+enum SuxClipboardCardClick {
+    static func handlesMiddleClick(eventType: NSEvent.EventType, buttonNumber: Int,
+                                   point: CGPoint, bounds: CGRect, isHidden: Bool) -> Bool {
+        (eventType == .otherMouseDown || eventType == .otherMouseUp)
+            && buttonNumber == 2
+            && !isHidden
+            && bounds.contains(point)
+    }
+}
+
+/// The card's middle-click target: a transparent view over the card that takes
+/// the wheel button and opens that card's preview. It answers `hitTest` only for
+/// a middle click, so every other pointer event, the paste, the selection strip,
+/// the drag, and the context menu belong to the card as before.
+private struct SuxClipboardCardMiddleClick: NSViewRepresentable {
+    let onPreview: () -> Void
+
+    func makeNSView(context: Context) -> MiddleClickView { MiddleClickView() }
+
+    func updateNSView(_ view: MiddleClickView, context: Context) {
+        view.onPreview = onPreview
+    }
+
+    final class MiddleClickView: NSView {
+        var onPreview: (() -> Void)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent,
+                  SuxClipboardCardClick.handlesMiddleClick(eventType: event.type,
+                                                          buttonNumber: event.buttonNumber,
+                                                          point: point,
+                                                          bounds: bounds,
+                                                          isHidden: isHiddenOrHasHiddenAncestor)
+            else { return nil }
+            return self
+        }
+
+        // The panel is a non-activating panel: the wheel button works over it
+        // without the app being brought forward first.
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func otherMouseDown(with event: NSEvent) {
+            guard event.buttonNumber == 2 else { return }
+            onPreview?()
+        }
+
+        override func otherMouseUp(with event: NSEvent) {}
     }
 }
 
