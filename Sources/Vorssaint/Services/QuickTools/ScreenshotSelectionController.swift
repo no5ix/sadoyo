@@ -245,10 +245,15 @@ final class ScreenshotSelectionController {
                     includePointer: self.includePointer,
                     hideVorssaintWindows: self.hideVorssaintWindows,
                     protectedWindowIDs: self.captureExcludedWindowIDs)
-                guard !images.isEmpty else {
-                    self.finish(.failed)
-                    return
+                guard !self.finished else { return }
+                // A freeze frame that cannot be taken is not a reason to refuse
+                // the screenshot. The freeze is a convenience, and a display
+                // with no frame would otherwise get no selection surface at all,
+                // so a desktop that cannot be frozen completely stays live.
+                let complete = !NSScreen.screens.contains { screen in
+                    screen.displayID != 0 && images[screen.displayID] == nil
                 }
+                if !complete { self.freeze = false }
                 self.present(frozenImages: images)
             }
         } else {

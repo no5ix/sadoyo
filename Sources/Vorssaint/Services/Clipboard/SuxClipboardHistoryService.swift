@@ -38,6 +38,13 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
     private let retentionDays = 7
     private let thumbnailDimension = 112
     private let maximumImageDimension = 32_768
+    /// How long a batch paste waits after one paste event before it rewrites
+    /// the pasteboard for the next item. Long enough for the target app to read
+    /// the pasteboard it was handed, short enough that a batch reads as one
+    /// fast sequence: a batch of ten lands in about two seconds.
+    private let pasteStepDelay: TimeInterval = 0.2
+    /// The gap between an image's own paste and the newline pasted after it.
+    private let pasteNewlineDelay: TimeInterval = 0.08
     private var captureSubscription: AnyCancellable?
     private var lastText = ""
     private var entries: [Entry] = []
@@ -875,7 +882,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
             return
         }
         postPasteShortcut()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + pasteStepDelay) { [weak self] in
             guard let self, self.pasteGeneration == generation else { return }
             let advance = {
                 self.pasteStep(list, index: index + 1, generation: generation, pathsOnly: pathsOnly)
@@ -888,10 +895,10 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
                 advance()
                 return
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + pasteNewlineDelay) {
                 guard self.pasteGeneration == generation else { return }
                 self.postPasteShortcut()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: advance)
+                DispatchQueue.main.asyncAfter(deadline: .now() + self.pasteStepDelay, execute: advance)
             }
         }
     }

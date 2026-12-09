@@ -20,6 +20,9 @@ struct SuxClipboardHistoryCardView: View {
     let palette: SuxClipboardPalette
 
     @State private var hovered = false
+    /// True while the pointing-hand cursor is pushed for the meta strip, so the
+    /// push and its pop stay paired.
+    @State private var headerCursorPushed = false
 
     private var uid: String { entry.uid }
     private var selected: Bool { model.isSelected(uid) }
@@ -136,7 +139,21 @@ struct SuxClipboardHistoryCardView: View {
         .padding(EdgeInsets(top: -10, leading: -10, bottom: 9, trailing: -10))
         .contentShape(Rectangle())
         .onTapGesture { model.toggleSelection(entry) }
+        // The header is a click target (it toggles the selection), so the
+        // pointer says so, as a link does.
+        .onHover { setHeaderCursor(inside: $0) }
+        .onDisappear { setHeaderCursor(inside: false) }
         .accessibilityElement(children: .contain)
+    }
+
+    /// Pushes the pointing-hand cursor while the pointer is over the header and
+    /// pops it when the pointer leaves, the card scrolls away, or the panel
+    /// closes. The flag keeps the cursor stack balanced: an unpaired push leaves
+    /// a pointing hand over everything the pointer reaches next.
+    private func setHeaderCursor(inside: Bool) {
+        guard inside != headerCursorPushed else { return }
+        headerCursorPushed = inside
+        if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
     }
 
     // MARK: - Preview

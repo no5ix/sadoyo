@@ -13,13 +13,57 @@ import ScreenCaptureKit
 /// tool taking them; the rest of the app follows the visibility preference.
 enum ScreenshotCaptureEngine {
 
+    /// The shareable-content snapshot every ScreenCaptureKit capture starts
+    /// from, asked more than once.
+    ///
+    /// This call is answered by the window server, and on a healthy setup it
+    /// still fails at times: while a display is reconfigured, sleeps or wakes,
+    /// while Spaces animates, while the server is busy. Failing the first time
+    /// is not a lost screenshot, so the request is repeated. The last attempt
+    /// asks for displays only, which needs no window list: a display capture
+    /// excludes the tool's own windows by id, and the shorter request is the
+    /// one that gets through when the server is busy.
+    static func shareableContent() async -> SCShareableContent? {
+        for attempt in 0..<3 {
+            if attempt > 0 {
+                try? await Task.sleep(nanoseconds: attempt == 1 ? 90_000_000 : 180_000_000)
+            }
+            guard !Task.isCancelled else { return nil }
+            if let content = try? await SCShareableContent.excludingDesktopWindows(
+                false, onScreenWindowsOnly: attempt < 2) {
+                return content
+            }
+        }
+        return nil
+    }
+
+    /// One ScreenCaptureKit image request, retried once.
+    ///
+    /// A one-shot capture is a real capture session, and the window server can
+    /// refuse it while a display is being reconfigured, a Space is animating,
+    /// or another session is winding down. Those refusals pass within a fraction
+    /// of a second, and the person shown "the screen could not be captured" has
+    /// no way to know that pressing the shortcut again would have worked.
+    static func captureImage(filter: SCContentFilter,
+                             configuration: SCStreamConfiguration) async -> CGImage? {
+        do {
+            return try await SCScreenshotManager.captureImage(contentFilter: filter,
+                                                              configuration: configuration)
+        } catch {
+            guard !Task.isCancelled else { return nil }
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard !Task.isCancelled else { return nil }
+            return try? await SCScreenshotManager.captureImage(contentFilter: filter,
+                                                               configuration: configuration)
+        }
+    }
+
     /// Full-resolution capture of one display.
     static func captureDisplay(_ displayID: CGDirectDisplayID,
                                includePointer: Bool,
                                hideVorssaintWindows: Bool,
                                protectedWindowIDs: Set<CGWindowID>) async -> CGImage? {
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(
-            false, onScreenWindowsOnly: true)
+        guard let content = await shareableContent()
         else { return nil }
         guard let display = content.displays.first(where: { $0.displayID == displayID })
         else { return nil }
@@ -57,8 +101,7 @@ enum ScreenshotCaptureEngine {
         }
 
         func image() async -> CGImage? {
-            try? await SCScreenshotManager.captureImage(contentFilter: filter,
-                                                       configuration: configuration)
+            await ScreenshotCaptureEngine.captureImage(filter: filter, configuration: configuration)
         }
     }
 
@@ -70,8 +113,7 @@ enum ScreenshotCaptureEngine {
                                      hideVorssaintWindows: Bool,
                                      protectedWindowIDs: Set<CGWindowID>,
                                      keepsIslandOut: Bool = false) async -> RegionCapture? {
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(
-            false, onScreenWindowsOnly: true),
+        guard let content = await shareableContent(),
             let display = content.displays.first(where: { $0.displayID == displayID })
         else { return nil }
         let scale = screenScale(for: displayID)
@@ -102,8 +144,7 @@ enum ScreenshotCaptureEngine {
     static func captureAllDisplays(includePointer: Bool,
                                    hideVorssaintWindows: Bool,
                                    protectedWindowIDs: Set<CGWindowID>) async -> [CGDirectDisplayID: CGImage] {
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(
-            false, onScreenWindowsOnly: true)
+        guard let content = await shareableContent()
         else { return [:] }
         let ownWindows = await excludedOwnWindows(in: content,
                                             hideVorssaintWindows: hideVorssaintWindows,
@@ -158,8 +199,7 @@ enum ScreenshotCaptureEngine {
         configuration.height = max(1, Int((CGFloat(display.height) * scale).rounded()))
         configuration.showsCursor = includePointer
         configuration.colorSpaceName = CGColorSpace.sRGB
-        return try? await SCScreenshotManager.captureImage(contentFilter: filter,
-                                                           configuration: configuration)
+        return await captureImage(filter: filter, configuration: configuration)
     }
 
     /// The window's own buffer via the window server (same capture the
@@ -220,8 +260,7 @@ enum ScreenshotCaptureEngine {
     /// The window drawn on its own by ScreenCaptureKit, whole wherever it
     /// sits. Watch reads a window through this as well, in its capture turn.
     static func captureIndependentWindow(_ windowID: CGWindowID, scale: CGFloat) async -> CGImage? {
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(
-            false, onScreenWindowsOnly: true),
+        guard let content = await shareableContent(),
             let window = content.windows.first(where: { $0.windowID == windowID })
         else { return nil }
         let configuration = SCStreamConfiguration()
@@ -235,7 +274,7 @@ enum ScreenshotCaptureEngine {
         configuration.showsCursor = false
         configuration.colorSpaceName = CGColorSpace.sRGB
         let filter = SCContentFilter(desktopIndependentWindow: window)
-        return try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+        return await captureImage(filter: filter, configuration: configuration)
     }
 
     /// On-screen windows front to back, as the attached-window decision needs
@@ -330,8 +369,7 @@ enum ScreenshotCaptureEngine {
     /// display's, which the crop keeps.
     private static func captureAttached(
         _ plan: ScreenshotCapturePolicy.AttachedCapturePlan) async -> (image: CGImage, scale: CGFloat)? {
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(
-            false, onScreenWindowsOnly: true)
+        guard let content = await shareableContent()
         else { return nil }
         let windows = plan.windowIDs.compactMap { id in
             content.windows.first { $0.windowID == id }
@@ -353,8 +391,7 @@ enum ScreenshotCaptureEngine {
         configuration.height = max(1, Int((CGFloat(display.height) * pixelScale).rounded()))
         configuration.showsCursor = false
         configuration.colorSpaceName = CGColorSpace.sRGB
-        guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter,
-                                                                      configuration: configuration)
+        guard let image = await captureImage(filter: filter, configuration: configuration)
         else { return nil }
         let cocoaBounds = ScreenshotSupport.cocoaRect(fromWindowServer: plan.bounds,
                                                       mainScreenHeight: mainScreen.frame.height)
@@ -411,7 +448,7 @@ enum ScreenshotCaptureEngine {
         var content: SCShareableContent?
         func independentCapture(_ id: CGWindowID, frame: CGRect, scale: CGFloat) async -> CGImage? {
             if content == nil {
-                content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                content = await shareableContent()
             }
             guard let window = content?.windows.first(where: { $0.windowID == id }) else { return nil }
             let configuration = SCStreamConfiguration()
@@ -423,8 +460,8 @@ enum ScreenshotCaptureEngine {
             // A desktop-independent window may extend beyond its source display.
             // Requested dimensions alone do not restore pixels clipped there.
             configuration.ignoreGlobalClipSingleWindow = true
-            return try? await SCScreenshotManager.captureImage(
-                contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: configuration)
+            return await captureImage(
+                filter: SCContentFilter(desktopIndependentWindow: window), configuration: configuration)
         }
 
         // The clicked window sets the scale every other layer must match.

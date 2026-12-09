@@ -505,8 +505,15 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         let sendCopy = { [weak self] in
             guard let self else { return }
             let provider = UserDefaults.standard.string(forKey: DefaultsKey.selectionToolbarProvider) ?? "local"
-            let expectedChanges = action == "copy" ? 1 : action == "cut" ? 3 : (action.hasPrefix("custom-") && provider == "web" ? 3 : 2)
-            self.suppressClipboardCapture(expectedChanges: expectedChanges)
+            // Copy and cut are the two actions whose whole point is a real
+            // clipboard write, so their pasteboard change is recorded like any
+            // copy the user makes by hand. Every other action only borrows the
+            // pasteboard to read the selection and then puts the user's
+            // clipboard back, and that detour must not land in the history.
+            if action != "copy", action != "cut" {
+                let expectedChanges = action.hasPrefix("custom-") && provider == "web" ? 3 : 2
+                self.suppressClipboardCapture(expectedChanges: expectedChanges)
+            }
             self.postKey(CGKeyCode(kVK_ANSI_C), modifiers: .maskCommand)
             self.readCapturedSelection(action: action, original: original, originalCount: originalCount, attempt: 1)
         }
@@ -525,7 +532,11 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
             let count = self.pasteboard.changeCount
             let text = (self.pasteboard.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if count != originalCount {
-                if action != "copy", self.pasteboard.changeCount == count {
+                // For copy and cut the new pasteboard content is the result the
+                // user asked for: it stays, and the history service records it.
+                // Restoring the previous clipboard there would both undo the
+                // action and hide it from the history.
+                if action != "copy", action != "cut", self.pasteboard.changeCount == count {
                     self.restorePasteboard(original)
                 }
                 self.toolbarCapturePending = false
@@ -548,10 +559,10 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
             guard let origin = selectionOriginApp, !origin.isTerminated else { NSSound.beep(); return }
             origin.activate(options: [])
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                // No `ignoreNextChange` here: the cut's own clipboard write is
+                // meant to be recorded. The history service deduplicates the
+                // identical text the probe copy already put in the clipboard.
                 self.postKey(CGKeyCode(kVK_ANSI_X), modifiers: .maskCommand)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                    ClipboardHistoryService.shared.ignoreNextChange(upTo: self.pasteboard.changeCount)
-                }
             }
         } else if action == "open-link" {
             let destination = text.contains("://") ? text : "https://" + text

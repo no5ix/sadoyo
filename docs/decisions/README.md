@@ -51,3 +51,5 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0016. The Vim keyboard shares one global key mapping table with Super Key
 - 0017. The trackpad contact stream has one listener
 - 0018. The legacy clipboard history panel is native, and WebKit stays out of it
+- 0019. A screenshot asks ScreenCaptureKit more than once, and a desktop that cannot be frozen is captured live
+- 0020. The selection toolbar's Copy and Cut are ordinary clipboard writes
