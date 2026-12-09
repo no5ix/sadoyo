@@ -4,8 +4,9 @@
 import AppKit
 import SwiftUI
 
-/// The native clipboard history panel: the header (title, Clear All, Restart,
-/// the search box, the scope and kind chips), the result grid, and the footer.
+/// The native clipboard history panel: the header (title, Clear All at the
+/// trailing edge, the search box, the scope and kind chips), the result grid,
+/// and the footer.
 ///
 /// It replaces the HTML document the panel used to load in a `WKWebView`. The
 /// presentation is the same one - the rounded shell, the dark and light
@@ -84,15 +85,10 @@ struct SuxClipboardHistoryPanelView: View {
             HStack(spacing: 14) {
                 Text("Clipboard History")
                     .font(.system(size: 14, weight: .semibold))
-                HStack(spacing: 10) {
-                    Button("⚠️ Clear All") { model.requestClearAll() }
-                        .buttonStyle(SuxClipboardChipStyle(palette: palette, foreground: palette.danger, bold: true))
-                        .accessibilityLabel("Clear all clipboard history")
-                    Button("↻ Restart") { model.restart() }
-                        .buttonStyle(SuxClipboardChipStyle(palette: palette))
-                        .accessibilityLabel("Restart Sadoyo")
-                }
-                .buttonStyle(SuxClipboardChipStyle(palette: palette))
+                Spacer(minLength: 12)
+                Button("⚠️ Clear All") { model.requestClearAll() }
+                    .buttonStyle(SuxClipboardChipStyle(palette: palette, foreground: palette.danger, bold: true))
+                    .accessibilityLabel("Clear all clipboard history")
             }
             .padding(.bottom, 2)
 
