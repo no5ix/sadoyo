@@ -139,7 +139,10 @@ struct SuxClipboardHistoryPanelView: View {
 
     private var results: some View {
         ScrollViewReader { proxy in
-            ScrollView(.vertical) { resultsGrid(in: proxy) }
+            ScrollView(.vertical) {
+                topAnchor
+                resultsGrid(in: proxy)
+            }
                 .background(palette.panel)
                 // The panel window is kept between openings, and with it the
                 // scroll view's offset. The newest cards are the ones a fresh
@@ -162,15 +165,29 @@ struct SuxClipboardHistoryPanelView: View {
     /// Put the grid back at its newest row: once now, for the cards already
     /// drawn, and once after the layout pass, for the cards the lazy grid
     /// renders together with the data the opening just installed.
+    ///
+    /// The anchor is the marker above the grid, never the newest card: aiming
+    /// at a card puts its top edge on the scroll view's top edge and pulls the
+    /// grid's top padding above the fold, so the first row sits flush against
+    /// the filter chips.
     private func scrollToTop(in proxy: ScrollViewProxy) {
-        let newest = model.drawn.first?.uid
-        proxy.scrollTo(Self.emptyID, anchor: .top)
-        if let newest { proxy.scrollTo(newest, anchor: .top) }
+        proxy.scrollTo(Self.topID, anchor: .top)
         DispatchQueue.main.async {
-            proxy.scrollTo(Self.emptyID, anchor: .top)
-            if let newest { proxy.scrollTo(newest, anchor: .top) }
+            proxy.scrollTo(Self.topID, anchor: .top)
         }
     }
+
+    /// The invisible anchor at the very top of the scroll content, above the
+    /// grid's own top padding. Scrolling to it leaves that padding in view, so
+    /// the newest row opens with the gap under the chips.
+    private var topAnchor: some View {
+        Color.clear
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 1)
+            .id(Self.topID)
+    }
+
+    private static let topID = "sux-top"
 
     private static let emptyID = "sux-empty"
 
