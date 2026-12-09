@@ -370,13 +370,14 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         toolbarExpanded = false
         toolbarHovering = false
         let panel = FloatingActionPanel(contentRect: CGRect(x: 0, y: 0, width: 48, height: 50),
-                                        styleMask: [.borderless], backing: .buffered, defer: false)
+                                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.level = .floating
         panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.acceptsMouseMovedEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         let host = NSHostingController(rootView: makeToolbarView())
         panel.contentViewController = host
         toolbarPanel = panel
@@ -499,12 +500,12 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
         toolbarCapturePending = true
         hideToolbar()
         let origin = selectionOriginApp
-        // The floating panel is key while its button is clicked, so Sadoyo is
-        // frontmost when the probe keystroke is sent. Activation is
-        // cooperative on recent macOS and a global keystroke follows focus:
-        // a slow activation used to drop the Cmd+C onto Sadoyo itself and the
-        // copy silently failed. Posting to the pid that owns the selection
-        // delivers it regardless of which app is frontmost.
+        // The probe keystroke is posted to the app that owns the selection.
+        // The toolbar panel is non-activating, so normally that app is still
+        // frontmost; when it is not (a click elsewhere, a slow cooperative
+        // activation), a global keystroke would follow focus to the wrong
+        // app and the copy would silently fail. Posting to the pid delivers
+        // it regardless of which app is frontmost.
         let targetPid: pid_t? = (origin?.isTerminated == false) ? origin?.processIdentifier : nil
         // Read the selection through Accessibility first. It asks the owning
         // app directly, so no keystroke is routed, no activation race exists,
@@ -1010,7 +1011,13 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
     }
 }
 
-private final class FloatingActionPanel: NSPanel {
+/// Clicks on this panel must not activate Sadoyo. The toolbar sits over a
+/// selection made in another app, and WebKit-class views drop their selection
+/// the moment the app is deactivated: an activating panel erased the very
+/// selection its buttons act on, so Copy and the read actions saw nothing.
+/// This is the Radial Menu's arrangement: an OverlayPanel with
+/// `.nonactivatingPanel`, key-capable for its own controls, focus-neutral.
+private final class FloatingActionPanel: OverlayPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
