@@ -157,20 +157,20 @@ struct SuxClipboardHistoryPanelView: View {
                 .onSubmit {
                     service.nativeSearch(searchText)
                 }
-                .onKeyPress(.tab) { press in
+                .onKeyPress(.tab, phases: [.down, .repeat]) { press in
                     guard !press.modifiers.contains(.shift) else { return .handled }
                     focusedEntryID = nil
                     focusedFilterID = "pinned"
                     searchFocused = false
                     return .handled
                 }
-                .onKeyPress(.downArrow) { _ in
+                .onKeyPress(.downArrow) {
                     focusedEntryID = nil
                     focusedFilterID = "pinned"
                     searchFocused = false
                     return .handled
                 }
-                .onKeyPress(.escape) { _ in
+                .onKeyPress(.escape) {
                     if !searchText.isEmpty {
                         searchText = ""
                         service.nativeSearch("")
@@ -231,19 +231,19 @@ struct SuxClipboardHistoryPanelView: View {
         }
         .buttonStyle(.plain)
         .focused($focusedFilterID, equals: id)
-        .onKeyPress(.tab) { press in
+        .onKeyPress(.tab, phases: [.down, .repeat]) { press in
             moveTabFocus(fromFilterID: id, backwards: press.modifiers.contains(.shift))
             return .handled
         }
-        .onKeyPress(.leftArrow) { _ in moveFilterArrow(from: id, delta: -1); return .handled }
-        .onKeyPress(.rightArrow) { _ in moveFilterArrow(from: id, delta: 1); return .handled }
-        .onKeyPress(.upArrow) { _ in
+        .onKeyPress(.leftArrow) { moveFilterArrow(from: id, delta: -1); return .handled }
+        .onKeyPress(.rightArrow) { moveFilterArrow(from: id, delta: 1); return .handled }
+        .onKeyPress(.upArrow) {
             focusedFilterID = nil
             focusedEntryID = nil
             searchFocused = true
             return .handled
         }
-        .onKeyPress(.downArrow) { _ in
+        .onKeyPress(.downArrow) {
             focusedFilterID = nil
             searchFocused = false
             focusedEntryID = service.nativeDisplayedEntries.first.map { $0.sourceID ?? $0.id }
@@ -256,56 +256,9 @@ struct SuxClipboardHistoryPanelView: View {
     private func entryCard(_ entry: SuxClipboardHistoryService.Entry) -> some View {
         let uid = entry.sourceID ?? entry.id
         let isSelected = service.selectedIDs.contains(uid)
-        let selectionIndex = service.selectedIDs.firstIndex(of: uid).map { $0 + 1 }
         return VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 6) {
-                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 15))
-                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                if let selectionIndex {
-                    Text(String(selectionIndex))
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 16, alignment: .leading)
-                }
-                Spacer(minLength: 0)
-                Text(entry.displayStamp)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                if service.nativeIsPinned(entry) {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.orange)
-                }
-                if service.nativeIsTopMarked(entry) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { service.nativeToggleSelection(entry) }
-            .help("Select or deselect item")
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(isSelected ? "Deselect clipboard item" : "Select clipboard item")
-            .accessibilityAddTraits(.isButton)
-
-            Group {
-                if entry.type == "image" {
-                    imageThumbnail(entry)
-                } else {
-                    Text(entry.content.map { String($0.prefix(350)) } ?? "[Image]")
-                        .font(.system(size: 13))
-                        .lineSpacing(3)
-                        .lineLimit(6)
-                        .frame(maxWidth: .infinity, minHeight: 70, alignment: .topLeading)
-                        .textSelection(.enabled)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
-                .contentShape(Rectangle())
-                .onTapGesture { service.nativePerform("paste", entry: entry) }
+            entryCardHeader(entry, uid: uid, isSelected: isSelected)
+            entryCardBody(entry)
         }
         .padding(10)
         .background(isSelected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.045),
@@ -318,65 +271,130 @@ struct SuxClipboardHistoryPanelView: View {
         .focusable()
         .focused($focusedEntryID, equals: uid)
         .onMoveCommand { direction in moveFocus(from: uid, direction: direction) }
-        .onKeyPress(.tab) { press in
+        .onKeyPress(.tab, phases: [.down, .repeat]) { press in
             moveTabFocus(fromEntryID: uid, backwards: press.modifiers.contains(.shift))
             return .handled
         }
-        .onKeyPress(.return) { _ in
+        .onKeyPress(.return) {
             service.nativePerform("paste", entry: entry)
             return .handled
         }
-        .onKeyPress(.space) { _ in
+        .onKeyPress(.space) {
             service.nativePerform("paste", entry: entry)
             return .handled
         }
         .contextMenu {
-            Button("Preview", systemImage: "eye") { previewEntry = entry }
-            Button("Copy", systemImage: "doc.on.doc") { service.nativePerform("copy", entry: entry) }
-            Button(service.nativeIsPinned(entry) ? "Unpin" : "Pin",
-                   systemImage: service.nativeIsPinned(entry) ? "pin.slash" : "pin") {
-                service.nativePerform("pin", entry: entry)
+            entryContextMenu(entry)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The card is split into separate view builders: a single expression for the
+    /// whole card exceeds the type checker's budget in release mode.
+    @ViewBuilder
+    private func entryCardHeader(_ entry: SuxClipboardHistoryService.Entry, uid: String,
+                                 isSelected: Bool) -> some View {
+        let selectionIndex = service.selectedIDs.firstIndex(of: uid).map { $0 + 1 }
+        HStack(spacing: 6) {
+            Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                .font(.system(size: 15))
+                .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+            if let selectionIndex {
+                Text(verbatim: String(selectionIndex))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16, alignment: .leading)
             }
+            Spacer(minLength: 0)
+            Text(entry.displayStamp)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
             if service.nativeIsPinned(entry) {
-                Button("Top", systemImage: "arrow.up") { service.nativePerform("top", entry: entry) }
-                if service.nativeIsTopMarked(entry) {
-                    Button("Remove from Top", systemImage: "arrow.down") {
-                        service.nativePerform("removeTop", entry: entry)
-                    }
-                }
+                Image(systemName: "pin.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
             }
-            Divider()
-            Button("Paste from Current to First", systemImage: "text.insert") {
-                service.nativePerform("pasteAllFrom", entry: entry)
+            if service.nativeIsTopMarked(entry) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.secondary)
             }
-            if !service.selectedIDs.isEmpty {
-                Divider()
-                Button("Paste Selected", systemImage: "clipboard") {
-                    service.nativePerform("pasteSelected")
-                }
-                Button("Paste Selected in Selection Order", systemImage: "list.number") {
-                    service.nativePerform("pasteSelectedOrder")
-                }
-                Button("Paste Selected Paths", systemImage: "photo") {
-                    service.nativePerform("pasteSelectedPaths")
-                }
-                Button("Paste Selected Paths in Selection Order", systemImage: "list.number") {
-                    service.nativePerform("pasteSelectedOrderPaths")
-                }
-            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { service.nativeToggleSelection(entry) }
+        .help("Select or deselect item")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(isSelected ? "Deselect clipboard item" : "Select clipboard item")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    @ViewBuilder
+    private func entryCardBody(_ entry: SuxClipboardHistoryService.Entry) -> some View {
+        Group {
             if entry.type == "image" {
-                Button("Copy Path", systemImage: "doc.on.clipboard") {
-                    service.nativePerform("copyPath", entry: entry)
-                }
-                Button("Paste Path", systemImage: "folder") {
-                    service.nativePerform("pastePath", entry: entry)
-                }
-                Button("Paste Paths from Current to First", systemImage: "photo.stack") {
-                    service.nativePerform("pasteAllFromPaths", entry: entry)
+                imageThumbnail(entry)
+            } else {
+                let preview = entry.content.map { String($0.prefix(350)) } ?? "[Image]"
+                Text(verbatim: preview)
+                    .font(.system(size: 13))
+                    .lineSpacing(3)
+                    .lineLimit(6)
+                    .frame(maxWidth: .infinity, minHeight: 70, alignment: .topLeading)
+                    .textSelection(.enabled)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .onTapGesture { service.nativePerform("paste", entry: entry) }
+    }
+
+    @ViewBuilder
+    private func entryContextMenu(_ entry: SuxClipboardHistoryService.Entry) -> some View {
+        Button("Preview", systemImage: "eye") { previewEntry = entry }
+        Button("Copy", systemImage: "doc.on.doc") { service.nativePerform("copy", entry: entry) }
+        Button(service.nativeIsPinned(entry) ? "Unpin" : "Pin",
+               systemImage: service.nativeIsPinned(entry) ? "pin.slash" : "pin") {
+            service.nativePerform("pin", entry: entry)
+        }
+        if service.nativeIsPinned(entry) {
+            Button("Top", systemImage: "arrow.up") { service.nativePerform("top", entry: entry) }
+            if service.nativeIsTopMarked(entry) {
+                Button("Remove from Top", systemImage: "arrow.down") {
+                    service.nativePerform("removeTop", entry: entry)
                 }
             }
         }
-        .accessibilityElement(children: .contain)
+        Divider()
+        Button("Paste from Current to First", systemImage: "text.insert") {
+            service.nativePerform("pasteAllFrom", entry: entry)
+        }
+        if !service.selectedIDs.isEmpty {
+            Divider()
+            Button("Paste Selected", systemImage: "clipboard") {
+                service.nativePerform("pasteSelected")
+            }
+            Button("Paste Selected in Selection Order", systemImage: "list.number") {
+                service.nativePerform("pasteSelectedOrder")
+            }
+            Button("Paste Selected Paths", systemImage: "photo") {
+                service.nativePerform("pasteSelectedPaths")
+            }
+            Button("Paste Selected Paths in Selection Order", systemImage: "list.number") {
+                service.nativePerform("pasteSelectedOrderPaths")
+            }
+        }
+        if entry.type == "image" {
+            Button("Copy Path", systemImage: "doc.on.clipboard") {
+                service.nativePerform("copyPath", entry: entry)
+            }
+            Button("Paste Path", systemImage: "folder") {
+                service.nativePerform("pastePath", entry: entry)
+            }
+            Button("Paste Paths from Current to First", systemImage: "photo.stack") {
+                service.nativePerform("pasteAllFromPaths", entry: entry)
+            }
+        }
     }
 
     private var filterIDs: [String] {
