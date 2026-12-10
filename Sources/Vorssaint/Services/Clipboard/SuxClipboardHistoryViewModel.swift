@@ -139,6 +139,16 @@ final class SuxClipboardHistoryViewModel: ObservableObject {
             .contains(SuxClipboardHistoryEntry.imageKind)
     }
 
+    /// True while a batch is live: at least one card is ticked.
+    ///
+    /// The panel has two modes, and this is the line between them. With nothing
+    /// ticked, a click on a card's body is the paste. Once one card is ticked,
+    /// a click on any card's body ticks that card too, so a batch is assembled
+    /// by clicking cards, and a card can never be pasted into the application by
+    /// accident. Clearing the last tick returns the bodies to pasting, and
+    /// `present` and `resetForClose` clear the batch for the next opening.
+    var isBatchActive: Bool { !selection.isEmpty }
+
     func selectionOrder(for uid: String) -> Int? {
         SuxClipboardHistorySelection.order(selection, uid: uid)
     }

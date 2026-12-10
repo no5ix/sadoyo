@@ -4,12 +4,15 @@
 import AppKit
 import SwiftUI
 
-/// One result card: the meta strip (selection tick, selection order, stamp,
-/// pin and Top markers), the text excerpt or image thumbnail, and the
-/// right-click menu.
+/// One result card, divided into exactly two click zones:
 ///
-/// Clicking the body pastes, clicking the meta strip toggles the selection,
-/// middle clicking the card opens its preview, and the menu carries the actions
+/// - the header band, edge to edge, carrying the meta strip (selection tick,
+///   selection order, stamp, pin and Top markers): a click anywhere in it
+///   toggles this card's selection;
+/// - the body band, carrying the text excerpt or the image thumbnail: a click
+///   pastes the card, and once a batch is live it ticks the card instead.
+///
+/// Middle clicking the card opens its preview, and the menu carries the actions
 /// that need words: Preview, Copy, Pin, Top, the batch pastes, and the image
 /// path actions. The caret the keyboard moves draws the same background as a
 /// ticked card, as the web document did.
@@ -20,7 +23,10 @@ struct SuxClipboardHistoryCardView: View {
     let palette: SuxClipboardPalette
 
     @State private var hovered = false
-    /// True while the pointing-hand cursor is pushed for the meta strip, so the
+    /// True while the pointer is over the header band: the band lifts a little,
+    /// so the zone that selects is visible before the click.
+    @State private var headerHovered = false
+    /// True while the pointing-hand cursor is pushed for the header band, so the
     /// push and its pop stay paired.
     @State private var headerCursorPushed = false
 
@@ -30,31 +36,75 @@ struct SuxClipboardHistoryCardView: View {
     private var pinned: Bool { model.isPinned(entry) }
 
     var body: some View {
-        cardContent
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(cardBackground)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: pasteFromCard)
-            .onHover { hovered = $0 }
-            // Middle click previews the card: the wheel button's answer to the
-            // menu's Preview item. It is an `NSView` over the card because
-            // SwiftUI has no middle-click gesture, and it claims nothing else.
-            .overlay { middleClickTarget }
-            .contextMenu { menuContent }
-            .overlay(caretRing)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(accessibilitySummary)
-            .accessibilityAction(.default) { model.paste(entry) }
-            .accessibilityAction(named: "Paste") { model.paste(entry) }
-            .accessibilityAction(named: "Preview") { model.showPreview(for: entry) }
-            .accessibilityAction(named: "Toggle selection") { model.toggleSelection(entry) }
+        VStack(spacing: 0) {
+            headerZone
+            bodyZone
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(cardBackground)
+        // Each zone fills its own corners square, so the card clips them to its
+        // shell. The caret ring is drawn after the clip and stays whole.
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .onHover { hovered = $0 }
+        // Middle click previews the card: the wheel button's answer to the
+        // menu's Preview item. It is an `NSView` over the card because
+        // SwiftUI has no middle-click gesture, and it claims nothing else.
+        .overlay { middleClickTarget }
+        .contextMenu { menuContent }
+        .overlay(caretRing)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(accessibilitySummary)
+        .accessibilityAction(.default) { activateBody() }
+        .accessibilityAction(named: "Paste") { model.paste(entry) }
+        .accessibilityAction(named: "Preview") { model.showPreview(for: entry) }
+        .accessibilityAction(named: "Toggle selection") { model.toggleSelection(entry) }
     }
 
-    private var cardContent: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            metaStrip
-            preview
+    // MARK: - The two click zones
+
+    /// The card's upper zone: the tick, the order number, the stamp, the pin and
+    /// Top markers, and every point of empty strip between and beside them. The
+    /// band spans the card from edge to edge, so no part of the header is left
+    /// that pastes instead of selecting.
+    private var headerZone: some View {
+        metaStrip
+            .frame(minHeight: 26)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
+            .background(headerBand)
+            .contentShape(Rectangle())
+            .onTapGesture { model.toggleSelection(entry) }
+            .help("Click to select this card")
+            // The header is a click target (it toggles the selection), so the
+            // pointer says so, as a link does.
+            .onHover { setHeaderCursor(inside: $0) }
+            .onDisappear { setHeaderCursor(inside: false) }
+            .accessibilityElement(children: .contain)
+    }
+
+    /// The card's lower zone: the excerpt or the thumbnail and the padding around
+    /// it. A click here is the direct action, and the direct action follows the
+    /// panel's mode: pasting on its own, joining the batch once one is live.
+    private var bodyZone: some View {
+        preview
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(EdgeInsets(top: 9, leading: 10, bottom: 10, trailing: 10))
+            .contentShape(Rectangle())
+            .onTapGesture(perform: activateBody)
+            .help(model.isBatchActive
+                  ? "Click to add this card to the selection"
+                  : "Click to paste this card")
+    }
+
+    /// The header's own ground: a faint lift while the pointer is over it, and a
+    /// hairline where the card divides into its two zones. `Color.opacity` keeps
+    /// the tint a `Color`, so the two branches of the test share a type.
+    private var headerBand: some View {
+        ZStack(alignment: .bottom) {
+            (headerHovered ? palette.control.opacity(0.55) : .clear)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            palette.cardBorder.opacity(0.6)
+                .frame(height: 1)
         }
     }
 
@@ -69,9 +119,21 @@ struct SuxClipboardHistoryCardView: View {
         SuxClipboardCardMiddleClick(onPreview: previewFromCard)
     }
 
-    private func pasteFromCard() {
+    /// What a click on the card's body means.
+    ///
+    /// With nothing ticked it is the paste, the shortest path from a card to the
+    /// application the panel opened over. Once the panel is in a batch, at least
+    /// one card ticked, the same click ticks this card as well, so a batch is
+    /// built by clicking cards and never by accident. The paste keeps its
+    /// keyboard path (`Enter` pastes the card under the caret) and its menu
+    /// items, and clearing the last tick returns the bodies to pasting.
+    private func activateBody() {
         model.noteCardCaret(index)
-        model.paste(entry)
+        if model.isBatchActive {
+            model.toggleSelection(entry)
+        } else {
+            model.paste(entry)
+        }
     }
 
     /// Middle click: this card's preview. The caret follows the card the pointer
@@ -134,25 +196,17 @@ struct SuxClipboardHistoryCardView: View {
                 .padding(.horizontal, 54)
                 .allowsHitTesting(false)
         }
-        .frame(minHeight: 26)
-        .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
-        .padding(EdgeInsets(top: -10, leading: -10, bottom: 9, trailing: -10))
-        .contentShape(Rectangle())
-        .onTapGesture { model.toggleSelection(entry) }
-        // The header is a click target (it toggles the selection), so the
-        // pointer says so, as a link does.
-        .onHover { setHeaderCursor(inside: $0) }
-        .onDisappear { setHeaderCursor(inside: false) }
-        .accessibilityElement(children: .contain)
     }
 
-    /// Pushes the pointing-hand cursor while the pointer is over the header and
-    /// pops it when the pointer leaves, the card scrolls away, or the panel
-    /// closes. The flag keeps the cursor stack balanced: an unpaired push leaves
-    /// a pointing hand over everything the pointer reaches next.
+    /// Pushes the pointing-hand cursor, and with it the header's lift, while the
+    /// pointer is over the header band, and pops both when the pointer leaves,
+    /// the card scrolls away, or the panel closes. The flag keeps the cursor
+    /// stack balanced: an unpaired push leaves a pointing hand over everything
+    /// the pointer reaches next.
     private func setHeaderCursor(inside: Bool) {
         guard inside != headerCursorPushed else { return }
         headerCursorPushed = inside
+        headerHovered = inside
         if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
     }
 

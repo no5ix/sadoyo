@@ -272,8 +272,12 @@ struct SuxClipboardHistoryPanelView: View {
             .foregroundStyle(palette.muted)
     }
 
+    /// The footer's help line. It names the two card zones and follows the
+    /// panel's mode, because the body's click means the paste only while no
+    /// batch is live.
     private var hintText: String {
-        "Tab: next result · Shift+Tab: previous · Arrow keys: navigate · Enter: search · Click: paste · Middle click: preview · Esc: close"
+        let body = model.isBatchActive ? "Click body: add to selection" : "Click body: paste"
+        return "Tab: next result · Shift+Tab: previous · Arrow keys: navigate · Enter: search · Click header: select · \(body) · Middle click: preview · Esc: close"
     }
 
     private var countText: String {
