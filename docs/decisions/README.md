@@ -54,3 +54,4 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0019. A screenshot asks ScreenCaptureKit more than once, and a desktop that cannot be frozen is captured live
 - 0020. The selection toolbar's Copy and Cut are ordinary clipboard writes
 - 0021. The selection toolbar's panel never activates its own app
+- 0022. A synthetic paste waits for the panel to let go of the keyboard

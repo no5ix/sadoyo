@@ -102,6 +102,11 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         guard AppFeature.clipboardHistory.isAvailable else { return }
         closeWorkItem?.cancel()
         closeWorkItem = nil
+        // A paste whose keystroke has not been posted yet is a live handoff, and
+        // its keystroke belongs to the application it was aimed at. Opening the
+        // panel voids it, so a late Cmd+V cannot arrive in the panel that is
+        // about to open and type a `v` into the search box.
+        pasteGeneration += 1
         rememberPasteTarget()
         cleanupExpiredDays()
         startCapture()
@@ -373,7 +378,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         target.activate(options: [])
         pasteGeneration += 1
         let generation = pasteGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+        pasteToTarget(target, generation: generation) { [weak self] in
             guard let self, self.pasteGeneration == generation else { return }
             self.postPasteShortcut()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
@@ -808,6 +813,48 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         up.post(tap: .cghidEventTap)
     }
 
+    /// Runs `post` when the target application can actually receive the
+    /// keystroke, following `SuxClipboardPasteHandoff`.
+    ///
+    /// The panel's own focus is the condition that bites: `closePanel` orders
+    /// the window out on a timer, and the keystroke must not overtake it. The
+    /// target's frontmost status is the second condition, for the case where
+    /// this app or another one holds the focus. Both are polled, and the
+    /// handoff stops waiting at the rule's timeout and posts anyway, so a paste
+    /// is never lost to a target that never reports itself ready.
+    private func pasteToTarget(_ target: NSRunningApplication,
+                               generation: Int,
+                               _ post: @escaping () -> Void) {
+        pasteHandoffStep(target: target, generation: generation, started: Date(), post: post)
+    }
+
+    private func pasteHandoffStep(target: NSRunningApplication,
+                                  generation: Int,
+                                  started: Date,
+                                  post: @escaping () -> Void) {
+        guard generation == pasteGeneration else { return }
+        let panelHoldsFocus = panel?.isVisible == true || panel?.isKeyWindow == true
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        let targetIsFrontmost = frontmost?.processIdentifier == target.processIdentifier
+            || target.isActive
+        switch SuxClipboardPasteHandoff.step(panelHoldsFocus: panelHoldsFocus,
+                                             targetIsFrontmost: targetIsFrontmost,
+                                             elapsed: Date().timeIntervalSince(started)) {
+        case .wait:
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + SuxClipboardPasteHandoff.pollInterval) { [weak self] in
+                self?.pasteHandoffStep(target: target, generation: generation,
+                                       started: started, post: post)
+            }
+        case .post, .postAfterTimeout:
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + SuxClipboardPasteHandoff.settleDelay) { [weak self] in
+                guard let self, self.pasteGeneration == generation else { return }
+                post()
+            }
+        }
+    }
+
     private func paste(_ list: [Entry], pathsOnly: Bool = false) {
         guard !list.isEmpty, let first = list.first else { return }
         // Match sux-mac's all-or-nothing validation for path batches: do not
@@ -838,7 +885,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
             guard let target, !target.isTerminated else { return }
             guard AXIsProcessTrusted() else { Permissions.shared.requestAccessibility(); return }
             target.activate(options: [])
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            pasteToTarget(target, generation: generation) { [weak self] in
                 guard let self, self.pasteGeneration == generation else { return }
                 self.postPasteShortcut()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
@@ -850,7 +897,8 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         }
 
         // Do not pre-write the first item here. pasteStep owns each item write
-        // immediately before its one paste event, after the target is active.
+        // immediately before its one paste event, and the handoff puts that
+        // first event behind the panel's own release of the keyboard.
         guard let target, !target.isTerminated else {
             guard setPasteboard(first, pathsOnly: pathsOnly) else { NSSound.beep(); return }
             return
@@ -861,7 +909,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
             return
         }
         target.activate(options: [])
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+        pasteToTarget(target, generation: generation) { [weak self] in
             guard let self, self.pasteGeneration == generation else { return }
             self.pasteStep(list, index: 0, generation: generation, pathsOnly: pathsOnly)
         }

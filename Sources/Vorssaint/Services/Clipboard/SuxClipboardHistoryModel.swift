@@ -271,6 +271,48 @@ enum SuxClipboardHistoryPastePlan {
     }
 }
 
+/// When the panel may post its synthetic Cmd+V at the application it is
+/// pasting into, and how long it waits to find out.
+///
+/// The panel is a non-activating panel of an accessory app, so it can hold the
+/// key window while the application behind it stays the active application in
+/// the eyes of `NSWorkspace`. A keystroke posted at the HID tap goes to whoever
+/// holds keyboard focus, so a paste fired on a fixed timer can land on the
+/// panel while the panel is still on screen, and the target receives nothing.
+/// Safari is where this shows: its web content takes up keyboard focus more
+/// slowly than a Cocoa text field, so the window has to be fully ordered out
+/// and given its own beat before the keystroke is worth posting.
+///
+/// The rule answers "may the keystroke go now" as data the service polls, so
+/// the timing it encodes can be read and tested without a window, a target
+/// application, or Accessibility.
+enum SuxClipboardPasteHandoff {
+    /// Beat given to the target's own focus handling after it can receive the
+    /// keystroke, before the keystroke is posted.
+    static let settleDelay: TimeInterval = 0.18
+    /// How often a waiting handoff is re-checked.
+    static let pollInterval: TimeInterval = 0.05
+    /// Longest a handoff waits. Past it the keystroke is posted anyway: a late
+    /// paste beats a paste that never happens, and the panel must not leave the
+    /// pasteboard rewritten with nothing typed.
+    static let timeout: TimeInterval = 1.2
+
+    enum Step: Equatable {
+        /// The target can take the keystroke: post it after `settleDelay`.
+        case post
+        /// Something still holds the focus: check again after `pollInterval`.
+        case wait
+        /// The wait ran out: post anyway, after `settleDelay`.
+        case postAfterTimeout
+    }
+
+    static func step(panelHoldsFocus: Bool, targetIsFrontmost: Bool, elapsed: TimeInterval) -> Step {
+        if elapsed >= timeout { return .postAfterTimeout }
+        guard targetIsFrontmost, !panelHoldsFocus else { return .wait }
+        return .post
+    }
+}
+
 /// The manual preview the panel opens over its list.
 enum SuxClipboardHistoryPreview: Equatable {
     static let maximumPreviewLines = 30
