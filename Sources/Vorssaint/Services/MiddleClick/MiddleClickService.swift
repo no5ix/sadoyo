@@ -109,6 +109,19 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
     private var tapPositionUnavailable = false
     /// A four-finger radial-menu tap waits briefly so a second tap can claim it.
     private var radialMenuTapGeneration = 0
+    /// Until when a claimed four-finger double tap keeps the wheel closed, so
+    /// the taps that made up the double tap cannot open it. Main thread only,
+    /// like `radialMenuTapGeneration`.
+    private var radialMenuTapClaimedUntil: TimeInterval?
+    /// How long a four-finger wheel opening waits while a double tap is possible.
+    private static let radialMenuTapDoubleTapDelay = TrackpadGestureSupport.doubleTapMaxGap + 0.08
+    /// How long a claimed double tap keeps the wheel closed: the longest second
+    /// tap, plus the wheel's own deferral, plus a margin for the two services'
+    /// main-thread handoff. The second tap of a double tap is a clean single tap
+    /// as far as this service's own judge is concerned, and it schedules its own
+    /// opening, so the claim has to outlive it.
+    private static let radialMenuTapClaimWindow = TrackpadGestureSupport.doubleTapMaxTapDuration
+        + TrackpadGestureSupport.doubleTapMaxGap + 0.08 + 0.07
 
     private init() {
         // Multitouch callbacks and the filter tap belong only to the login
@@ -334,21 +347,26 @@ final class MiddleClickService: ObservableObject, MultitouchContactListener {
 
     /// The single tap remains available alongside the four-finger double tap.
     /// It waits only for the double-tap gap; a second tap cancels it before the
-    /// recognizer sends its shortcut.
+    /// recognizer sends its shortcut, and a claimed double tap closes the whole
+    /// opening window, so neither of its taps opens the wheel.
     private func scheduleRadialMenuTap(doubleTapMayFollow: Bool) {
         radialMenuTapGeneration += 1
         let generation = radialMenuTapGeneration
-        let delay = doubleTapMayFollow
-            ? TrackpadGestureSupport.doubleTapMaxGap + 0.08
-            : 0
+        let delay = doubleTapMayFollow ? Self.radialMenuTapDoubleTapDelay : 0
+        let opensAt = ProcessInfo.processInfo.systemUptime + delay
+        guard opensAt >= (radialMenuTapClaimedUntil ?? 0) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.radialMenuTapGeneration == generation else { return }
             RadialMenuService.shared.toggleFromTrackpad()
         }
     }
 
+    /// Called by the four-finger double tap when its second tap begins and when
+    /// the pair fires: the wheel must not open underneath a double tap.
     func cancelPendingRadialMenuTap() {
         radialMenuTapGeneration += 1
+        let claimedUntil = ProcessInfo.processInfo.systemUptime + Self.radialMenuTapClaimWindow
+        radialMenuTapClaimedUntil = max(radialMenuTapClaimedUntil ?? 0, claimedUntil)
     }
 
     /// The tap candidate's life, under `stateLock`: born when the chosen

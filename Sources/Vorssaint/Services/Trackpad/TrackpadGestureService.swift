@@ -374,6 +374,16 @@ final class TrackpadGestureService: ObservableObject, MultitouchContactListener 
                 }
             }
             if outcome == .fired {
+                if fingers == 4 {
+                    // The second tap is a clean single tap as far as the
+                    // radial menu's own judge is concerned, so it has its own
+                    // deferred wheel opening in flight. Claim that window as
+                    // the shortcut goes out, or the double tap fires and the
+                    // wheel pops out behind it.
+                    DispatchQueue.main.async {
+                        MiddleClickService.shared.cancelPendingRadialMenuTap()
+                    }
+                }
                 fired = fingers
                 break
             }
