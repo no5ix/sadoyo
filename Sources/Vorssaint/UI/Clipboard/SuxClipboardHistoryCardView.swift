@@ -23,9 +23,6 @@ struct SuxClipboardHistoryCardView: View {
     let palette: SuxClipboardPalette
 
     @State private var hovered = false
-    /// True while the pointer is over the header band: the band lifts a little,
-    /// so the zone that selects is visible before the click.
-    @State private var headerHovered = false
     /// True while the pointing-hand cursor is pushed for the header band, so the
     /// push and its pop stay paired.
     @State private var headerCursorPushed = false
@@ -96,16 +93,14 @@ struct SuxClipboardHistoryCardView: View {
                   : "Click to paste this card")
     }
 
-    /// The header's own ground: a faint lift while the pointer is over it, and a
-    /// hairline where the card divides into its two zones. `Color.opacity` keeps
-    /// the tint a `Color`, so the two branches of the test share a type.
+    /// The header's own ground: the same faint lift the card carries, so the
+    /// header and the body highlight together wherever in the card the pointer
+    /// sits. Nothing divides the two zones — the zones are told apart by the
+    /// cursor and their tooltips, not by a rule. `Color.opacity` keeps the tint
+    /// a `Color`, so the two branches of the test share a type.
     private var headerBand: some View {
-        ZStack(alignment: .bottom) {
-            (headerHovered ? palette.control.opacity(0.55) : .clear)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            palette.cardBorder.opacity(0.6)
-                .frame(height: 1)
-        }
+        (hovered ? palette.control.opacity(0.55) : .clear)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var cardBackground: some View {
@@ -198,15 +193,14 @@ struct SuxClipboardHistoryCardView: View {
         }
     }
 
-    /// Pushes the pointing-hand cursor, and with it the header's lift, while the
-    /// pointer is over the header band, and pops both when the pointer leaves,
-    /// the card scrolls away, or the panel closes. The flag keeps the cursor
-    /// stack balanced: an unpaired push leaves a pointing hand over everything
-    /// the pointer reaches next.
+    /// Pushes the pointing-hand cursor while the pointer is over the header band,
+    /// and pops it when the pointer leaves, the card scrolls away, or the panel
+    /// closes. The flag keeps the cursor stack balanced: an unpaired push leaves
+    /// a pointing hand over everything the pointer reaches next. The cursor, not
+    /// a tint of its own, is what marks the header as the zone that selects.
     private func setHeaderCursor(inside: Bool) {
         guard inside != headerCursorPushed else { return }
         headerCursorPushed = inside
-        headerHovered = inside
         if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
     }
 
