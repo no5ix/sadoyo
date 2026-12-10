@@ -62,13 +62,14 @@ struct SuxClipboardHistoryCardView: View {
     /// The card's upper zone: the tick, the order number, the stamp, the pin and
     /// Top markers, and every point of empty strip between and beside them. The
     /// band spans the card from edge to edge, so no part of the header is left
-    /// that pastes instead of selecting.
+    /// that pastes instead of selecting. It draws no ground of its own: the one
+    /// card background is what highlights under the pointer, header and body in
+    /// the same color.
     private var headerZone: some View {
         metaStrip
             .frame(minHeight: 26)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
-            .background(headerBand)
             .contentShape(Rectangle())
             .onTapGesture { model.toggleSelection(entry) }
             .help("Click to select this card")
@@ -91,16 +92,6 @@ struct SuxClipboardHistoryCardView: View {
             .help(model.isBatchActive
                   ? "Click to add this card to the selection"
                   : "Click to paste this card")
-    }
-
-    /// The header's own ground: the same faint lift the card carries, so the
-    /// header and the body highlight together wherever in the card the pointer
-    /// sits. Nothing divides the two zones — the zones are told apart by the
-    /// cursor and their tooltips, not by a rule. `Color.opacity` keeps the tint
-    /// a `Color`, so the two branches of the test share a type.
-    private var headerBand: some View {
-        (hovered ? palette.control.opacity(0.55) : .clear)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var cardBackground: some View {
