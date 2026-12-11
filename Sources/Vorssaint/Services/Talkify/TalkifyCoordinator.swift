@@ -29,6 +29,7 @@ final class TalkifyCoordinator: ObservableObject {
 
     private let settings = TalkifySettings.shared
     private var dictationLocale: Locale?
+    private var secondaryDictationLocale: Locale?
     private var insertionService: TalkifyTextInsertionService?
     @available(macOS 26.0, *)
     private var speechService: TalkifySpeechRecognitionService?
@@ -101,16 +102,25 @@ final class TalkifyCoordinator: ObservableObject {
         let service = TalkifySpeechRecognitionService()
         do {
             let locale = try await service.resolveLocale(identifier: settings.languageIdentifier)
+            let secondaryLocale: Locale?
+            if let secondaryIdentifier = settings.secondaryLanguageIdentifier {
+                secondaryLocale = try await service.resolveLocale(identifier: secondaryIdentifier)
+            } else {
+                secondaryLocale = nil
+            }
             guard generation == lifecycleGeneration else {
                 await service.shutDown()
                 return
             }
             try await service.prewarm(locale: locale)
+            if let secondaryLocale {
+                try await service.prewarm(locale: secondaryLocale)
+            }
             guard generation == lifecycleGeneration else {
                 await service.shutDown()
                 return
             }
-            await service.retainOnly(locales: [locale])
+            await service.retainOnly(locales: [locale] + (secondaryLocale.map { [$0] } ?? []))
             guard generation == lifecycleGeneration else {
                 await service.shutDown()
                 return
@@ -152,6 +162,8 @@ final class TalkifyCoordinator: ObservableObject {
                 insertionService: insertionService,
                 promptShapingService: TalkifyPromptShapingService(client: .live),
                 locale: locale,
+                secondaryLocale: secondaryLocale,
+                translationCoordinator: translation,
                 settings: settings,
                 isReadAloudSpeaking: { [weak readAloud] in readAloud?.isSpeaking ?? false },
                 stopReadAloud: { [weak readAloud] in readAloud?.stop() },
@@ -172,6 +184,7 @@ final class TalkifyCoordinator: ObservableObject {
             dictationController = controller
             self.insertionService = insertionService
             dictationLocale = locale
+            self.secondaryDictationLocale = secondaryLocale
             translationCoordinator = translation
             let translationPair = settings.translationTargetLanguageIdentifier.map {
                 TalkifyTranslationPair(source: locale.language, target: Locale.Language(identifier: $0))
@@ -258,6 +271,7 @@ final class TalkifyCoordinator: ObservableObject {
         }
         let request = translationCoordinator.invalidate()
         await translationCoordinator.apply(pair, from: dictationLocale, request: request)
+        updateShortcuts()
     }
 
     func installTranslationModel() async {
@@ -386,6 +400,7 @@ final class TalkifyCoordinator: ObservableObject {
             translationState = .none
             insertionService = nil
             dictationLocale = nil
+            secondaryDictationLocale = nil
             hudPresenter = nil
             isReadAloudSpeaking = false
             if let speechService {
@@ -421,6 +436,7 @@ final class TalkifyCoordinator: ObservableObject {
             translationState = .none
             insertionService = nil
             dictationLocale = nil
+            secondaryDictationLocale = nil
             hudPresenter = nil
             isReadAloudSpeaking = false
             if let speechService {

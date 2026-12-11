@@ -16,6 +16,8 @@ final class TalkifyDirectDictationController {
     private let insertionService: TalkifyTextInsertionService
     private let promptShapingService: TalkifyPromptShapingService
     private let locale: Locale
+    private let secondaryLocale: Locale?
+    private let translationCoordinator: TalkifyTranslationCoordinator
     private let clock = ContinuousClock()
     private let settings: TalkifySettings
     private let isReadAloudSpeaking: @MainActor () -> Bool
@@ -29,6 +31,9 @@ final class TalkifyDirectDictationController {
     private var machine = TalkifyDictationSessionMachine()
     private var target: TalkifyTextInsertionService.Target?
     private var activeSessionID: UUID?
+    private var activeTriggerSlot: TalkifyInputMonitor.TriggerSlot?
+    private var sessionTriggerSlot: TalkifyInputMonitor.TriggerSlot?
+    private var sessionLocale: Locale?
     private var committedText = ""
     private var volatileText = ""
     private var sessionHistoryEnabled = false
@@ -48,6 +53,8 @@ final class TalkifyDirectDictationController {
         insertionService: TalkifyTextInsertionService,
         promptShapingService: TalkifyPromptShapingService,
         locale: Locale,
+        secondaryLocale: Locale? = nil,
+        translationCoordinator: TalkifyTranslationCoordinator,
         settings: TalkifySettings = .shared,
         isReadAloudSpeaking: @escaping @MainActor () -> Bool = { false },
         stopReadAloud: @escaping @MainActor () -> Void = {},
@@ -59,6 +66,8 @@ final class TalkifyDirectDictationController {
         self.insertionService = insertionService
         self.promptShapingService = promptShapingService
         self.locale = locale
+        self.secondaryLocale = secondaryLocale
+        self.translationCoordinator = translationCoordinator
         self.settings = settings
         self.isReadAloudSpeaking = isReadAloudSpeaking
         self.stopReadAloud = stopReadAloud
@@ -75,6 +84,8 @@ final class TalkifyDirectDictationController {
         }
         inputMonitor.start(
             triggerKey: settings.triggerKey,
+            secondaryTriggerKey: settings.effectiveSecondaryTriggerKey,
+            translateTriggerKey: settings.effectiveTranslateTriggerKey,
             readAloudKey: settings.readAloudShortcutKey,
             translateKey: settings.translateShortcutKey
         )
@@ -83,6 +94,8 @@ final class TalkifyDirectDictationController {
     func updateShortcuts() {
         inputMonitor.updateShortcuts(
             triggerKey: settings.triggerKey,
+            secondaryTriggerKey: settings.effectiveSecondaryTriggerKey,
+            translateTriggerKey: settings.effectiveTranslateTriggerKey,
             readAloudKey: settings.readAloudShortcutKey,
             translateKey: settings.translateShortcutKey
         )
@@ -126,14 +139,19 @@ final class TalkifyDirectDictationController {
             NotchService.shared.releaseTalkifyPresentation(sessionID: activeSessionID)
         }
         activeSessionID = nil
+        activeTriggerSlot = nil
         target = nil
     }
 
     private func handle(_ event: TalkifyInputMonitor.Event) {
         switch event {
-        case .triggerPressed:
+        case let .triggerPressed(slot):
+            guard activeTriggerSlot == nil else { return }
+            activeTriggerSlot = slot
             send(.triggerPressed(now: clock.now))
-        case .triggerReleased:
+        case let .triggerReleased(slot):
+            guard activeTriggerSlot == slot else { return }
+            activeTriggerSlot = nil
             send(.triggerReleased(now: clock.now))
         case .escapePressed:
             send(.escapePressed)
@@ -215,6 +233,14 @@ final class TalkifyDirectDictationController {
         }
 
         target = capturedTarget
+        sessionTriggerSlot = activeTriggerSlot ?? .primary
+        sessionLocale = sessionTriggerSlot == .secondary ? secondaryLocale : locale
+        guard sessionLocale != nil else {
+            target = nil
+            sessionTriggerSlot = nil
+            send(.beginRejected)
+            return
+        }
         soundFeedback.play(.begin, settings: settings)
         sessionHistoryEnabled = settings.saveDictationHistory
         sessionInsertionDestination = settings.insertionDestination
@@ -233,10 +259,11 @@ final class TalkifyDirectDictationController {
             return
         }
 
-        startTask = Task { [weak self, speechService, locale] in
+        let recognitionLocale = sessionLocale ?? locale
+        startTask = Task { [weak self, speechService] in
             do {
                 try await speechService.start(
-                    locale: locale,
+                    locale: recognitionLocale,
                     updateHandler: { [weak self] update in
                         Task { @MainActor [weak self] in
                             self?.receive(update, for: sessionID)
@@ -301,25 +328,52 @@ final class TalkifyDirectDictationController {
         let historyStore = self.historyStore
         let sourceApplicationName = target?.applicationName
         let historyFolder = sessionHistoryFolderURL ?? settings.resolvedHistoryFolderURL
+        let triggerSlot = sessionTriggerSlot ?? .primary
+        let sourceLocale = sessionLocale ?? locale
+        let translationTarget = settings.translationTargetLanguageIdentifier
 
-        finishTask = Task { [weak self, speechService, insertionService, shapingService, historyStore] in
+        finishTask = Task { [weak self, speechService, insertionService, shapingService, historyStore, translationCoordinator] in
             do {
                 let spokenText = try await speechService.finish()
-                var finalText = spokenText
-                if shouldShape, let shapingPrompt, !spokenText.isEmpty {
+                var translatedText: String?
+                var translationRecord: TalkifyDictationHistoryStore.Translation?
+                var deliveryDestination = destination
+                if triggerSlot == .translate, let translationTarget, !spokenText.isEmpty {
+                    let targetLanguage = Locale.Language(identifier: translationTarget)
+                    let pair = TalkifyTranslationPair(source: sourceLocale.language, target: targetLanguage)
+                    do {
+                        guard await translationCoordinator.canTranslate(pair) else {
+                            throw TalkifyTranslationCoordinator.TranslationError.unavailable
+                        }
+                        let translated = try await translationCoordinator.translate(spokenText, with: pair)
+                        translatedText = translated
+                        translationRecord = TalkifyDictationHistoryStore.Translation(
+                            spokenTag: sourceLocale.language.languageCode?.identifier?.uppercased() ?? "SRC",
+                            deliveredTag: targetLanguage.languageCode?.identifier?.uppercased() ?? "DST",
+                            text: translated
+                        )
+                    } catch {
+                        deliveryDestination = .clipboardOnly
+                        TalkifyLog.delivery.error("dictation translation failed; preserving spoken text on clipboard: \(error.localizedDescription, privacy: .public)")
+                    }
+                }
+                let unshapedText = translatedText ?? spokenText
+                var finalText = unshapedText
+                if shouldShape, let shapingPrompt, !unshapedText.isEmpty {
                     await MainActor.run { [weak self] in
                         self?.updatePresentation(phase: .shaping)
                     }
-                    finalText = await shapingService.shape(spokenText, with: shapingPrompt)
+                    finalText = await shapingService.shape(unshapedText, with: shapingPrompt)
                 }
                 if shouldSaveHistory && !spokenText.isEmpty {
                     do {
-                        let shapingRecord = finalText == spokenText ? nil : TalkifyDictationHistoryStore.Shaping(
+                        let shapingRecord = finalText == unshapedText ? nil : TalkifyDictationHistoryStore.Shaping(
                             promptName: shapingPrompt?.name ?? "Prompt Shaping",
                             text: finalText
                         )
                         try await historyStore.record(
                             spokenText,
+                            translation: translationRecord,
                             shaping: shapingRecord,
                             from: sourceApplicationName,
                             in: historyFolder
@@ -331,7 +385,7 @@ final class TalkifyDirectDictationController {
                 let outcome = await insertionService.insert(
                     finalText,
                     into: target,
-                    destination: destination
+                    destination: deliveryDestination
                 )
                 if !spokenText.isEmpty && outcome != .unavailable {
                     await self?.usageTracker.recordSession(
@@ -391,6 +445,8 @@ final class TalkifyDirectDictationController {
         sessionHistoryFolderURL = nil
         sessionShapingEnabled = false
         sessionShapingPrompt = nil
+        sessionTriggerSlot = nil
+        sessionLocale = nil
         startTask = nil
         finishTask = nil
         cancellationTask = nil

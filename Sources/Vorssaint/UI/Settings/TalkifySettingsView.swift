@@ -34,6 +34,13 @@ struct TalkifySettingsView: View {
         )
     }
 
+    private var secondaryLanguageSelection: Binding<String> {
+        Binding(
+            get: { settings.secondaryLanguageIdentifier ?? "" },
+            set: { settings.secondaryLanguageIdentifier = $0.isEmpty ? nil : $0 }
+        )
+    }
+
     var body: some View {
         Form {
             Section {
@@ -67,6 +74,14 @@ struct TalkifySettingsView: View {
                     }
                 }
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+                Picker("Second-language trigger", selection: $settings.secondaryTriggerKey) {
+                    ForEach(TalkifyTriggerKey.allCases) { key in Text(key.title).tag(key) }
+                }
+                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing || settings.secondaryLanguageIdentifier == nil)
+                Picker("Dictate and translate trigger", selection: $settings.translateTriggerKey) {
+                    ForEach(TalkifyTriggerKey.allCases) { key in Text(key.title).tag(key) }
+                }
+                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing || settings.translationTargetLanguageIdentifier == nil)
                 Picker("Read Aloud shortcut", selection: $settings.readAloudShortcutKey) {
                     ForEach(TalkifyActionShortcut.allCases) { key in Text(key.title).tag(key) }
                 }
@@ -75,7 +90,7 @@ struct TalkifySettingsView: View {
                     ForEach(TalkifyActionShortcut.allCases) { key in Text(key.title).tag(key) }
                 }
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
-                Text("Hold the selected trigger to dictate. Press the displayed Control+Shift shortcut to run Read Aloud or translate the selected text. Choose different letters for each action.")
+                Text("Hold Fn for the primary language, Right Option for the optional second language, or Right Command to dictate and translate. The two Control+Shift shortcuts remain for Read Aloud and translating selected text.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -117,6 +132,14 @@ struct TalkifySettingsView: View {
                 }
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
 
+                Picker("Second language", selection: secondaryLanguageSelection) {
+                    Text("Off").tag("")
+                    ForEach(languages.filter { $0.locale.identifier != (settings.languageIdentifier ?? "") }) { language in
+                        Text(language.isInstalled ? language.name : "\(language.name) · Download required")
+                            .tag(language.locale.identifier)
+                    }
+                }
+                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
                 Picker("After dictation", selection: $settings.insertionDestination) {
                     ForEach(TalkifyInsertionDestination.allCases, id: \.self) { destination in
                         Text(destination.title).tag(destination)
@@ -374,6 +397,15 @@ struct TalkifySettingsView: View {
         .onChange(of: settings.triggerKey) { _, _ in
             coordinator.updateShortcuts()
         }
+        .onChange(of: settings.secondaryTriggerKey) { _, _ in
+            coordinator.updateShortcuts()
+        }
+        .onChange(of: settings.translateTriggerKey) { _, _ in
+            coordinator.updateShortcuts()
+        }
+        .onChange(of: settings.translationTargetLanguageIdentifier) { _, _ in
+            coordinator.updateShortcuts()
+        }
         .onChange(of: settings.readAloudShortcutKey) { _, _ in
             coordinator.updateShortcuts()
         }
@@ -384,6 +416,11 @@ struct TalkifySettingsView: View {
             coordinator.updateDropTranscriptionEnabled(enabled)
         }
         .onChange(of: settings.languageIdentifier) { _, _ in
+            if settings.isEnabled {
+                Task { await coordinator.reloadLanguage() }
+            }
+        }
+        .onChange(of: settings.secondaryLanguageIdentifier) { _, _ in
             if settings.isEnabled {
                 Task { await coordinator.reloadLanguage() }
             }

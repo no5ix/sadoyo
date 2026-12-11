@@ -3,8 +3,9 @@
 
 import AppKit
 
-/// Supported hold-to-dictate triggers. Fn is the default so enabling Talkify
-/// does not silently change an existing keyboard shortcut.
+/// A configurable hold-to-dictate key. Modifier keys are side-specific where
+/// macOS exposes device bits, so releasing right Option while left Option is
+/// held still ends a right-Option session.
 enum TalkifyTriggerKey: String, CaseIterable, Identifiable {
     case fn
     case rightOption
@@ -42,6 +43,23 @@ enum TalkifyTriggerKey: String, CaseIterable, Identifiable {
         case .f6, .f7: nil
         }
     }
+
+    fileprivate var deviceMasks: (own: UInt64, pair: UInt64)? {
+        switch self {
+        case .rightCommand: (own: 0x10, pair: 0x18)
+        case .rightOption: (own: 0x40, pair: 0x60)
+        case .fn, .f6, .f7: nil
+        }
+    }
+
+    fileprivate func isDown(_ event: NSEvent) -> Bool {
+        guard let modifier else { return false }
+        if let masks = deviceMasks, let flags = event.cgEvent?.flags.rawValue,
+           flags & masks.pair != 0 {
+            return flags & masks.own != 0
+        }
+        return event.modifierFlags.contains(modifier)
+    }
 }
 
 enum TalkifyActionShortcut: String, CaseIterable, Identifiable {
@@ -73,43 +91,61 @@ enum TalkifyActionShortcut: String, CaseIterable, Identifiable {
     var requiredModifiers: NSEvent.ModifierFlags { [.control, .shift] }
 }
 
-/// Observes the configured trigger and Escape without installing a competing
-/// CGEvent tap or swallowing events. This keeps Talkify separate from SADOYO's
-/// mouse/trackpad event-tap owners.
 @MainActor
 final class TalkifyInputMonitor {
+    enum TriggerSlot: Equatable {
+        case primary
+        case secondary
+        case translate
+    }
+
     enum Event {
-        case triggerPressed
-        case triggerReleased
+        case triggerPressed(TriggerSlot)
+        case triggerReleased(TriggerSlot)
         case escapePressed
         case readAloudPressed
         case translatePressed
+    }
+
+    private struct Binding {
+        let slot: TriggerSlot
+        let key: TalkifyTriggerKey
     }
 
     var onEvent: ((Event) -> Void)?
 
     private var globalMonitor: Any?
     private var localMonitor: Any?
-    private var triggerKey: TalkifyTriggerKey = .fn
+    private var bindings: [Binding] = []
+    private var activeTrigger: TriggerSlot?
     private var readAloudKey: TalkifyActionShortcut = .readAloudR
     private var translateKey: TalkifyActionShortcut = .translateT
-    private var triggerIsDown = false
 
     func start(
         triggerKey: TalkifyTriggerKey = .fn,
+        secondaryTriggerKey: TalkifyTriggerKey? = nil,
+        translateTriggerKey: TalkifyTriggerKey? = nil,
         readAloudKey: TalkifyActionShortcut = .readAloudR,
         translateKey: TalkifyActionShortcut = .translateT
     ) {
         guard globalMonitor == nil, localMonitor == nil else { return }
-        self.triggerKey = triggerKey
+        var configured = [Binding(slot: .primary, key: triggerKey)]
+        if let secondaryTriggerKey {
+            configured.append(Binding(slot: .secondary, key: secondaryTriggerKey))
+        }
+        if let translateTriggerKey {
+            configured.append(Binding(slot: .translate, key: translateTriggerKey))
+        }
+        // Duplicate physical triggers are resolved deterministically: primary,
+        // then secondary, then translate. A disabled slot is never installed.
+        var seen = Set<TalkifyTriggerKey>()
+        bindings = configured.filter { seen.insert($0.key).inserted }
         self.readAloudKey = readAloudKey
         self.translateKey = translateKey
         let mask: NSEvent.EventTypeMask = [.flagsChanged, .keyDown, .keyUp]
 
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
-            MainActor.assumeIsolated {
-                self?.consume(event)
-            }
+            MainActor.assumeIsolated { self?.consume(event) }
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
             self?.consume(event)
@@ -119,12 +155,16 @@ final class TalkifyInputMonitor {
 
     func updateShortcuts(
         triggerKey: TalkifyTriggerKey,
+        secondaryTriggerKey: TalkifyTriggerKey?,
+        translateTriggerKey: TalkifyTriggerKey?,
         readAloudKey: TalkifyActionShortcut,
         translateKey: TalkifyActionShortcut
     ) {
         stop()
         start(
             triggerKey: triggerKey,
+            secondaryTriggerKey: secondaryTriggerKey,
+            translateTriggerKey: translateTriggerKey,
             readAloudKey: readAloudKey,
             translateKey: translateKey
         )
@@ -135,32 +175,59 @@ final class TalkifyInputMonitor {
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         globalMonitor = nil
         localMonitor = nil
-        if triggerIsDown {
-            triggerIsDown = false
-            onEvent?(.triggerReleased)
+        if let activeTrigger {
+            self.activeTrigger = nil
+            onEvent?(.triggerReleased(activeTrigger))
         }
+        bindings = []
     }
 
-    private func updateTrigger(_ isDown: Bool) {
-        guard isDown != triggerIsDown else { return }
-        triggerIsDown = isDown
-        onEvent?(isDown ? .triggerPressed : .triggerReleased)
+    private func press(_ slot: TriggerSlot) {
+        guard activeTrigger == nil else { return }
+        activeTrigger = slot
+        onEvent?(.triggerPressed(slot))
+    }
+
+    private func release(_ slot: TriggerSlot) {
+        guard activeTrigger == slot else { return }
+        activeTrigger = nil
+        onEvent?(.triggerReleased(slot))
+    }
+
+    private func binding(for slot: TriggerSlot) -> Binding? {
+        bindings.first { $0.slot == slot }
     }
 
     private func consume(_ event: NSEvent) {
         switch event.type {
         case .flagsChanged:
-            guard let modifier = triggerKey.modifier,
-                  event.keyCode == triggerKey.keyCode else { return }
-            updateTrigger(event.modifierFlags.contains(modifier))
+            if let activeTrigger,
+               let active = binding(for: activeTrigger),
+               active.key.modifier != nil,
+               event.keyCode == active.key.keyCode,
+               !active.key.isDown(event) {
+                release(activeTrigger)
+                return
+            }
+            guard activeTrigger == nil else { return }
+            if let match = bindings.first(where: {
+                $0.key.modifier != nil
+                    && $0.key.keyCode == event.keyCode
+                    && $0.key.isDown(event)
+            }) {
+                press(match.slot)
+            }
+
         case .keyDown:
             if event.keyCode == 53 && !event.isARepeat {
                 onEvent?(.escapePressed)
             }
-            if triggerKey.modifier == nil,
-               event.keyCode == triggerKey.keyCode,
+            if activeTrigger == nil,
+               let match = bindings.first(where: {
+                   $0.key.modifier == nil && $0.key.keyCode == event.keyCode
+               }),
                !event.isARepeat {
-                updateTrigger(true)
+                press(match.slot)
             }
             if !event.isARepeat, event.keyCode == readAloudKey.keyCode,
                event.modifierFlags.intersection(readAloudKey.requiredModifiers) == readAloudKey.requiredModifiers {
@@ -170,10 +237,15 @@ final class TalkifyInputMonitor {
                event.modifierFlags.intersection(translateKey.requiredModifiers) == translateKey.requiredModifiers {
                 onEvent?(.translatePressed)
             }
+
         case .keyUp:
-            if triggerKey.modifier == nil, event.keyCode == triggerKey.keyCode {
-                updateTrigger(false)
+            if let activeTrigger,
+               let active = binding(for: activeTrigger),
+               active.key.modifier == nil,
+               active.key.keyCode == event.keyCode {
+                release(activeTrigger)
             }
+
         default:
             break
         }

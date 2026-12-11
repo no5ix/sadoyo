@@ -13,6 +13,7 @@ final class TalkifySettings: ObservableObject {
     private enum Key {
         static let enabled = "talkify.enabled"
         static let languageIdentifier = "talkify.languageIdentifier"
+        static let secondaryLanguageIdentifier = "talkify.secondaryLanguageIdentifier"
         static let insertionDestination = "talkify.insertionDestination"
         static let readAloudTranslates = "talkify.readAloudTranslates"
         static let readAloudVoiceID = "talkify.readAloudVoiceID"
@@ -30,6 +31,8 @@ final class TalkifySettings: ObservableObject {
         static let hudShowsTranscript = "talkify.hudShowsTranscript"
         static let hudScale = "talkify.hudScale"
         static let triggerKey = "talkify.triggerKey"
+        static let secondaryTriggerKey = "talkify.secondaryTriggerKey"
+        static let translateTriggerKey = "talkify.translateTriggerKey"
         static let readAloudShortcutKey = "talkify.readAloudShortcutKey"
         static let translateShortcutKey = "talkify.translateShortcutKey"
     }
@@ -42,8 +45,26 @@ final class TalkifySettings: ObservableObject {
         didSet {
             if let languageIdentifier {
                 defaults.set(languageIdentifier, forKey: Key.languageIdentifier)
+                if languageIdentifier == secondaryLanguageIdentifier {
+                    secondaryLanguageIdentifier = nil
+                }
             } else {
                 defaults.removeObject(forKey: Key.languageIdentifier)
+            }
+        }
+    }
+
+    @Published var secondaryLanguageIdentifier: String? {
+        didSet {
+            if let secondaryLanguageIdentifier,
+               secondaryLanguageIdentifier == languageIdentifier {
+                self.secondaryLanguageIdentifier = nil
+                return
+            }
+            if let secondaryLanguageIdentifier {
+                defaults.set(secondaryLanguageIdentifier, forKey: Key.secondaryLanguageIdentifier)
+            } else {
+                defaults.removeObject(forKey: Key.secondaryLanguageIdentifier)
             }
         }
     }
@@ -154,6 +175,26 @@ final class TalkifySettings: ObservableObject {
         didSet { defaults.set(triggerKey.rawValue, forKey: Key.triggerKey) }
     }
 
+    @Published var secondaryTriggerKey: TalkifyTriggerKey {
+        didSet { defaults.set(secondaryTriggerKey.rawValue, forKey: Key.secondaryTriggerKey) }
+    }
+
+    @Published var translateTriggerKey: TalkifyTriggerKey {
+        didSet { defaults.set(translateTriggerKey.rawValue, forKey: Key.translateTriggerKey) }
+    }
+
+    var effectiveSecondaryTriggerKey: TalkifyTriggerKey? {
+        guard secondaryLanguageIdentifier != nil, secondaryTriggerKey != triggerKey else { return nil }
+        return secondaryTriggerKey
+    }
+
+    var effectiveTranslateTriggerKey: TalkifyTriggerKey? {
+        guard translationTargetLanguageIdentifier != nil,
+              translateTriggerKey != triggerKey,
+              translateTriggerKey != effectiveSecondaryTriggerKey else { return nil }
+        return translateTriggerKey
+    }
+
     @Published var readAloudShortcutKey: TalkifyActionShortcut {
         didSet {
             if readAloudShortcutKey == translateShortcutKey {
@@ -176,6 +217,8 @@ final class TalkifySettings: ObservableObject {
         self.defaults = defaults
         isEnabled = defaults.bool(forKey: Key.enabled)
         languageIdentifier = defaults.string(forKey: Key.languageIdentifier)
+        let savedSecondaryLanguage = defaults.string(forKey: Key.secondaryLanguageIdentifier)
+        secondaryLanguageIdentifier = savedSecondaryLanguage == languageIdentifier ? nil : savedSecondaryLanguage
         readAloudTranslates = defaults.bool(forKey: Key.readAloudTranslates)
         readAloudVoiceID = defaults.string(forKey: Key.readAloudVoiceID) ?? ""
         insertionDestination = TalkifyInsertionDestination(
@@ -205,6 +248,8 @@ final class TalkifySettings: ObservableObject {
         hudShowsTranscript = defaults.object(forKey: Key.hudShowsTranscript) as? Bool ?? true
         hudScale = defaults.object(forKey: Key.hudScale) as? Double ?? 1.0
         triggerKey = TalkifyTriggerKey(rawValue: defaults.string(forKey: Key.triggerKey) ?? "") ?? .fn
+        secondaryTriggerKey = TalkifyTriggerKey(rawValue: defaults.string(forKey: Key.secondaryTriggerKey) ?? "") ?? .rightOption
+        translateTriggerKey = TalkifyTriggerKey(rawValue: defaults.string(forKey: Key.translateTriggerKey) ?? "") ?? .rightCommand
         readAloudShortcutKey = TalkifyActionShortcut(rawValue: defaults.string(forKey: Key.readAloudShortcutKey) ?? "") ?? .readAloudR
         translateShortcutKey = TalkifyActionShortcut(rawValue: defaults.string(forKey: Key.translateShortcutKey) ?? "") ?? .translateT
     }
