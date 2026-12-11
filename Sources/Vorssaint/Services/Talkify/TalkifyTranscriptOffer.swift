@@ -7,7 +7,6 @@ import Foundation
 @MainActor
 final class TalkifyTranscriptOffer {
     static let shared = TalkifyTranscriptOffer()
-    private static let lifetime = Duration.seconds(5)
 
     private let settings: TalkifySettings
     private var staged: TalkifyStagedTranscript?

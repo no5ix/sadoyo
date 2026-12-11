@@ -600,6 +600,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Talkify/DictationSessionMachine.swift
         Sources/Vorssaint/Services/Talkify/TalkifyDropZone.swift
         Sources/Vorssaint/Services/Talkify/TalkifyTranscriptDestination.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyStagedTranscript.swift
         Sources/Vorssaint/Services/Talkify/TalkifyInputMonitor.swift
         Sources/Vorssaint/Services/WindowLayout/WindowLayoutSupport.swift
         Sources/Vorssaint/Services/WindowLayout/WindowStageManagerSupport.swift

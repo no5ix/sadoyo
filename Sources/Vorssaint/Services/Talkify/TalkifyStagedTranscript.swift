@@ -89,7 +89,10 @@ struct TalkifyStagedTranscript {
       preference: preference,
       chosenFolder: chosenFolder
     )
-    try FileManager.default.moveItem(at: url, to: destination)
+    // Staging is under the temporary directory, which may be on a different
+    // volume from an external source folder. Copy rather than move so a
+    // cross-volume transcript can still be committed.
+    try FileManager.default.copyItem(at: url, to: destination)
     discard()
     return destination
   }

@@ -17,6 +17,7 @@ enum TalkifyDictationSessionMachineTests {
         testDropZone(suite)
         testTranscriptDestination(suite)
         testShortcutBindings(suite)
+        testStagedTranscript(suite)
     }
 
     private static func testHoldToDictate(_ suite: TestSuite) {
@@ -194,6 +195,29 @@ enum TalkifyDictationSessionMachineTests {
                      "Read Aloud uses a non-system Control+Shift shortcut chord")
         suite.expect(TalkifyActionShortcut.translateT.keyCode != TalkifyActionShortcut.readAloudR.keyCode,
                      "Read Aloud and Translate have distinct default keys")
+    }
+
+    private static func testStagedTranscript(_ suite: TestSuite) {
+        let root = URL.temporaryDirectory.appending(path: "Talkify-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        do {
+            let staged = try TalkifyStagedTranscript.stage(
+                text: "A private transcript",
+                source: URL(fileURLWithPath: "/source/meeting.m4a"),
+                root: root
+            )
+            suite.expect(FileManager.default.fileExists(atPath: staged.url.path),
+                         "a completed file transcript is staged as a real file for drag-out")
+            suite.expect(
+                (try? FileManager.default.attributesOfItem(atPath: staged.url.path)[.posixPermissions] as? NSNumber)?.intValue == 0o600,
+                "a staged transcript is readable only by the current user"
+            )
+            staged.discard()
+            suite.expect(!FileManager.default.fileExists(atPath: staged.url.path),
+                         "discarding a transcript removes its private staging directory")
+        } catch {
+            suite.expect(false, "a transcript can be staged securely: \(error.localizedDescription)")
+        }
     }
 
     private static func testRejectedBegin(_ suite: TestSuite) {
