@@ -33,7 +33,7 @@ struct TalkifyPromptShapingService: Sendable {
   /// The time source the timeout races on. A seam for the same reason the
   /// insertion deadlines have one: driven by hand, a test asserts the timeout
   /// was honoured rather than that the runner kept up (#116).
-  var clock = DeadlineClock.continuous
+  var clock = TalkifyDeadlineClock.continuous
 
   func shape(_ text: String, with prompt: TalkifyShapingPrompt) async -> String {
     if let reason = client.unavailabilityReason() {
