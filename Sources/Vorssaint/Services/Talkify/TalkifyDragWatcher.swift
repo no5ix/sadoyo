@@ -8,7 +8,7 @@ import AppKit
 /// Notch surface as its target. It never installs a window or an event tap.
 @MainActor
 final class TalkifyDragWatcher {
-    var onDrop: ((URL) -> Void)?
+    var onDrop: ((URL, Bool) -> Void)?
 
     private var monitor: Any?
     private var draggedURL: URL?
@@ -41,7 +41,10 @@ final class TalkifyDragWatcher {
             reset()
             hideTarget()
             if endedIn == .open, let url {
-                onDrop?(url)
+                let screen = Self.screenFrame(containing: NSEvent.mouseLocation)
+                let useSecondaryLanguage = settings.secondaryLanguageIdentifier != nil
+                    && NSEvent.mouseLocation.x >= screen.midX
+                onDrop?(url, useSecondaryLanguage)
             }
         case .leftMouseDragged:
             trackDrag()
@@ -79,6 +82,8 @@ final class TalkifyDragWatcher {
         }
     }
 
+    private var settings: TalkifySettings { .shared }
+
     private func showTarget(for url: URL, zone: TalkifyDropZone) {
         if presentationSessionID == nil {
             let sessionID = UUID()
@@ -88,7 +93,10 @@ final class TalkifyDragWatcher {
         guard let sessionID = presentationSessionID else { return }
         var snapshot = TalkifyHUDSnapshot(sessionID: sessionID, phase: .message)
         snapshot.message = zone == .open ? "Release to transcribe" : "Move closer to the notch"
-        snapshot.caption = url.lastPathComponent
+        let screen = Self.screenFrame(containing: NSEvent.mouseLocation)
+        let secondary = settings.secondaryLanguageIdentifier != nil
+            && NSEvent.mouseLocation.x >= screen.midX
+        snapshot.caption = "\(secondary ? "Second language" : "Primary language") · \(url.lastPathComponent)"
         NotchService.shared.updateTalkifyPresentation(sessionID: sessionID, snapshot: snapshot)
     }
 

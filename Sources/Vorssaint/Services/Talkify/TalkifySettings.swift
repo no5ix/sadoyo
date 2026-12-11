@@ -26,6 +26,7 @@ final class TalkifySettings: ObservableObject {
         static let dropTranscriptionEnabled = "talkify.dropTranscriptionEnabled"
         static let transcriptDestination = "talkify.transcriptDestination"
         static let transcriptFolderPath = "talkify.transcriptFolderPath"
+        static let fileTranscriptionLanguageIdentifier = "talkify.fileTranscriptionLanguageIdentifier"
         static let soundsEnabled = "talkify.soundsEnabled"
         static let soundVolume = "talkify.soundVolume"
         static let hudShowsTranscript = "talkify.hudShowsTranscript"
@@ -145,6 +146,16 @@ final class TalkifySettings: ObservableObject {
         }
     }
 
+    @Published var fileTranscriptionLanguageIdentifier: String? {
+        didSet {
+            if let fileTranscriptionLanguageIdentifier {
+                defaults.set(fileTranscriptionLanguageIdentifier, forKey: Key.fileTranscriptionLanguageIdentifier)
+            } else {
+                defaults.removeObject(forKey: Key.fileTranscriptionLanguageIdentifier)
+            }
+        }
+    }
+
     var transcriptFolderURL: URL? {
         transcriptFolderPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
@@ -253,6 +264,7 @@ final class TalkifySettings: ObservableObject {
             rawValue: defaults.string(forKey: Key.transcriptDestination) ?? ""
         ) ?? .besideSource
         transcriptFolderPath = defaults.string(forKey: Key.transcriptFolderPath)
+        fileTranscriptionLanguageIdentifier = defaults.string(forKey: Key.fileTranscriptionLanguageIdentifier)
         soundsEnabled = defaults.bool(forKey: Key.soundsEnabled)
         soundVolume = defaults.object(forKey: Key.soundVolume) as? Double ?? 0.7
         hudShowsTranscript = defaults.object(forKey: Key.hudShowsTranscript) as? Bool ?? true

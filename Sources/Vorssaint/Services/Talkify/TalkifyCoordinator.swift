@@ -149,7 +149,9 @@ final class TalkifyCoordinator: ObservableObject {
                 transcriptOffer?.present(staged, text: text, wordCount: wordCount, duration: duration)
             }
             let dragWatcher = TalkifyDragWatcher()
-            dragWatcher.onDrop = { [weak self] url in self?.transcribeFile(url) }
+            dragWatcher.onDrop = { [weak self] url, useSecondaryLanguage in
+                self?.transcribeFile(url, useSecondaryLanguage: useSecondaryLanguage)
+            }
             self.dragWatcher = dragWatcher
             if settings.dropTranscriptionEnabled { dragWatcher.start() }
             let readAloud = TalkifyReadAloudController(
@@ -222,7 +224,7 @@ final class TalkifyCoordinator: ObservableObject {
         dictationController.updateShortcuts(translationReady: translationCoordinator?.isReady == true)
     }
 
-    func transcribeFile(_ url: URL) {
+    func transcribeFile(_ url: URL, useSecondaryLanguage: Bool = false) {
         guard TalkifyRuntime.canEnable, settings.isEnabled, settings.dropTranscriptionEnabled else {
             fileTranscriptionStatus = TalkifyAvailability.unavailableMessage
             return
@@ -241,7 +243,9 @@ final class TalkifyCoordinator: ObservableObject {
         fileTranscriptionStatus = nil
         dropTranscriptionController.transcribe(
             url,
-            localeIdentifier: settings.languageIdentifier ?? ""
+            localeIdentifier: (useSecondaryLanguage
+                ? settings.secondaryLanguageIdentifier
+                : settings.fileTranscriptionLanguageIdentifier ?? settings.languageIdentifier) ?? ""
         )
         Task { @MainActor [weak self, weak dropTranscriptionController] in
             while let self, let dropTranscriptionController, dropTranscriptionController.isRunning {

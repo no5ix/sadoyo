@@ -41,6 +41,13 @@ struct TalkifySettingsView: View {
         )
     }
 
+    private var fileTranscriptionLanguageSelection: Binding<String> {
+        Binding(
+            get: { settings.fileTranscriptionLanguageIdentifier ?? "" },
+            set: { settings.fileTranscriptionLanguageIdentifier = $0.isEmpty ? nil : $0 }
+        )
+    }
+
     var body: some View {
         Form {
             Section {
@@ -199,6 +206,15 @@ struct TalkifySettingsView: View {
                 Toggle("Enable audio and video transcription", isOn: $settings.dropTranscriptionEnabled)
                     .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
 
+                Picker("File transcription language", selection: fileTranscriptionLanguageSelection) {
+                    Text("Follow primary dictation language").tag("")
+                    ForEach(languages) { language in
+                        Text(language.isInstalled ? language.name : "\(language.name) · Download required")
+                            .tag(language.locale.identifier)
+                    }
+                }
+                .disabled(!TalkifyRuntime.canEnable || !settings.dropTranscriptionEnabled || coordinator.isTranscribingFile)
+
                 Picker("Save transcripts to", selection: $settings.transcriptDestination) {
                     ForEach(TalkifyTranscriptDestination.Preference.allCases, id: \.self) { preference in
                         Text(preference.title).tag(preference)
@@ -226,7 +242,7 @@ struct TalkifySettingsView: View {
                     ProgressView(value: coordinator.fileTranscriptionProgress ?? 0)
                 }
 
-                Text("Drop one audio or video file on the Notch while dragging, or choose it above. Transcription runs separately from live dictation and saves a .txt file without overwriting an earlier result.")
+                Text("Drop one audio or video file on the Notch while dragging: drop on the left half for the primary language or the right half for the optional second language. You can also choose a file here. The Notch then offers copy, drag-out, or automatic saving.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
