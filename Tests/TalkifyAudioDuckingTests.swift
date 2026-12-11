@@ -5,7 +5,6 @@ import CoreAudio
 import Foundation
 
 enum TalkifyAudioDuckingTests {
-    @MainActor
     private final class FakeAudio {
         var volumes: [AudioDeviceID: Float] = [:]
         var current: AudioDeviceID?
@@ -35,7 +34,6 @@ enum TalkifyAudioDuckingTests {
         testHandlesNoDefaultOutput(suite)
     }
 
-    @MainActor
     private static func testRestoresOriginalVolume(_ suite: TestSuite) {
         let audio = FakeAudio()
         let speakers: AudioDeviceID = 1
@@ -50,7 +48,6 @@ enum TalkifyAudioDuckingTests {
         suite.expect(!session.isDucked, "restore clears the owned duck")
     }
 
-    @MainActor
     private static func testPreservesUserChanges(_ suite: TestSuite) {
         let audio = FakeAudio()
         let speakers: AudioDeviceID = 1
@@ -63,7 +60,6 @@ enum TalkifyAudioDuckingTests {
         suite.expect(audio.volumes[speakers] == 0.5, "a volume change made by the user is never overwritten")
     }
 
-    @MainActor
     private static func testRestoresCapturedDevice(_ suite: TestSuite) {
         let audio = FakeAudio()
         let speakers: AudioDeviceID = 1
@@ -78,7 +74,6 @@ enum TalkifyAudioDuckingTests {
         suite.expect(audio.volumes[headphones] == 0.5, "a newly selected output is left untouched")
     }
 
-    @MainActor
     private static func testDoesNotCompound(_ suite: TestSuite) {
         let audio = FakeAudio()
         let speakers: AudioDeviceID = 1
@@ -92,7 +87,6 @@ enum TalkifyAudioDuckingTests {
         suite.expect(audio.volumes[speakers] == 1.0, "one restore returns the pre-session volume")
     }
 
-    @MainActor
     private static func testLeavesSilenceAndUnavailableOutputsAlone(_ suite: TestSuite) {
         let speakers: AudioDeviceID = 1
         let silent = FakeAudio()
@@ -111,7 +105,6 @@ enum TalkifyAudioDuckingTests {
         suite.expect(!unavailableSession.isDucked, "an output without writable volume is ignored")
     }
 
-    @MainActor
     private static func testHandlesNoDefaultOutput(_ suite: TestSuite) {
         let audio = FakeAudio()
         let session = audio.session()
