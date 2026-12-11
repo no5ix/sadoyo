@@ -17,6 +17,7 @@ enum TalkifyDictationSessionMachineTests {
         testDropZone(suite)
         testTranscriptDestination(suite)
         testShortcutBindings(suite)
+        testSoundSets(suite)
         testStagedTranscript(suite)
     }
 
@@ -223,6 +224,11 @@ enum TalkifyDictationSessionMachineTests {
                      "every offered keyboard trigger has a unique key code")
         suite.expect(TalkifyMouseTrigger.allCases.compactMap(\.buttonNumber).sorted() == Array(2...31),
                      "all auxiliary mouse buttons from Middle Click through Mouse 32 are available")
+    }
+
+    private static func testSoundSets(_ suite: TestSuite) {
+        suite.expect(TalkifySoundSet.allCases.map(\\.rawValue) == ["Chime", "Synth3", "Synth7", "Synth8"],
+                     "all original synthesized Talkify sound sets are selectable")
     }
 
     private static func testStagedTranscript(_ suite: TestSuite) {

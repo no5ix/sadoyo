@@ -78,9 +78,10 @@ The shortcut monitor uses AppKit event monitors rather than another
 owners. Keyboard triggers include side-specific modifiers and function keys;
 mouse triggers cover auxiliary buttons 2 through 31 and are routed through
 SADOYO's existing mouse event-tap owner. The default action shortcuts are
-Control+Shift chords; the dictation trigger defaults to Fn. Option+Escape is
-available as an optional Read Aloud shortcut, but Control+Shift+R remains the
-default to avoid colliding with macOS Spoken Content. Sound feedback includes the original synthesized Chime, Synth3, Synth7, and
+Control+Shift chords; the dictation trigger defaults to Fn. Read Aloud and
+Translate action shortcuts can be recorded as custom key-plus-modifier chords;
+Option+Escape remains an available preset and is not treated as dictation
+cancellation when its Option modifier is held. Sound feedback includes the original synthesized Chime, Synth3, Synth7, and
 Synth8 begin/end/paste sets. Their WAV files are bundled under
 `Resources/TalkifySounds`; the non-commercial Pop recordings and third-party
 Click recording are excluded, and the upstream sound-asset notice is retained.
@@ -101,7 +102,10 @@ the value SADOYO applied. A device change or a user volume adjustment is never
 overwritten. Tests cover device changes, user adjustments, silence, and
 outputs without writable volume. History can be cleared without deleting
 unrelated files, Insights includes daily word/session charts and an activity
-heatmap, and the Appearance section includes a live preview.
+heatmap, and the Appearance section includes a live preview. All nine waveform
+styles have distinct animated Canvas renderers; Edge Glow and Flying Ghost
+have dedicated animated indicators. The waveform and accent renderers remain
+inside the existing Notch surface and do not create additional windows.
 
 ## Compatibility and verification
 

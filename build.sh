@@ -739,6 +739,11 @@ cp Resources/com.sadoyo.app.fan-control.plist \
 cp Resources/Info.plist "$STAGE/Contents/Info.plist"
 mkdir -p "$STAGE/Contents/Resources/TalkifySounds"
 cp Resources/TalkifySounds/*.wav "$STAGE/Contents/Resources/TalkifySounds/"
+sound_count="$(find "$STAGE/Contents/Resources/TalkifySounds" -maxdepth 1 -type f -name "*.wav" | wc -l | tr -d " ")"
+if [[ "$sound_count" != "12" ]]; then
+    echo "✗ Expected 12 Talkify sound resources, found $sound_count" >&2
+    exit 1
+fi
 cp CHANGELOG.md "$STAGE/Contents/Resources/CHANGELOG.md"
 for lproj in Resources/*.lproj(N); do
     cp -R "$lproj" "$STAGE/Contents/Resources/"
