@@ -203,6 +203,10 @@ enum DefaultsKey {
     static let quitProtectionCloseExceptions = "quitProtectionCloseExceptions"
     static let quitProtectionCloseShowFeedback = "quitProtectionCloseShowFeedback"
     static let shelfEnabled = "shelfEnabled"
+    /// Talkify's master switch. The rest of the feature's preferences keep
+    /// the key strings Talkify stored them under (see Core/AppSettings.swift
+    /// in Services/Talkify), so a dictation setup carries over intact.
+    static let talkifyEnabled = "talkifyEnabled"
     static let shelfShortcutEnabled = "shelfShortcutEnabled"
     static let shelfShortcut = "shelfShortcut"            // GlobalShortcut storage value
     static let shelfShakeToOpen = "shelfShakeToOpen"

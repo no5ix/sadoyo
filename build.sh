@@ -618,6 +618,12 @@ if (( TEST )); then
         Sources/Vorssaint/Core/SecureInputSupport.swift
         Sources/Vorssaint/Core/AppIdentity.swift
         Sources/Vorssaint/Services/Notifier.swift
+        # Talkify: the ported feature layer and the Sadoyo adapters its tests
+        # compile against. NotchService and the island views already in the
+        # list reference the presentation carrier and the island's strings, so
+        # those two are part of the image for every suite, not only talkify's.
+        Sources/Vorssaint/Services/Talkify/TalkifyNotchPresentation.swift
+        Sources/Vorssaint/Core/TalkifyIslandStrings.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )
@@ -716,6 +722,36 @@ if [[ -n "$ADAPTIVE_SKIP" ]]; then
     cp "$ICON_TMP/actool.log" build/actool-failure.log 2>/dev/null || true
     echo "  adaptive icon skipped: $ADAPTIVE_SKIP (Dock falls back to AppIcon.icns)"
 fi
+# Talkify's HUD shaders, compiled into the Metal library SwiftUI reads as
+# ShaderLibrary.default. The Metal toolchain is a separate download on some
+# Command Line Tools installs, so a machine without one builds the app without
+# it: the dictation page then draws its quiet level meter, which needs no
+# shader, in place of the waveform (TalkifyShaders.areAvailable).
+echo "▸ Compiling Talkify's HUD shaders…"
+TALKIFY_SHADER_DIR="build/talkify-shaders"
+rm -rf "$TALKIFY_SHADER_DIR"; mkdir -p "$TALKIFY_SHADER_DIR"
+TALKIFY_METALLIB="build/TalkifyShaders.metallib"
+rm -f "$TALKIFY_METALLIB"
+TALKIFY_SHADER_FAILURE=""
+if xcrun -sdk macosx metal --version >/dev/null 2>&1 && [[ -d Resources/Talkify/Shaders ]]; then
+    for shader in Resources/Talkify/Shaders/*.metal(N); do
+        xcrun -sdk macosx metal -c -target air64-apple-macos26.0 \
+            -o "$TALKIFY_SHADER_DIR/${shader##*/}.air" "$shader" \
+            >"$TALKIFY_SHADER_DIR/metal.log" 2>&1 || TALKIFY_SHADER_FAILURE="$shader"
+        [[ -n "$TALKIFY_SHADER_FAILURE" ]] && break
+    done
+    if [[ -z "$TALKIFY_SHADER_FAILURE" ]] && \
+       xcrun -sdk macosx metallib "$TALKIFY_SHADER_DIR"/*.air -o "$TALKIFY_METALLIB" \
+           >>"$TALKIFY_SHADER_DIR/metal.log" 2>&1; then
+        echo "  shaders compiled -> default.metallib"
+    else
+        echo "  shaders skipped: $(tail -2 "$TALKIFY_SHADER_DIR/metal.log" 2>/dev/null | tr '\n' ' ')"
+        rm -f "$TALKIFY_METALLIB"
+    fi
+else
+    echo "  shaders skipped: Metal toolchain not installed"
+fi
+
 echo "▸ Assembling and signing bundle…"
 STAGE_TMP="$(mktemp -d)"
 STAGE="$STAGE_TMP/$APP_NAME.app"
@@ -734,6 +770,17 @@ cp CHANGELOG.md "$STAGE/Contents/Resources/CHANGELOG.md"
 for lproj in Resources/*.lproj(N); do
     cp -R "$lproj" "$STAGE/Contents/Resources/"
 done
+# Talkify's session sounds, under the names the sound set's raw values build
+# (Begin, End, Paste per set), and the license note that travels with them.
+# The Metal library SwiftUI's ShaderLibrary.default reads, when it compiled.
+if [[ -d Resources/Talkify/Sounds ]]; then
+    mkdir -p "$STAGE/Contents/Resources/Talkify/Sounds"
+    cp Resources/Talkify/Sounds/*.wav Resources/Talkify/Sounds/LICENSE-SOUNDS.txt \
+        "$STAGE/Contents/Resources/Talkify/Sounds/"
+fi
+if [[ -f "$TALKIFY_METALLIB" ]]; then
+    cp "$TALKIFY_METALLIB" "$STAGE/Contents/Resources/default.metallib"
+fi
 if (( DEV )); then
     # A distinct identity so the Developer build installs and runs next to the
     # official app, with its own permissions, preferences and login item.

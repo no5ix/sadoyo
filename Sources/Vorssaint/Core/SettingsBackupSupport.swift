@@ -76,6 +76,21 @@ enum SettingsBackupSupport {
     static let unregisteredPreferenceKeys: Set<String> = [
         DefaultsKey.autoQuitEnabled,
         DefaultsKey.shelfEnabled,
+        DefaultsKey.talkifyEnabled,
+        // Talkify's own preferences keep the key strings Talkify stored them under,
+        // so a dictation setup a person built elsewhere is their setup here. None of
+        // them is registered with register(defaults:) - absence means the built-in
+        // behaviour - so the exporter only sees them when they are named here.
+        // The list is Sources/Vorssaint/Talkify/Core/AppSettings.swift's Keys, less
+        // Sparkle's SUHasLaunchedBefore, which this app does not use.
+        "dictationSoundSet", "dictationSoundsEnabled", "duckOtherAudioWhileDictating", "dictationSoundVolume",
+        "hudVoiceVisual", "hudWaveformStyle", "hudRevealStyle", "hudLongDraftStyle",
+        "hudGlowPalette", "hudGlowCenter", "hudFlyingGhostShowsDraft", "hudScale",
+        "readAloudVoice", "readAloudTranslates", "dictationTriggerBinding", "readAloudBinding",
+        "recognitionLocale", "recognitionLocaleSecondary", "dictationTriggerBindingSecondary", "dictationTriggerBindingTranslate",
+        "translationTargetLanguage", "transcriptDestination", "transcriptFolder", "dictationInsertionDestination",
+        "hudClearsMenuBar", "dictationHistoryEnabled", "dictationHistoryFolder", "dictationPromptShapingEnabled",
+        "dictationPromptShapingPrompt", "dictationShapingPrompts",
         DefaultsKey.finderCutPasteEnabled,
         DefaultsKey.textSnippets,
         DefaultsKey.radialMenuItems,

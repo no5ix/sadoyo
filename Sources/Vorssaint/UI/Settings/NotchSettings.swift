@@ -554,6 +554,10 @@ struct NotchSettings: View {
                 .toggleStyle(TrailingSwitchToggleStyle())
         case .splash:
             NotchSplashSettingsControls()
+        case .dictation:
+            // Talkify has its own settings page; the island offers no toggles
+            // for a session the user starts with a key.
+            EmptyView()
                 .toggleStyle(TrailingSwitchToggleStyle())
         case .mixer, .system, .tools:
             EmptyView()
@@ -895,6 +899,9 @@ struct NotchSettings: View {
         case .agents: return .notchAgents
         case .watch: return .notchWatch
         case .splash: return .notchSplash
+        // A dictation session is drawn by the island itself, and gated by
+        // Talkify's own switch, not by a hub feature.
+        case .dictation: return .notch
         }
     }
 

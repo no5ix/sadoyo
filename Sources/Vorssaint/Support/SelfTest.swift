@@ -3,6 +3,7 @@
 
 import AppKit
 import IOKit.pwr_mgt
+import SwiftUI
 
 /// Quick subsystem check, run with `Vorssaint --selftest`.
 /// Core capabilities fail the test; hardware-dependent readings only warn.
@@ -149,6 +150,34 @@ enum SelfTest {
             }
         } else {
             failures.append("menu bar glyph representations")
+        }
+
+        // A Talkify session holds the island as a lease: the session that took
+        // it can resize it and give it back, and a callback from a session that
+        // has already ended answers to nobody. A real session needs the
+        // microphone, Accessibility and a key held down, none of which a
+        // selftest may take, so what is checked here is the lease itself, with
+        // a page that draws nothing, on an island that is already drawing.
+        // The island's state is main-actor state; this runs on the main thread
+        // before the run loop, which is what assumeIsolated stands for.
+        if #available(macOS 26.0, *) {
+            MainActor.assumeIsolated {
+                let island = NotchService.shared
+                let lease = TalkifyPresentation(kind: .dictation, page: AnyView(EmptyView()))
+                if island.running, island.hasIslandWindow(on: CGMainDisplayID()),
+                   island.presentTalkify(lease, takeFocus: false) {
+                    if !island.isTalkifyVisible(id: lease.id) {
+                        failures.append("talkify lease not visible")
+                    }
+                    island.updateTalkifyHeight(id: lease.id, height: 96)
+                    island.removeTalkify(id: lease.id)
+                    if island.isTalkifyVisible(id: lease.id) {
+                        failures.append("talkify lease outlived its release")
+                    }
+                } else {
+                    warnings.append("talkify lease unexercised: no island window to present into")
+                }
+            }
         }
 
         for warning in warnings {

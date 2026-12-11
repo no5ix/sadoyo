@@ -7,7 +7,7 @@ import Foundation
 import CoreGraphics
 
 enum NotchModule: String, CaseIterable, Identifiable {
-    case controls, mixer, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, watch, splash
+    case controls, mixer, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, watch, splash, dictation
     var id: String { rawValue }
 
     var symbol: String {
@@ -33,6 +33,8 @@ enum NotchModule: String, CaseIterable, Identifiable {
         case .watch: return "eye"
         // Four readings of a local server, in a row: a gauge of the work.
         case .splash: return "gauge.with.dots.needle.bottom.50percent"
+        // A dictation session: the microphone, speaking.
+        case .dictation: return "mic.fill"
         }
     }
 
@@ -56,6 +58,9 @@ enum NotchModule: String, CaseIterable, Identifiable {
         case .agents: return "g"
         case .watch: return "o"
         case .splash: return "l"
+        // Never reached: the page is opened by a dictation session, and a
+        // page that is not in the island list has no key of its own.
+        case .dictation: return "j"
         }
     }
 
@@ -80,6 +85,11 @@ enum NotchModule: String, CaseIterable, Identifiable {
         case .agents: return AppFeature.notchAgents.isAvailable(in: defaults)
         case .watch: return AppFeature.notchWatch.isAvailable(in: defaults)
         case .splash: return AppFeature.notchSplash.isAvailable(in: defaults)
+        // Talkify's session page. It is never a section a person adds: the
+        // island opens on it while a session holds the presentation, and it
+        // is gone the moment the session ends, so it joins no module list,
+        // no section grid, no dashboard and no shortcut.
+        case .dictation: return false
         case .system:
             return [.monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork,
                     .monitorDisk, .monitorPower, .fanControl, .connectedDevices].contains { (feature: AppFeature) in
@@ -3328,7 +3338,7 @@ struct NotchGeometry: Equatable {
                               musicShowsVolume: Bool = false,
                               musicExtraHeight: CGFloat = 0,
                               fileMediaHeight: CGFloat? = nil, systemCards: Int = 6, toolCount: Int? = 8,
-                              capturePreviewHeight: CGFloat? = nil,
+                              capturePreviewHeight: CGFloat? = nil, talkifyHeight: CGFloat? = nil,
                               timerHasSession: Bool = false, timerMode: NotchTimerMode = .timer,
                               agentsHeight: CGFloat? = nil,
                               content: NotchPageContent = .empty) -> CGFloat {
@@ -3340,6 +3350,10 @@ struct NotchGeometry: Equatable {
         // A surface that has measured itself keeps that height.
         if module == .files && !detail, let fileMediaHeight { return max(0, fileMediaHeight) }
         if module == .captures && !detail, let capturePreviewHeight { return max(0, capturePreviewHeight) + 4 }
+        // A dictation page is as tall as the draft it is drawing, and no
+        // taller: the island grows with the words and closes back to the
+        // strip when they are done.
+        if module == .dictation && !detail, let talkifyHeight { return max(0, talkifyHeight) + 4 }
         switch module {
         case .controls:
             // The levels sit in the top row; only playback, the shortcuts and
@@ -3377,12 +3391,13 @@ struct NotchGeometry: Equatable {
     /// gives a short island, not a page of empty space.
     func minimumContentHeight(module: NotchModule, detail: Bool = false, panel: Bool = false,
                               detailHeight: CGFloat? = nil, fileMediaHeight: CGFloat? = nil,
-                              capturePreviewHeight: CGFloat? = nil,
+                              capturePreviewHeight: CGFloat? = nil, talkifyHeight: CGFloat? = nil,
                               content: NotchPageContent = .empty) -> CGFloat {
         if detail, !panel, detailHeight != nil { return 0 }
         if detail || panel { return pageBudget }
         if module == .files && !detail, fileMediaHeight != nil { return 0 }
         if module == .captures && !detail, capturePreviewHeight != nil { return 0 }
+        if module == .dictation && !detail, talkifyHeight != nil { return 0 }
         return NotchPageFloor.contentHeight(module: module, items: content)
     }
 
@@ -3396,7 +3411,7 @@ struct NotchGeometry: Equatable {
                       musicShowsVolume: Bool = false,
                       musicExtraHeight: CGFloat = 0,
                       fileMediaHeight: CGFloat? = nil, systemCards: Int = 6, toolCount: Int? = 8,
-                      capturePreviewHeight: CGFloat? = nil,
+                      capturePreviewHeight: CGFloat? = nil, talkifyHeight: CGFloat? = nil,
                       timerHasSession: Bool = false, timerMode: NotchTimerMode = .timer,
                       agentsHeight: CGFloat? = nil,
                       content: NotchPageContent = .empty) -> CGSize {

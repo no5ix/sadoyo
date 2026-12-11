@@ -186,6 +186,11 @@ enum NotchNaturalContent {
             return NotchLayout.cameraPreviewHeight(width: width)
         case .watch:
             return NotchLayout.watchPageHeight
+        // A dictation page is the draft it is drawing, measured by the page
+        // itself; NotchSupport takes that measurement before this switch, so
+        // what is left here is a page with no words measured yet.
+        case .dictation:
+            return NotchLayout.emptyHeight
         case .splash:
             // A session that is reading draws the card and nothing above it.
             // A reading at rest sets the interval it will read at above the
@@ -228,6 +233,7 @@ enum NotchPageFloor {
         case .camera: NotchLayout.cameraMinimumHeight
         case .watch: NotchLayout.watchPageHeight
         case .splash: NotchSplashLayout.pageMinimumHeight
+        case .dictation: 0
         case .scratchpad: NotchLayout.scratchpadPageHeight
         case .music: NotchLayout.musicPlayerHeight(band: 0, playing: false)
         case .controls, .timer, .agents: 0

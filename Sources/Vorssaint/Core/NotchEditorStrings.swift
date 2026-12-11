@@ -96,6 +96,8 @@ struct NotchEditorStrings {
         case .agents: return agentsSummary
         case .watch: return watchSummary
         case .splash: return splashSummary
+        // Not offered in the editor; named by the session itself.
+        case .dictation: return TalkifyIslandStrings.text(L10n.shared.language).pageName
         }
     }
 }

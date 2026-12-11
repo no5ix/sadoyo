@@ -174,6 +174,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // One binding per feature: only available features are touched, so a
         // feature switched off in the hub never even instantiates here.
         FeatureRuntime.shared.syncAtLaunch()
+        // Talkify is one decision, made here: the coordinator reads the
+        // platform, the island and the switch, and starts (or does not start)
+        // the services that watch the keyboard and the microphone. Nothing
+        // else in the app starts a piece of it.
+        TalkifyCoordinator.shared.start()
         // Splash Dashboard is a persistent monitoring preference: resume its
         // local status reader on every app launch when the feature is enabled.
         if NotchSplashSupport.isEnabled() {
@@ -320,6 +325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     func applicationWillTerminate(_ notification: Notification) {
         isTerminating = true
         CommandBarService.shared.restoreBorrowedInputSource()
+        TalkifyCoordinator.shared.shutdown()
         if AppFeature.notch.isAvailable { NotchService.shared.stop(restoreCapture: false) }
         // Quitting properly means the start worked, whenever it happened.
         endStartupWatch()

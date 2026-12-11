@@ -609,6 +609,14 @@ struct NotchView: View {
             case .agents: NotchAgentsView(size: pageSize)
             case .watch: NotchWatchView(size: pageSize)
             case .splash: NotchSplashView(size: pageSize)
+            case .dictation:
+                if let session = service.talkify {
+                    session.page
+                        .frame(maxWidth: .infinity)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                            service.updateTalkifyHeight(id: session.id, height: $0)
+                        }
+                }
             }
         }
     }
@@ -845,6 +853,7 @@ extension NotchModule: PanelOrderItem {
         case .agents: return FeatureStrings.notchAgents(language).title
         case .watch: return FeatureStrings.notchWatch(language).title
         case .splash: return FeatureStrings.notchSplash(language).title
+        case .dictation: return TalkifyIslandStrings.text(language).pageName
         }
     }
 }

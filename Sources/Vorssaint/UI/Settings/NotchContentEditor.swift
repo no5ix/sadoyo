@@ -181,6 +181,9 @@ struct NotchPagePreview: View {
         // A dashboard with no session reads nothing: the preview shows the
         // page as it stands before Start, with its own ruler.
         case .splash: NotchSplashView(size: size)
+        // A dictation page is a session, not a layout: it has no page to
+        // preview before one is running, and it is not in the editor's list.
+        case .dictation: EmptyView()
         }
     }
 
@@ -410,6 +413,7 @@ extension NotchModule {
         case .agents: return Color(red: 0.85, green: 0.47, blue: 0.34)
         case .watch: return .purple
         case .splash: return .mint
+        case .dictation: return .white
         }
     }
 

@@ -212,6 +212,12 @@ final class NotchService: ObservableObject {
     /// reach the app in front instead.
     @Published private(set) var panelIsKey = false
     @Published private var captureContentHeight: CGFloat?
+    /// The Talkify session holding the island, and the height its page
+    /// measured. The session is a lease: it is taken by an id, updated by
+    /// that id, and given back by that id, so a callback from a session
+    /// that already ended can neither update the island nor close it.
+    @Published private(set) var talkify: TalkifyPresentation?
+    private var talkifyContentHeight: CGFloat?
     /// The height the detail on screen measures, so the island is as tall as
     /// the reading it shows: no empty page under a short detail, and no last
     /// row cut off above a long one, which scrolls instead. A new detail starts
@@ -1341,7 +1347,7 @@ final class NotchService: ObservableObject {
                       height: pageResolution(in: geometry, module: module, detail: false, panel: false,
                                              detailHeight: nil, musicExtraHeight: 0, fileMediaHeight: nil,
                                              toolCount: QuickLauncherService.shared.visibleItems.count,
-                                             capturePreviewHeight: nil).surfaceHeight)
+                                             capturePreviewHeight: nil, talkifyHeight: nil).surfaceHeight)
     }
 
     /// The island around a previewed section, with the top row its page has.
@@ -1383,7 +1389,8 @@ final class NotchService: ObservableObject {
                                   ? NotchFileToolsService.shared.mediaContentHeight : nil,
                               toolCount: launcher.isEditing || launcher.activeUtility != nil
                                   ? nil : launcher.visibleItems.count,
-                              capturePreviewHeight: captureContent == nil ? nil : captureContentHeight)
+                              capturePreviewHeight: captureContent == nil ? nil : captureContentHeight,
+                              talkifyHeight: talkify == nil ? nil : talkifyContentHeight)
     }
 
     /// The one page's measure, chrome and limit, at one geometry. The size and
@@ -1391,7 +1398,8 @@ final class NotchService: ObservableObject {
     /// disagree about what the display allows.
     private func pageResolution(in geometry: NotchGeometry, module: NotchModule, detail: Bool, panel: Bool,
                                 detailHeight: CGFloat?, musicExtraHeight: CGFloat, fileMediaHeight: CGFloat?,
-                                toolCount: Int?, capturePreviewHeight: CGFloat?) -> NotchSurfaceHeight {
+                                toolCount: Int?, capturePreviewHeight: CGFloat?,
+                                talkifyHeight: CGFloat?) -> NotchSurfaceHeight {
         let controls = NotchSupport.controls()
         let sliders = controls.filter(\.isLevel).count
         let shortcuts = controls.filter { !$0.isLevel && $0 != .music }.count
@@ -1407,6 +1415,7 @@ final class NotchService: ObservableObject {
                                                     systemCards: content.systemCards,
                                                     toolCount: toolCount,
                                                     capturePreviewHeight: capturePreviewHeight,
+                                                    talkifyHeight: talkifyHeight,
                                                     timerHasSession: NotchTimerService.shared.session.hasSession,
                                                     timerMode: NotchTimerService.shared.session.hasSession
                                                         ? NotchTimerService.shared.session.mode : NotchTimerSupport.savedMode(),
@@ -1419,6 +1428,7 @@ final class NotchService: ObservableObject {
                                                                                          detailHeight: detailHeight,
                                                                                          fileMediaHeight: fileMediaHeight,
                                                                                          capturePreviewHeight: capturePreviewHeight,
+                                                                                         talkifyHeight: talkifyHeight,
                                                                                          content: content))
     }
 
@@ -1934,7 +1944,15 @@ final class NotchService: ObservableObject {
     }
 
     private func refreshModules() {
-        let updated = NotchSupport.modules()
+        var updated = NotchSupport.modules()
+        // A dictation session is a page the session presents, never a section
+        // in a list: the module is unavailable everywhere a list is built (the
+        // island's configuration, the dashboard, the sections, the Command
+        // Bar, the content editor), and it joins the modules only for as long
+        // as a session holds the island. It has to be a module while a session
+        // runs because the island selects the page it is showing, and sizes
+        // itself to the module it selected.
+        if talkify != nil, !updated.contains(.dictation) { updated.append(.dictation) }
         if modules != updated { modules = updated }
         let selection = modules.contains(selected) ? selected : modules.first ?? .controls
         if selected != selection { selected = selection }
@@ -2138,6 +2156,11 @@ final class NotchService: ObservableObject {
               appPanel: Bool = false, metric: MetricDetailKind? = nil, feedback: Bool = true, sections: Bool = false,
               wholeDashboard: Bool = false, on display: CGDirectDisplayID? = nil) {
         guard NotchSupport.isEnabled(), !suspended else { return }
+        // While a Talkify session holds the island, an opening request from
+        // anywhere else is answered where it was made: the services behind
+        // it keep their state, and the island keeps the session. A request
+        // is not queued, so nothing stale is restored when the session ends.
+        if talkify != nil, module != .dictation { return }
         // The capture controls cover the open page and hold collapsing off, so
         // an island opened now would wait behind them and open by itself once
         // they end. Like a click on the closed island, opening expands them.
@@ -3469,7 +3492,89 @@ final class NotchService: ObservableObject {
     }
 
     private var noticeCanPresent: Bool {
-        !expanded && !dragPlaceholder && captureControls == nil
+        !expanded && !dragPlaceholder && captureControls == nil && talkify == nil
+    }
+
+
+    /// Takes the island for a Talkify session, as a capture preview takes it:
+    /// the page opens on the display that asked for it, the island's own state
+    /// stays as it was, and the session is named by its id.
+    ///
+    /// `false` means the island will not take presentations at all (it is off,
+    /// hidden, or suspended), and the caller must treat the session as
+    /// presentation-less rather than retry: the words keep working without a
+    /// page, exactly as they do on a display that carries no island.
+    @discardableResult
+    func presentTalkify(_ presentation: TalkifyPresentation, takeFocus: Bool,
+                        on display: CGDirectDisplayID? = nil) -> Bool {
+        guard acceptsSystemFeedback, NotchSupport.isEnabled() else { return false }
+        let keepOpen = expanded && pinned
+        talkify = presentation
+        talkifyContentHeight = nil
+        openTalkifyPage(pinned: keepOpen, takeFocus: takeFocus, on: display)
+        return true
+    }
+
+    /// The height the session's page measured, accepted only from the session
+    /// on screen, so a page that has been replaced cannot resize the island.
+    func updateTalkifyHeight(id: UUID, height: CGFloat) {
+        guard talkify?.id == id, height.isFinite, height > 0, talkifyContentHeight != height else { return }
+        talkifyContentHeight = height
+        refreshPresentation()
+    }
+
+    /// Whether this session's page is what the island is drawing.
+    func isTalkifyVisible(id: UUID) -> Bool {
+        acceptsSystemFeedback && expanded && selected == .dictation
+            && !showingAppPanel && !showingSections && !showingCommandBar && selectedMetric == nil
+            && talkify?.id == id
+    }
+
+    /// Gives the island back, and only to the matching session. A release from
+    /// a session that already lost the island does nothing at all, so a late
+    /// callback can never close a page a newer session has opened.
+    func removeTalkify(id: UUID) {
+        guard talkify?.id == id else { return }
+        talkify = nil
+        talkifyContentHeight = nil
+        // The page is gone, so the module it needed goes too and the selection
+        // falls back to a section that is still there.
+        refreshModules()
+        if expanded, selected == .dictation {
+            if pinned { refreshPresentation() }
+            else { collapse() }
+        }
+    }
+
+    /// The island's dictation page, opened on a session's behalf. The page
+/// is a session's page and not a section the user chose, so it is not the
+/// dashboard's to reopen and no other section steps it aside.
+    private func openTalkifyPage(pinned: Bool, takeFocus: Bool, on display: CGDirectDisplayID?) {
+        if let asked = destinationDisplay(display) {
+            _ = expansion.asking(toOpen: asked)
+            mirrors[asked]?.hover.open()
+            if asked == displayID { hoverState.open() }
+        }
+        let surface = expansionHost
+        surface?.panel.acceptsKeyFocus = takeFocus
+        hoverWork?.cancel()
+        if !expanded {
+            detailHasPage = false
+            showsKeyboardFocus = false
+            removeHoverExitMonitors()
+        }
+        mutatePresentation(transitionContent: expanded ? .replace : .reveal) {
+            showingCommandBar = false
+            showingAppPanel = false
+            showingSections = false
+            dashboardRequested = false
+            selected = .dictation
+            selectedMetric = nil
+            peeking = false
+            openedByHover = false
+            if pinned { self.pinned = true }
+            expanded = true
+        }
     }
 
     func presentCapture(id: UUID, content: AnyView, actions: AnyView? = nil, height: CGFloat,
@@ -3477,7 +3582,9 @@ final class NotchService: ObservableObject {
                         fallback: @escaping () -> Void,
                         close: @escaping () -> Void, dismiss: @escaping () -> Void,
                         hover: @escaping (Bool) -> Void) -> Bool {
-        guard acceptsSystemFeedback, NotchSupport.routes(.capture) else { return false }
+        // A dictation session owns the island: a capture preview does not
+        // take the page out from under the words being spoken.
+        guard acceptsSystemFeedback, NotchSupport.routes(.capture), talkify == nil else { return false }
         let keepOpen = expanded && pinned
         captureID = id
         captureContentHeight = height
