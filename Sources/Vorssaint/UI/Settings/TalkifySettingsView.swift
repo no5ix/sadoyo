@@ -256,7 +256,8 @@ struct TalkifySettingsView: View {
                         editingPromptID = settings.selectedShapingPromptID
                         isPromptEditorPresented = true
                     }
-                    .disabled(settings.shapingPrompts.first { $0.id == settings.selectedShapingPromptID } == nil)
+                    .disabled(!TalkifyRuntime.canEnable
+                        || settings.shapingPrompts.first { $0.id == settings.selectedShapingPromptID } == nil)
                     Button("Add Prompt") {
                         let prompt = TalkifyShapingPrompt(
                             id: UUID().uuidString,
@@ -271,10 +272,12 @@ struct TalkifySettingsView: View {
                         editingPromptID = prompt.id
                         isPromptEditorPresented = true
                     }
+                    .disabled(!TalkifyRuntime.canEnable)
                     Button("Restore Defaults") {
                         settings.shapingPrompts = TalkifyShapingPrompt.defaults
                         settings.selectedShapingPromptID = TalkifyShapingPrompt.defaults.first?.id ?? ""
                     }
+                    .disabled(!TalkifyRuntime.canEnable)
                 }
                 Text("Prompt Shaping uses Apple's on-device model. If the model is unavailable or a request times out, Talkify inserts the original transcript unchanged.")
                     .font(.footnote)
