@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 #if canImport(FoundationModels)
+import Combine
 import Foundation
 
 /// Runs one independent file-transcription job and writes its result without

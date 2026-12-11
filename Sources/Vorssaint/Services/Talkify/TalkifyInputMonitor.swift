@@ -3,8 +3,8 @@
 
 import AppKit
 
-/// Supported hold-to-dictate triggers. Fn remains the default to avoid changing
-/// existing keyboard behavior when Talkify is first enabled.
+/// Supported hold-to-dictate triggers. Fn is the default so enabling Talkify
+/// does not silently change an existing keyboard shortcut.
 enum TalkifyTriggerKey: String, CaseIterable, Identifiable {
     case fn
     case rightOption
@@ -13,6 +13,7 @@ enum TalkifyTriggerKey: String, CaseIterable, Identifiable {
     case f7
 
     var id: String { rawValue }
+
     var title: String {
         switch self {
         case .fn: "Fn"
@@ -22,6 +23,7 @@ enum TalkifyTriggerKey: String, CaseIterable, Identifiable {
         case .f7: "F7"
         }
     }
+
     var keyCode: UInt16 {
         switch self {
         case .fn: 63
@@ -31,6 +33,7 @@ enum TalkifyTriggerKey: String, CaseIterable, Identifiable {
         case .f7: 98
         }
     }
+
     var modifier: NSEvent.ModifierFlags? {
         switch self {
         case .fn: .function
@@ -41,9 +44,9 @@ enum TalkifyTriggerKey: String, CaseIterable, Identifiable {
     }
 }
 
-/// Observes the Fn modifier and Escape without installing a competing CGEvent
-/// tap or swallowing events. This keeps Talkify's default hold-to-dictate
-/// gesture separate from SADOYO's mouse/trackpad event-tap owners.
+/// Observes the configured trigger and Escape without installing a competing
+/// CGEvent tap or swallowing events. This keeps Talkify separate from SADOYO's
+/// mouse/trackpad event-tap owners.
 @MainActor
 final class TalkifyInputMonitor {
     enum Event {
@@ -56,14 +59,15 @@ final class TalkifyInputMonitor {
 
     private var globalMonitor: Any?
     private var localMonitor: Any?
-    private var triggerKey: TalkifyTriggerKey = .fn\n    private var triggerIsDown = false
+    private var triggerKey: TalkifyTriggerKey = .fn
+    private var triggerIsDown = false
 
-    func start() {
+    func start(triggerKey: TalkifyTriggerKey = .fn) {
         guard globalMonitor == nil, localMonitor == nil else { return }
-        let mask: NSEvent.EventTypeMask = [.flagsChanged, .keyDown]
+        self.triggerKey = triggerKey
+        let mask: NSEvent.EventTypeMask = [.flagsChanged, .keyDown, .keyUp]
 
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
-            // AppKit delivers global-monitor callbacks on the main thread.
             MainActor.assumeIsolated {
                 self?.consume(event)
             }
@@ -74,29 +78,41 @@ final class TalkifyInputMonitor {
         }
     }
 
+    func updateTriggerKey(_ key: TalkifyTriggerKey) {
+        stop()
+        start(triggerKey: key)
+    }
+
     func stop() {
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         globalMonitor = nil
         localMonitor = nil
-        if functionKeyIsDown {
-            functionKeyIsDown = false
+        if triggerIsDown {
+            triggerIsDown = false
             onEvent?(.triggerReleased)
         }
     }
 
-    func updateTriggerKey(_ key: TalkifyTriggerKey) {\n        stop()\n        start(triggerKey: key)\n    }\n\n    private func updateTrigger(_ isDown: Bool) {\n        guard isDown != triggerIsDown else { return }\n        triggerIsDown = isDown\n        onEvent?(isDown ? .triggerPressed : .triggerReleased)\n    }\n\n    private func consume(_ event: NSEvent) {
+    private func updateTrigger(_ isDown: Bool) {
+        guard isDown != triggerIsDown else { return }
+        triggerIsDown = isDown
+        onEvent?(isDown ? .triggerPressed : .triggerReleased)
+    }
+
+    private func consume(_ event: NSEvent) {
         switch event.type {
         case .flagsChanged:
-            guard triggerKey.modifier != nil, event.keyCode == triggerKey.keyCode else { return }
-            updateTrigger(event.modifierFlags.contains(triggerKey.modifier!))
+            guard let modifier = triggerKey.modifier,
+                  event.keyCode == triggerKey.keyCode else { return }
+            updateTrigger(event.modifierFlags.contains(modifier))
         case .keyDown:
-            // Escape is observed, never swallowed. Outside an active dictation
-            // session the reducer ignores it, so other apps retain normal input.
             if event.keyCode == 53 && !event.isARepeat {
                 onEvent?(.escapePressed)
             }
-            if triggerKey.modifier == nil, event.keyCode == triggerKey.keyCode, !event.isARepeat {
+            if triggerKey.modifier == nil,
+               event.keyCode == triggerKey.keyCode,
+               !event.isARepeat {
                 updateTrigger(true)
             }
         case .keyUp:
