@@ -15,6 +15,7 @@ final class TalkifyDirectDictationController {
     private let speechService: TalkifySpeechRecognitionService
     private let insertionService: TalkifyTextInsertionService
     private let locale: Locale
+    private let clock = ContinuousClock()
     private let settings: TalkifySettings
     private let inputMonitor = TalkifyInputMonitor()
 
@@ -48,11 +49,37 @@ final class TalkifyDirectDictationController {
         inputMonitor.start()
     }
 
-    func stop() {
+    /// Stops accepting new gestures. If finalization is already in flight,
+    /// let it finish and deliver its finalized text before shutting down the
+    /// speech service; otherwise cancel the active recognition session.
+    func stop() async {
+        inputMonitor.onEvent = nil
+        inputMonitor.stop()
+        stopNoSpeechTimer()
+
+        if let finishTask {
+            await finishTask.value
+        } else {
+            startTask?.cancel()
+            if let startTask { await startTask.value }
+            await speechService.cancel()
+        }
+        if let cancellationTask {
+            await cancellationTask.value
+        }
+
+        if let activeSessionID {
+            NotchService.shared.releaseTalkifyPresentation(sessionID: activeSessionID)
+            clearSession(activeSessionID)
+        }
+    }
+
+    /// Non-blocking termination path for NSApplicationDelegate. Normal feature
+    /// disablement uses the async stop() path above.
+    func terminate() {
         inputMonitor.onEvent = nil
         inputMonitor.stop()
         startTask?.cancel()
-        finishTask?.cancel()
         noSpeechTask?.cancel()
         if let activeSessionID {
             NotchService.shared.releaseTalkifyPresentation(sessionID: activeSessionID)
@@ -64,9 +91,9 @@ final class TalkifyDirectDictationController {
     private func handle(_ event: TalkifyInputMonitor.Event) {
         switch event {
         case .triggerPressed:
-            send(.triggerPressed(now: .now))
+            send(.triggerPressed(now: clock.now))
         case .triggerReleased:
-            send(.triggerReleased(now: .now))
+            send(.triggerReleased(now: clock.now))
         case .escapePressed:
             send(.escapePressed)
         }
@@ -167,7 +194,7 @@ final class TalkifyDirectDictationController {
                 await MainActor.run { [weak self] in
                     guard let self, self.activeSessionID == sessionID else { return }
                     self.startTask = nil
-                    self.send(.recognitionStarted(now: .now))
+                    self.send(.recognitionStarted(now: self.clock.now))
                 }
             } catch {
                 let wasCancelled = Task.isCancelled
@@ -267,6 +294,7 @@ final class TalkifyDirectDictationController {
         volatileText = ""
         startTask = nil
         finishTask = nil
+        cancellationTask = nil
         stopNoSpeechTimer()
     }
 

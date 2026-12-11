@@ -106,7 +106,7 @@ final class TalkifyCoordinator: ObservableObject {
 
     func terminate() {
         if #available(macOS 26.0, *) {
-            dictationController?.stop()
+            dictationController?.terminate()
             dictationController = nil
             if let speechService {
                 Task { await speechService.shutDown() }
@@ -117,7 +117,9 @@ final class TalkifyCoordinator: ObservableObject {
 
     private func disable() async {
         if #available(macOS 26.0, *) {
-            dictationController?.stop()
+            if let dictationController {
+                await dictationController.stop()
+            }
             dictationController = nil
             if let speechService {
                 await speechService.shutDown()
