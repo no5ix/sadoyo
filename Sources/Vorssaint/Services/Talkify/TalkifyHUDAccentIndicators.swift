@@ -9,11 +9,14 @@ import SwiftUI
 struct TalkifyEdgeGlowIndicator: View {
     let color: Color
     let level: Double
+    let sessionID: UUID
+    @State private var sessionStartedAt = Date.now
 
     var body: some View {
         GeometryReader { proxy in
             TimelineView(.animation) { timeline in
                 let time = timeline.date.timeIntervalSinceReferenceDate
+                let elapsed = timeline.date.timeIntervalSince(sessionStartedAt)
                 let phase = (sin(time * 0.42) + 1) / 2
                 let size = proxy.size
                 let origin = CGPoint(
@@ -52,8 +55,21 @@ struct TalkifyEdgeGlowIndicator: View {
                         )
                     )
                 }
+                .layerEffect(
+                    ShaderLibrary.ripple(
+                        .float2(CGPoint(x: size.width * 0.5, y: size.height)),
+                        .float(Float(elapsed)),
+                        .float(3),
+                        .float(6),
+                        .float(6),
+                        .float(1200)
+                    ),
+                    maxSampleOffset: CGSize(width: 4, height: 4),
+                    isEnabled: elapsed > 0 && elapsed < 1.2
+                )
             }
         }
+        .onChange(of: sessionID) { _, _ in sessionStartedAt = .now }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
