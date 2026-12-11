@@ -524,6 +524,13 @@ final class TalkifyDirectDictationController {
             phase: latched ? .latched : .listening
         )
         snapshot.caption = sessionShapingPrompt.map { "Prompt: \($0.name)" }
+        snapshot.voiceVisual = settings.voiceVisual
+        snapshot.waveformStyle = settings.waveformStyle
+        snapshot.longDraftStyle = settings.longDraftStyle
+        snapshot.hudPalette = settings.hudPalette
+        snapshot.hudShowsTranscript = settings.hudShowsTranscript
+        snapshot.hudScale = settings.hudScale
+        snapshot.flyingGhostShowsDraft = settings.flyingGhostShowsDraft
         guard NotchService.shared.acquireTalkifyPresentation(sessionID: sessionID) else {
             send(.recognitionFailed(wasCancelled: false))
             return
