@@ -10,6 +10,8 @@ struct TalkifyMetalParticleCloud: View {
     let progress: Float
     let center: CGPoint
 
+    static func warmUp() { TalkifyParticleRenderer.warmUp() }
+
     var body: some View {
         ParticleCloudSurface(progress: progress, center: center)
             .allowsHitTesting(false)
@@ -86,6 +88,8 @@ private final class TalkifyParticleRenderer: NSObject, MTKViewDelegate {
     private let pipeline: Pipeline?
     var progress: Float = 0
     var center = CGPoint(x: 0.5, y: 0.5)
+
+    static func warmUp() { _ = sharedPipeline }
 
     override init() {
         device = Self.sharedDevice
