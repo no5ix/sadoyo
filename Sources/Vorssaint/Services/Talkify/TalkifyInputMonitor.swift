@@ -150,8 +150,6 @@ enum TalkifyMouseTrigger: String, CaseIterable, Identifiable {
     case button30
     case button31
     case button32
-    case button33
-    case button34
 
     var id: String { rawValue }
     var title: String {
@@ -187,8 +185,6 @@ enum TalkifyMouseTrigger: String, CaseIterable, Identifiable {
         case .button30: "Mouse Button 30"
         case .button31: "Mouse Button 31"
         case .button32: "Mouse Button 32"
-        case .button33: "Mouse Button 33"
-        case .button34: "Mouse Button 34"
         }
     }
     var buttonNumber: Int64? {
@@ -224,8 +220,6 @@ enum TalkifyMouseTrigger: String, CaseIterable, Identifiable {
         case .button30: 29
         case .button31: 30
         case .button32: 31
-        case .button33: 32
-        case .button34: 33
         }
     }
 }
