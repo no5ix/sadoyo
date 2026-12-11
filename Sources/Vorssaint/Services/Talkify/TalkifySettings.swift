@@ -33,6 +33,10 @@ final class TalkifySettings: ObservableObject {
         static let hudShowsTranscript = "talkify.hudShowsTranscript"
         static let hudScale = "talkify.hudScale"
         static let hudPalette = "talkify.hudPalette"
+        static let voiceVisual = "talkify.voiceVisual"
+        static let waveformStyle = "talkify.waveformStyle"
+        static let longDraftStyle = "talkify.longDraftStyle"
+        static let flyingGhostShowsDraft = "talkify.flyingGhostShowsDraft"
         static let triggerKey = "talkify.triggerKey"
         static let mouseTrigger = "talkify.mouseTrigger"
         static let secondaryTriggerKey = "talkify.secondaryTriggerKey"
@@ -193,6 +197,22 @@ final class TalkifySettings: ObservableObject {
         didSet { defaults.set(hudPalette.rawValue, forKey: Key.hudPalette) }
     }
 
+    @Published var voiceVisual: TalkifyVoiceVisualStyle {
+        didSet { defaults.set(voiceVisual.rawValue, forKey: Key.voiceVisual) }
+    }
+
+    @Published var waveformStyle: TalkifyWaveformStyle {
+        didSet { defaults.set(waveformStyle.rawValue, forKey: Key.waveformStyle) }
+    }
+
+    @Published var longDraftStyle: TalkifyLongDraftStyle {
+        didSet { defaults.set(longDraftStyle.rawValue, forKey: Key.longDraftStyle) }
+    }
+
+    @Published var flyingGhostShowsDraft: Bool {
+        didSet { defaults.set(flyingGhostShowsDraft, forKey: Key.flyingGhostShowsDraft) }
+    }
+
     @Published var triggerKey: TalkifyTriggerKey {
         didSet { defaults.set(triggerKey.rawValue, forKey: Key.triggerKey) }
     }
@@ -276,6 +296,10 @@ final class TalkifySettings: ObservableObject {
         hudShowsTranscript = defaults.object(forKey: Key.hudShowsTranscript) as? Bool ?? true
         hudScale = defaults.object(forKey: Key.hudScale) as? Double ?? 1.0
         hudPalette = TalkifyHUDPalette(rawValue: defaults.string(forKey: Key.hudPalette) ?? "") ?? .graphite
+        voiceVisual = TalkifyVoiceVisualStyle(rawValue: defaults.string(forKey: Key.voiceVisual) ?? "") ?? .flyingGhost
+        waveformStyle = TalkifyWaveformStyle(rawValue: defaults.string(forKey: Key.waveformStyle) ?? "") ?? .chartLine
+        longDraftStyle = TalkifyLongDraftStyle(rawValue: defaults.string(forKey: Key.longDraftStyle) ?? "") ?? .growDown
+        flyingGhostShowsDraft = defaults.object(forKey: Key.flyingGhostShowsDraft) as? Bool ?? true
         triggerKey = TalkifyTriggerKey(rawValue: defaults.string(forKey: Key.triggerKey) ?? "") ?? .fn
         mouseTrigger = TalkifyMouseTrigger(rawValue: defaults.string(forKey: Key.mouseTrigger) ?? "") ?? .none
         secondaryTriggerKey = TalkifyTriggerKey(rawValue: defaults.string(forKey: Key.secondaryTriggerKey) ?? "") ?? .rightOption
