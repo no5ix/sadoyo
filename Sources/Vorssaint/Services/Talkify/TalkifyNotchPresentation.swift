@@ -189,24 +189,14 @@ struct TalkifyHUDView: View {
                             .frame(width: 42 * scale, height: max(3 * scale, 3 * scale + level * 7 * scale))
                             .shadow(color: palette.accentColor.opacity(0.75), radius: 7 * scale)
                     } else {
-                        let barCount = visual == .compact ? 5 : (waveformStyle == .siriWave ? 13 : (waveformStyle == .dots ? 11 : 9))
-                        HStack(alignment: .center, spacing: 3) {
-                            ForEach(0..<barCount, id: \.self) { index in
-                                let distance = abs(CGFloat(index) - CGFloat(barCount - 1) / 2) / max(CGFloat(barCount - 1) / 2, 1)
-                                let height = max(3 * scale, 5 * scale + level * (17 * scale * (1 - distance * 0.55)))
-                                if waveformStyle == .dots {
-                                    Circle()
-                                        .fill(palette.accentColor.opacity(0.95))
-                                        .frame(width: max(3 * scale, height * 0.42), height: max(3 * scale, height * 0.42))
-                                } else {
-                                    Capsule()
-                                        .fill(palette.accentColor.opacity(waveformStyle == .silver ? 0.72 : 0.95))
-                                        .frame(width: waveformStyle == .filled ? 4 * scale : 3 * scale, height: height)
-                                }
-                            }
-                        }
-                        .frame(height: 22)
-                    .accessibilityHidden(true)
+                        TalkifyWaveformView(
+                            style: waveformStyle,
+                            level: Double(level),
+                            color: palette.accentColor,
+                            compact: visual == .compact
+                        )
+                        .frame(width: visual == .compact ? 30 : 82, height: 24)
+                        .accessibilityHidden(true)
                 }
                 }
                 .padding(.horizontal, 18)
