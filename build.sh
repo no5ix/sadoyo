@@ -598,6 +598,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Metrics/TemperatureSensorSelector.swift
         Sources/Vorssaint/Services/Metrics/SustainedAlertGate.swift
         Sources/Vorssaint/Services/Talkify/TalkifyAvailability.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyAudioDucker.swift
         Sources/Vorssaint/Services/Talkify/DictationSessionMachine.swift
         Sources/Vorssaint/Services/Talkify/TalkifyDropZone.swift
         Sources/Vorssaint/Services/Talkify/TalkifyTranscriptDestination.swift
