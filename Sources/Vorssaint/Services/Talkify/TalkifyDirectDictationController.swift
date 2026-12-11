@@ -8,6 +8,7 @@ import Foundation
 /// and Notch boundaries. Every asynchronous callback is correlated with the
 /// session that created it.
 @MainActor
+@available(macOS 26.0, *)
 final class TalkifyDirectDictationController {
     private static let noSpeechTimeout = Duration.seconds(15)
 
@@ -26,6 +27,7 @@ final class TalkifyDirectDictationController {
     private var finishTask: Task<Void, Never>?
     private var cancellationTask: Task<Void, Never>?
     private var noSpeechTask: Task<Void, Never>?
+    private let usageTracker = TalkifyUsageTracker()
 
     init(
         speechService: TalkifySpeechRecognitionService,
@@ -47,6 +49,7 @@ final class TalkifyDirectDictationController {
     }
 
     func stop() {
+        inputMonitor.onEvent = nil
         inputMonitor.stop()
         startTask?.cancel()
         finishTask?.cancel()
@@ -56,7 +59,6 @@ final class TalkifyDirectDictationController {
         }
         activeSessionID = nil
         target = nil
-        Task { await speechService.shutDown() }
     }
 
     private func handle(_ event: TalkifyInputMonitor.Event) {
@@ -212,6 +214,12 @@ final class TalkifyDirectDictationController {
                     into: target,
                     destination: destination
                 )
+                if !finalText.isEmpty && outcome != .unavailable {
+                    await self?.usageTracker.recordSession(
+                        wordCount: finalText.split(whereSeparator: { $0.isWhitespace }).count,
+                        speakingDuration: speakingDuration
+                    )
+                }
                 await MainActor.run { [weak self] in
                     guard let self, self.activeSessionID == sessionID else { return }
                     self.finishTask = nil
@@ -277,7 +285,9 @@ final class TalkifyDirectDictationController {
 
     private func updatePresentation(phase: TalkifyHUDPhase) {
         guard let sessionID = activeSessionID else { return }
-        var snapshot = TalkifyHUDSnapshot(sessionID: sessionID, phase: phase)
+        var snapshot = NotchService.shared.talkifyPresentation
+            ?? TalkifyHUDSnapshot(sessionID: sessionID, phase: phase)
+        snapshot.phase = phase
         snapshot.committedText = committedText
         snapshot.volatileText = volatileText
         NotchService.shared.updateTalkifyPresentation(sessionID: sessionID, snapshot: snapshot)

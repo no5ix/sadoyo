@@ -15,7 +15,9 @@ final class TalkifyCoordinator: ObservableObject {
     @Published private(set) var statusMessage: String?
 
     private let settings = TalkifySettings.shared
+    @available(macOS 26.0, *)
     private var speechService: TalkifySpeechRecognitionService?
+    @available(macOS 26.0, *)
     private var dictationController: TalkifyDirectDictationController?
 
     private init() {}
@@ -31,6 +33,16 @@ final class TalkifyCoordinator: ObservableObject {
             statusMessage = TalkifyAvailability.requirementMessage
             return
         }
+        guard #available(macOS 26.0, *) else {
+            settings.setEnabled(false)
+            statusMessage = TalkifyAvailability.requirementMessage
+            return
+        }
+        await enableOnSupportedSystem()
+    }
+
+    @available(macOS 26.0, *)
+    private func enableOnSupportedSystem() async {
         guard dictationController == nil else {
             settings.setEnabled(true)
             return
@@ -93,21 +105,25 @@ final class TalkifyCoordinator: ObservableObject {
     }
 
     func terminate() {
-        dictationController?.stop()
-        dictationController = nil
-        if let speechService {
-            Task { await speechService.shutDown() }
+        if #available(macOS 26.0, *) {
+            dictationController?.stop()
+            dictationController = nil
+            if let speechService {
+                Task { await speechService.shutDown() }
+            }
+            speechService = nil
         }
-        speechService = nil
     }
 
     private func disable() async {
-        dictationController?.stop()
-        dictationController = nil
-        if let speechService {
-            await speechService.shutDown()
+        if #available(macOS 26.0, *) {
+            dictationController?.stop()
+            dictationController = nil
+            if let speechService {
+                await speechService.shutDown()
+            }
+            speechService = nil
         }
-        speechService = nil
         settings.setEnabled(false)
         statusMessage = nil
     }
