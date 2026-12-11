@@ -296,7 +296,9 @@ final class TalkifyCoordinator: ObservableObject {
               let insertionService,
               let dictationLocale,
               let targetIdentifier = settings.translationTargetLanguageIdentifier,
-              dictationController?.isDictating != true,\n              !isReadAloudSpeaking,\n              !isTranscribingFile else { return }
+              dictationController?.isDictating != true,
+              !isReadAloudSpeaking,
+              !isTranscribingFile else { return }
         translationRequestID += 1
         let requestID = translationRequestID
         guard let target = insertionService.captureFocusedTarget(), !target.isSecure else {
