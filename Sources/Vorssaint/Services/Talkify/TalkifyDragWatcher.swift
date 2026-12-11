@@ -1,0 +1,117 @@
+// Adapted from Talkify by Tornike Gomareli.
+// Copyright (c) 2026 Tornike Gomareli. Licensed under the MIT License.
+// See ThirdPartyNotices/Talkify-MIT-LICENSE.
+
+import AppKit
+
+/// Watches a single audio/video drag and temporarily leases SADOYO's existing
+/// Notch surface as its target. It never installs a window or an event tap.
+@MainActor
+final class TalkifyDragWatcher {
+    var onDrop: ((URL) -> Void)?
+
+    private var monitor: Any?
+    private var draggedURL: URL?
+    private var zone: TalkifyDropZone = .outside
+    private let dragPasteboard = NSPasteboard(name: .drag)
+    private var readChangeCount = -1
+    private var presentationSessionID: UUID?
+
+    func start() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDragged, .leftMouseUp]
+        ) { [weak self] event in
+            MainActor.assumeIsolated { self?.handle(event) }
+        }
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        reset()
+        hideTarget()
+    }
+
+    private func handle(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseUp:
+            let endedIn = zone
+            let url = draggedURL
+            reset()
+            hideTarget()
+            if endedIn == .open, let url {
+                onDrop?(url)
+            }
+        case .leftMouseDragged:
+            trackDrag()
+        default:
+            break
+        }
+    }
+
+    private func trackDrag() {
+        if dragPasteboard.changeCount != readChangeCount {
+            readChangeCount = dragPasteboard.changeCount
+            draggedURL = Self.transcribableURL(on: dragPasteboard)
+        }
+        guard let draggedURL else {
+            if zone != .outside {
+                zone = .outside
+                hideTarget()
+            }
+            return
+        }
+
+        let point = NSEvent.mouseLocation
+        let frame = Self.screenFrame(containing: point)
+        let next = TalkifyDropZone.next(after: zone, at: point, in: frame)
+        guard next != zone else { return }
+        zone = next
+        if next == .outside {
+            hideTarget()
+        } else {
+            showTarget(for: draggedURL, zone: next)
+        }
+    }
+
+    private func showTarget(for url: URL, zone: TalkifyDropZone) {
+        if presentationSessionID == nil {
+            let sessionID = UUID()
+            guard NotchService.shared.acquireTalkifyPresentation(sessionID: sessionID) else { return }
+            presentationSessionID = sessionID
+        }
+        guard let sessionID = presentationSessionID else { return }
+        var snapshot = TalkifyHUDSnapshot(sessionID: sessionID, phase: .message)
+        snapshot.message = zone == .open ? "Release to transcribe" : "Move closer to the notch"
+        snapshot.caption = url.lastPathComponent
+        NotchService.shared.updateTalkifyPresentation(sessionID: sessionID, snapshot: snapshot)
+    }
+
+    private func hideTarget() {
+        guard let sessionID = presentationSessionID else { return }
+        presentationSessionID = nil
+        NotchService.shared.releaseTalkifyPresentation(sessionID: sessionID)
+    }
+
+    private func reset() {
+        draggedURL = nil
+        zone = .outside
+    }
+
+    private static func transcribableURL(on pasteboard: NSPasteboard) -> URL? {
+        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL],
+              urls.count == 1,
+              let url = urls.first,
+              TalkifyMediaFileTypes.isTranscribable(url: url) else {
+            return nil
+        }
+        return url
+    }
+
+    private static func screenFrame(containing point: CGPoint) -> CGRect {
+        let probe = CGPoint(x: point.x, y: point.y - 1)
+        let screen = NSScreen.screens.first { $0.frame.contains(probe) } ?? NSScreen.main
+        return screen?.frame ?? .zero
+    }
+}

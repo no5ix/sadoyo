@@ -22,6 +22,8 @@ final class TalkifyCoordinator: ObservableObject {
     @Published private(set) var fileTranscriptionStatus: String?
     @available(macOS 26.0, *)
     private var dropTranscriptionController: TalkifyDropTranscriptionController?
+    @available(macOS 26.0, *)
+    private var dragWatcher: TalkifyDragWatcher?
     private var translationRequestID = 0
     private var lifecycleGeneration = 0
 
@@ -126,10 +128,11 @@ final class TalkifyCoordinator: ObservableObject {
             }
             let hud = TalkifyHUDPresenter()
             let dropTranscription = TalkifyDropTranscriptionController()
-            dropTranscription.onComplete = { [weak hud] url in
-                hud?.showMessage("Transcript saved: \(url.lastPathComponent)")
-            }
             dropTranscriptionController = dropTranscription
+            let dragWatcher = TalkifyDragWatcher()
+            dragWatcher.onDrop = { [weak self] url in self?.transcribeFile(url) }
+            self.dragWatcher = dragWatcher
+            if settings.dropTranscriptionEnabled { dragWatcher.start() }
             let readAloud = TalkifyReadAloudController(
                 settings: settings,
                 hudController: hud,
@@ -183,6 +186,11 @@ final class TalkifyCoordinator: ObservableObject {
         }
     }
 
+    func updateDropTranscriptionEnabled(_ enabled: Bool) {
+        guard #available(macOS 26.0, *), settings.isEnabled else { return }
+        if enabled { dragWatcher?.start() } else { dragWatcher?.stop() }
+    }
+
     func updateTriggerKey(_ key: TalkifyTriggerKey) {
         guard #available(macOS 26.0, *), let dictationController else { return }
         dictationController.updateTriggerKey(key)
@@ -221,6 +229,9 @@ final class TalkifyCoordinator: ObservableObject {
             self.fileTranscriptionProgress = nil
             if let dropTranscriptionController {
                 self.fileTranscriptionStatus = dropTranscriptionController.statusMessage
+                if let status = dropTranscriptionController.statusMessage {
+                    self.hudPresenter?.showMessage(status)
+                }
             }
         }
     }
@@ -354,6 +365,8 @@ final class TalkifyCoordinator: ObservableObject {
             dictationController?.terminate()
             dictationController = nil
             readAloudController = nil
+            dragWatcher?.stop()
+            dragWatcher = nil
             dropTranscriptionController?.cancel()
             dropTranscriptionController = nil
             isTranscribingFile = false
