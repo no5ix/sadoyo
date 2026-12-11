@@ -31,6 +31,15 @@ final class TalkifySettings: ObservableObject {
         static let hudShowsTranscript = "talkify.hudShowsTranscript"
         static let hudScale = "talkify.hudScale"
         static let triggerKey = "talkify.triggerKey"
+        static let historyFolderPath = "talkify.historyFolderPath"
+        static let dropTranscriptionEnabled = "talkify.dropTranscriptionEnabled"
+        static let transcriptDestination = "talkify.transcriptDestination"
+        static let transcriptFolderPath = "talkify.transcriptFolderPath"
+        static let soundsEnabled = "talkify.soundsEnabled"
+        static let soundVolume = "talkify.soundVolume"
+        static let hudShowsTranscript = "talkify.hudShowsTranscript"
+        static let hudScale = "talkify.hudScale"
+        static let triggerKey = "talkify.triggerKey"
     }
 
     @Published private(set) var isEnabled: Bool
@@ -57,6 +66,69 @@ final class TalkifySettings: ObservableObject {
                 UserDefaults.standard.removeObject(forKey: Key.translationTargetLanguageIdentifier)
             }
         }
+    }
+
+    @Published var historyFolderPath: String? {
+        didSet {
+            if let historyFolderPath {
+                UserDefaults.standard.set(historyFolderPath, forKey: Key.historyFolderPath)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Key.historyFolderPath)
+            }
+        }
+    }
+
+    var resolvedHistoryFolderURL: URL {
+        historyFolderPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? TalkifyDictationHistoryStore.defaultFolderURL
+    }
+
+    @Published var dropTranscriptionEnabled: Bool {
+        didSet { UserDefaults.standard.set(dropTranscriptionEnabled, forKey: Key.dropTranscriptionEnabled) }
+    }
+
+    @Published var transcriptDestination: TalkifyTranscriptDestination.Preference {
+        didSet { UserDefaults.standard.set(transcriptDestination.rawValue, forKey: Key.transcriptDestination) }
+    }
+
+    @Published var transcriptFolderPath: String? {
+        didSet {
+            if let transcriptFolderPath {
+                UserDefaults.standard.set(transcriptFolderPath, forKey: Key.transcriptFolderPath)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Key.transcriptFolderPath)
+            }
+        }
+    }
+
+    var transcriptFolderURL: URL? {
+        transcriptFolderPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+
+    @Published var soundsEnabled: Bool {
+        didSet { UserDefaults.standard.set(soundsEnabled, forKey: Key.soundsEnabled) }
+    }
+
+    @Published var soundVolume: Double {
+        didSet {
+            soundVolume = min(max(soundVolume, 0), 1)
+            UserDefaults.standard.set(soundVolume, forKey: Key.soundVolume)
+        }
+    }
+
+    @Published var hudShowsTranscript: Bool {
+        didSet { UserDefaults.standard.set(hudShowsTranscript, forKey: Key.hudShowsTranscript) }
+    }
+
+    @Published var hudScale: Double {
+        didSet {
+            hudScale = min(max(hudScale, 0.8), 1.2)
+            UserDefaults.standard.set(hudScale, forKey: Key.hudScale)
+        }
+    }
+
+    @Published var triggerKey: TalkifyTriggerKey {
+        didSet { UserDefaults.standard.set(triggerKey.rawValue, forKey: Key.triggerKey) }
     }
 
     @Published var historyFolderPath: String? {
@@ -157,6 +229,17 @@ final class TalkifySettings: ObservableObject {
         readAloudTranslates = defaults.bool(forKey: Key.readAloudTranslates)
         readAloudVoiceID = defaults.string(forKey: Key.readAloudVoiceID) ?? ""
         translationTargetLanguageIdentifier = defaults.string(forKey: Key.translationTargetLanguageIdentifier)
+        historyFolderPath = defaults.string(forKey: Key.historyFolderPath)
+        dropTranscriptionEnabled = defaults.bool(forKey: Key.dropTranscriptionEnabled)
+        transcriptDestination = TalkifyTranscriptDestination.Preference(
+            rawValue: defaults.string(forKey: Key.transcriptDestination) ?? ""
+        ) ?? .besideSource
+        transcriptFolderPath = defaults.string(forKey: Key.transcriptFolderPath)
+        soundsEnabled = defaults.bool(forKey: Key.soundsEnabled)
+        soundVolume = defaults.object(forKey: Key.soundVolume) as? Double ?? 0.7
+        hudShowsTranscript = defaults.object(forKey: Key.hudShowsTranscript) as? Bool ?? true
+        hudScale = defaults.object(forKey: Key.hudScale) as? Double ?? 1.0
+        triggerKey = TalkifyTriggerKey(rawValue: defaults.string(forKey: Key.triggerKey) ?? "") ?? .fn
         historyFolderPath = defaults.string(forKey: Key.historyFolderPath)
         dropTranscriptionEnabled = defaults.bool(forKey: Key.dropTranscriptionEnabled)
         transcriptDestination = TalkifyTranscriptDestination.Preference(
