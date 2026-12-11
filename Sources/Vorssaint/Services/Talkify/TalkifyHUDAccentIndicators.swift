@@ -6,7 +6,7 @@ import SwiftUI
 /// Flying Ghost's compact silhouette, with a shader-treated rim and the
 /// same Metal particle renderer used by Edge Glow.
 struct TalkifyGhostIndicator: View {
-    let color: Color
+    let palette: TalkifyHUDPalette
     let level: Double
 
     var body: some View {
@@ -15,7 +15,7 @@ struct TalkifyGhostIndicator: View {
                 let time = timeline.date.timeIntervalSinceReferenceDate
                 let intensity = min(max(level, 0), 1)
                 ZStack {
-                    TalkifyMetalParticleCloud(progress: 0.8, center: CGPoint(x: 0.5, y: 0.5))
+                    TalkifyMetalParticleCloud(progress: 0.8, center: CGPoint(x: 0.5, y: 0.5), palette: palette)
                     Canvas { context, size in
                         let bob = sin(time * 2.6) * 1.8
                         let drift = sin(time * 1.35) * 3.0
@@ -31,9 +31,9 @@ struct TalkifyGhostIndicator: View {
                         ghost.closeSubpath()
                         var glow = context
                         glow.addFilter(.blur(radius: 3 + intensity * 5))
-                        glow.fill(ghost, with: .color(color.opacity(0.7)))
+                        glow.fill(ghost, with: .color(palette.ghostColors[1].opacity(0.7)))
                         context.fill(ghost, with: .linearGradient(
-                            Gradient(colors: [.white, color.opacity(0.9)]),
+                            Gradient(colors: palette.ghostColors),
                             startPoint: CGPoint(x: rect.minX, y: rect.minY),
                             endPoint: CGPoint(x: rect.maxX, y: rect.maxY)
                         ))
