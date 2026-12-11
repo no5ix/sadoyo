@@ -26,6 +26,7 @@ final class TalkifyDirectDictationController {
     private let triggerReadAloud: @MainActor () -> Void
     private let triggerTranslate: @MainActor () -> Void
     private let inputMonitor = TalkifyInputMonitor()
+    private let promptArrowHotkeys = TalkifyPromptArrowHotkeys()
     private let soundFeedback = TalkifySoundFeedback()
 
     private var machine = TalkifyDictationSessionMachine()
@@ -123,6 +124,7 @@ final class TalkifyDirectDictationController {
     func stop() async {
         inputMonitor.onEvent = nil
         inputMonitor.stop()
+        promptArrowHotkeys.stop()
         MouseButtonShortcutService.shared.setTalkifyEventHandler(nil)
         soundFeedback.stop()
         stopNoSpeechTimer()
@@ -149,6 +151,7 @@ final class TalkifyDirectDictationController {
     func terminate() {
         inputMonitor.onEvent = nil
         inputMonitor.stop()
+        promptArrowHotkeys.stop()
         MouseButtonShortcutService.shared.setTalkifyEventHandler(nil)
         soundFeedback.stop()
         startTask?.cancel()
@@ -265,6 +268,13 @@ final class TalkifyDirectDictationController {
         sessionHistoryFolderURL = settings.resolvedHistoryFolderURL
         sessionShapingEnabled = settings.promptShapingEnabled
         sessionShapingPrompt = settings.shapingPrompts.first { $0.id == settings.selectedShapingPromptID }
+        if sessionShapingEnabled, settings.shapingPrompts.count > 1 {
+            promptArrowHotkeys.onPrevious = { [weak self] in self?.cycleShapingPrompt(direction: -1) }
+            promptArrowHotkeys.onNext = { [weak self] in self?.cycleShapingPrompt(direction: 1) }
+            if !promptArrowHotkeys.setEnabled(true) {
+                TalkifyLog.session.error("Prompt Shaping arrow shortcuts could not be registered")
+            }
+        }
         activeSessionID = UUID()
         committedText = ""
         volatileText = ""
@@ -454,6 +464,9 @@ final class TalkifyDirectDictationController {
 
     private func clearSession(_ sessionID: UUID) {
         guard activeSessionID == sessionID else { return }
+        promptArrowHotkeys.stop()
+        promptArrowHotkeys.onPrevious = nil
+        promptArrowHotkeys.onNext = nil
         activeSessionID = nil
         activeTriggerSlot = nil
         sessionTriggerSlot = nil
@@ -466,8 +479,6 @@ final class TalkifyDirectDictationController {
         sessionHistoryFolderURL = nil
         sessionShapingEnabled = false
         sessionShapingPrompt = nil
-        sessionTriggerSlot = nil
-        sessionLocale = nil
         startTask = nil
         finishTask = nil
         cancellationTask = nil
@@ -476,10 +487,11 @@ final class TalkifyDirectDictationController {
 
     private func showListening(latched: Bool) {
         guard let sessionID = activeSessionID else { return }
-        let snapshot = TalkifyHUDSnapshot(
+        var snapshot = TalkifyHUDSnapshot(
             sessionID: sessionID,
             phase: latched ? .latched : .listening
         )
+        snapshot.caption = sessionShapingPrompt.map { "Prompt: \($0.name)" }
         guard NotchService.shared.acquireTalkifyPresentation(sessionID: sessionID) else {
             send(.recognitionFailed(wasCancelled: false))
             return
@@ -492,6 +504,7 @@ final class TalkifyDirectDictationController {
         var snapshot = NotchService.shared.talkifyPresentation
             ?? TalkifyHUDSnapshot(sessionID: sessionID, phase: phase)
         snapshot.phase = phase
+        snapshot.caption = sessionShapingPrompt.map { "Prompt: \($0.name)" }
         snapshot.committedText = committedText
         snapshot.volatileText = volatileText
         NotchService.shared.updateTalkifyPresentation(sessionID: sessionID, snapshot: snapshot)
@@ -500,6 +513,19 @@ final class TalkifyDirectDictationController {
     private func releasePresentation() {
         guard let sessionID = activeSessionID else { return }
         NotchService.shared.releaseTalkifyPresentation(sessionID: sessionID)
+    }
+
+    private func cycleShapingPrompt(direction: Int) {
+        guard sessionShapingEnabled, !settings.shapingPrompts.isEmpty else { return }
+        let prompts = settings.shapingPrompts
+        let currentID = sessionShapingPrompt?.id ?? settings.selectedShapingPromptID
+        let currentIndex = prompts.firstIndex { $0.id == currentID } ?? 0
+        let nextIndex = (currentIndex + direction + prompts.count) % prompts.count
+        let prompt = prompts[nextIndex]
+        sessionShapingPrompt = prompt
+        settings.selectedShapingPromptID = prompt.id
+        let phase = NotchService.shared.talkifyPresentation?.phase ?? .listening
+        updatePresentation(phase: phase)
     }
 
     private func startNoSpeechTimer() {
