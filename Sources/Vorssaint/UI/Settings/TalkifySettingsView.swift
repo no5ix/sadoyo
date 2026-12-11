@@ -293,7 +293,11 @@ struct TalkifySettingsView: View {
                         || !settings.dropTranscriptionEnabled || coordinator.isTranscribingFile)
 
                 if coordinator.isTranscribingFile {
-                    ProgressView(value: coordinator.fileTranscriptionProgress ?? 0)
+                    HStack {
+                        ProgressView(value: coordinator.fileTranscriptionProgress ?? 0)
+                        Button("Cancel") { coordinator.cancelFileTranscription() }
+                            .disabled(!TalkifyRuntime.canEnable)
+                    }
                 }
 
                 Text("Drop one audio or video file on the Notch while dragging: drop on the left half for the primary language or the right half for the optional second language. You can also choose a file here. The Notch then offers copy, drag-out, or automatic saving.")
