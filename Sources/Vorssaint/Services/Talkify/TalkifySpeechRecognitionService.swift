@@ -94,7 +94,7 @@ actor TalkifySpeechRecognitionService {
 
   private struct ActiveSession {
     let prepared: PreparedSession
-    let input: MicrophoneInput
+    let input: TalkifyMicrophoneInput
     let continuation: AsyncStream<AnalyzerInput>.Continuation
     let resultTask: Task<String, any Error>
   }
@@ -233,7 +233,7 @@ actor TalkifySpeechRecognitionService {
       return accumulator.completedText
     }
 
-    let input = MicrophoneInput(
+    let input = TalkifyMicrophoneInput(
       analyzerContinuation: continuation,
       failureHandler: { error in
         failureHandler(error.localizedDescription)

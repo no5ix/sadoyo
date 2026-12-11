@@ -12,13 +12,13 @@ import Foundation
 /// actions), no services, no tasks — which is what makes the gesture and
 /// race rules (quick-tap latching, finish-queued-while-starting,
 /// cancel-while-starting, the no-speech policy) unit-testable
-/// (DictationSessionMachineTests).
+/// (TalkifyDictationSessionMachineTests).
 ///
 /// DirectDictationController owns the impure half: it translates monitor
 /// events into actions, runs the begin guards, and executes the returned
 /// effects against the speech service, HUD, and insertion. Async completions
 /// come back as new actions. (ADR-0006: MV + local reducers.)
-struct DictationSessionMachine {
+struct TalkifyDictationSessionMachine {
   enum Gesture: Equatable {
     case held(startedAt: ContinuousClock.Instant)
     case latched
