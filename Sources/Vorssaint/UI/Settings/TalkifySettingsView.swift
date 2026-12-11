@@ -10,6 +10,7 @@ struct TalkifySettingsView: View {
     @ObservedObject private var settings = TalkifySettings.shared
     @ObservedObject private var coordinator = TalkifyCoordinator.shared
     @State private var languages: [TalkifySpeechLanguage] = []
+    @State private var voiceCatalog: TalkifyVoiceCatalog?
 
     private var languageSelection: Binding<String> {
         Binding(
@@ -62,8 +63,24 @@ struct TalkifySettingsView: View {
             }
 
             Section("Read Aloud") {
+                Picker("Voice", selection: $settings.readAloudVoiceID) {
+                    Text("System Default").tag("")
+                    if let voiceCatalog {
+                        ForEach(voiceCatalog.voices, id: \.identifier) { voice in
+                            Text("\(voice.name) — \(voice.language)").tag(voice.identifier)
+                        }
+                    }
+                }
+                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+
+                Button("Manage Voices in System Settings") {
+                    TalkifyVoiceCatalog.openVoiceDownloadSettings()
+                }
+                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+
                 Toggle("Translate selected text to the voice language", isOn: $settings.readAloudTranslates)
                     .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+
                 Button(coordinator.isReadAloudSpeaking ? "Stop Read Aloud" : "Read Selected Text") {
                     coordinator.toggleReadAloud()
                 }
@@ -89,6 +106,7 @@ struct TalkifySettingsView: View {
                 settings.setEnabled(false)
                 return
             }
+            voiceCatalog = TalkifyVoiceCatalog()
             if #available(macOS 26.0, *) {
                 languages = await TalkifySpeechLanguageCatalog.available()
             }

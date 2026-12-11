@@ -26,8 +26,6 @@ final class TalkifyCoordinator: ObservableObject {
     private var translationCoordinator: TalkifyTranslationCoordinator?
     @available(macOS 26.0, *)
     private var hudPresenter: TalkifyHUDPresenter?
-    @available(macOS 26.0, *)
-    private var voiceCatalog: TalkifyVoiceCatalog?
 
     private init() {}
 
@@ -104,7 +102,6 @@ final class TalkifyCoordinator: ObservableObject {
                     hud?.dismissMessage()
                 }
             }
-            let voices = TalkifyVoiceCatalog()
             let controller = TalkifyDirectDictationController(
                 speechService: service,
                 insertionService: insertionService,
@@ -119,7 +116,6 @@ final class TalkifyCoordinator: ObservableObject {
             translationCoordinator = translation
             hudPresenter = hud
             readAloudController = readAloud
-            voiceCatalog = voices
             settings.setEnabled(true)
         } catch {
             await service.shutDown()
@@ -162,7 +158,6 @@ final class TalkifyCoordinator: ObservableObject {
             }
             translationCoordinator = nil
             hudPresenter = nil
-            voiceCatalog = nil
             isReadAloudSpeaking = false
             if let speechService {
                 Task { await speechService.shutDown() }

@@ -147,8 +147,8 @@ final class TalkifyDirectDictationController {
         case .notifyRecording:
             break
         case .triggerReadAloud:
-            // Read Aloud is wired as a separate feature in the next integration
-            // layer; it must not interrupt a dictation session.
+            // Read Aloud is controlled by TalkifyCoordinator. The dictation
+            // reducer never starts it while a recording session is active.
             break
         }
     }
