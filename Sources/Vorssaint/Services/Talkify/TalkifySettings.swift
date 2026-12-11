@@ -31,6 +31,7 @@ final class TalkifySettings: ObservableObject {
         static let hudShowsTranscript = "talkify.hudShowsTranscript"
         static let hudScale = "talkify.hudScale"
         static let triggerKey = "talkify.triggerKey"
+        static let mouseTrigger = "talkify.mouseTrigger"
         static let secondaryTriggerKey = "talkify.secondaryTriggerKey"
         static let translateTriggerKey = "talkify.translateTriggerKey"
         static let readAloudShortcutKey = "talkify.readAloudShortcutKey"
@@ -175,6 +176,10 @@ final class TalkifySettings: ObservableObject {
         didSet { defaults.set(triggerKey.rawValue, forKey: Key.triggerKey) }
     }
 
+    @Published var mouseTrigger: TalkifyMouseTrigger {
+        didSet { defaults.set(mouseTrigger.rawValue, forKey: Key.mouseTrigger) }
+    }
+
     @Published var secondaryTriggerKey: TalkifyTriggerKey {
         didSet { defaults.set(secondaryTriggerKey.rawValue, forKey: Key.secondaryTriggerKey) }
     }
@@ -248,6 +253,7 @@ final class TalkifySettings: ObservableObject {
         hudShowsTranscript = defaults.object(forKey: Key.hudShowsTranscript) as? Bool ?? true
         hudScale = defaults.object(forKey: Key.hudScale) as? Double ?? 1.0
         triggerKey = TalkifyTriggerKey(rawValue: defaults.string(forKey: Key.triggerKey) ?? "") ?? .fn
+        mouseTrigger = TalkifyMouseTrigger(rawValue: defaults.string(forKey: Key.mouseTrigger) ?? "") ?? .none
         secondaryTriggerKey = TalkifyTriggerKey(rawValue: defaults.string(forKey: Key.secondaryTriggerKey) ?? "") ?? .rightOption
         translateTriggerKey = TalkifyTriggerKey(rawValue: defaults.string(forKey: Key.translateTriggerKey) ?? "") ?? .rightCommand
         readAloudShortcutKey = TalkifyActionShortcut(rawValue: defaults.string(forKey: Key.readAloudShortcutKey) ?? "") ?? .readAloudR

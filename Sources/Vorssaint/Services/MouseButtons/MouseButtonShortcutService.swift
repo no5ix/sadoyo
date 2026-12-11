@@ -54,6 +54,8 @@ final class MouseButtonShortcutService: ObservableObject {
     /// gesture leak to the app underneath. Only touched from the tap
     /// callback, which runs on the main run loop.
     private var consumedButtons: Set<Int64> = []
+    private var talkifyConsumedButtons: Set<Int64> = []
+    private var talkifyEventHandler: ((Int64, Bool) -> Bool)?
     /// True while the tap only exists to swallow the pending Up of a button
     /// whose Down it consumed; no new press is claimed in this state.
     private var isDraining = false
@@ -125,7 +127,7 @@ final class MouseButtonShortcutService: ObservableObject {
         // Capture holds the tap up by itself: the press being asked for may
         // be the drag's, and the drag's switch is not the shortcut switch.
         // Either capture row only exists while its own switch is on.
-        let wanted = (enabled && !mappings.isEmpty) || isCapturing || spacesButton != nil
+        let wanted = (enabled && !mappings.isEmpty) || isCapturing || spacesButton != nil || talkifyEventHandler != nil
         guard wanted else {
             stop()
             return
@@ -158,6 +160,20 @@ final class MouseButtonShortcutService: ObservableObject {
     /// Settings capture row. Syncs on both edges: the way in may need to
     /// raise the tap before the first mapping exists, and the way out drops
     /// it again when nothing is mapped.
+    /// Talkify borrows this service's existing mouse event tap rather than
+    /// installing a competing tap. The handler returns true only for a button
+    /// it owns; the matching Up is then drained by the same tap.
+    func setTalkifyEventHandler(_ handler: ((Int64, Bool) -> Bool)?) {
+        if handler == nil, let talkifyEventHandler {
+            for button in talkifyConsumedButtons {
+                _ = talkifyEventHandler(button, false)
+            }
+            talkifyConsumedButtons.removeAll()
+        }
+        talkifyEventHandler = handler
+        syncWithPreferences()
+    }
+
     func setCapturing(_ capturing: Bool, forSpacesGesture: Bool = false) {
         let capturesSpaces = capturing && forSpacesGesture
         guard isCapturing != capturing || isCapturingSpacesGesture != capturesSpaces else { return }
@@ -267,6 +283,10 @@ final class MouseButtonShortcutService: ObservableObject {
         tap = nil
         runLoopSource = nil
         tapIncludesSideWheel = false
+        for button in talkifyConsumedButtons {
+            _ = talkifyEventHandler?(button, false)
+        }
+        talkifyConsumedButtons.removeAll()
         consumedButtons.removeAll()
         lastGesturePhaseTimestamp = nil
         sideWheelGesture.reset()
@@ -347,6 +367,11 @@ final class MouseButtonShortcutService: ObservableObject {
             // through whole and no shortcut is sent (issue #358). Capture is
             // above on purpose, so a button can still be added from Settings
             // while such an app is in front.
+            if let talkifyEventHandler, talkifyEventHandler(button, true) {
+                talkifyConsumedButtons.insert(button)
+                consumedButtons.insert(button)
+                return nil
+            }
             guard !MouseAppExceptions.shared.excludesActionTarget(.buttonShortcuts, at: event.location) else {
                 return Unmanaged.passUnretained(event)
             }
@@ -387,6 +412,10 @@ final class MouseButtonShortcutService: ObservableObject {
             }
         }
 
+        if type == .otherMouseUp, talkifyConsumedButtons.contains(button) {
+            _ = talkifyEventHandler?(button, false)
+            talkifyConsumedButtons.remove(button)
+        }
         // Up and Drag follow their Down's decision, so a mapping edited
         // mid-press can never split a gesture in half.
         guard consumedButtons.contains(button) else {

@@ -62,6 +62,31 @@ enum TalkifyTriggerKey: String, CaseIterable, Identifiable {
     }
 }
 
+enum TalkifyMouseTrigger: String, CaseIterable, Identifiable {
+    case none
+    case middleClick
+    case button4
+    case button5
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .none: "None"
+        case .middleClick: "Middle Click"
+        case .button4: "Mouse Button 4"
+        case .button5: "Mouse Button 5"
+        }
+    }
+    var buttonNumber: Int64? {
+        switch self {
+        case .none: nil
+        case .middleClick: 2
+        case .button4: 3
+        case .button5: 4
+        }
+    }
+}
+
 enum TalkifyActionShortcut: String, CaseIterable, Identifiable {
     case readAloudR
     case readAloudS
@@ -119,6 +144,8 @@ final class TalkifyInputMonitor {
     private var bindings: [Binding] = []
     private var activeTrigger: TriggerSlot?
     private var activeBinding: Binding?
+    private var activeMouseButton: Int64?
+    private var mouseTrigger: TalkifyMouseTrigger = .none
     private var readAloudKey: TalkifyActionShortcut = .readAloudR
     private var translateKey: TalkifyActionShortcut = .translateT
 
@@ -126,6 +153,7 @@ final class TalkifyInputMonitor {
         triggerKey: TalkifyTriggerKey = .fn,
         secondaryTriggerKey: TalkifyTriggerKey? = nil,
         translateTriggerKey: TalkifyTriggerKey? = nil,
+        mouseTrigger: TalkifyMouseTrigger = .none,
         readAloudKey: TalkifyActionShortcut = .readAloudR,
         translateKey: TalkifyActionShortcut = .translateT
     ) {
@@ -135,6 +163,7 @@ final class TalkifyInputMonitor {
             translateTriggerKey: translateTriggerKey
         )
         guard globalMonitor == nil, localMonitor == nil else { return }
+        self.mouseTrigger = mouseTrigger
         self.readAloudKey = readAloudKey
         self.translateKey = translateKey
         let mask: NSEvent.EventTypeMask = [.flagsChanged, .keyDown, .keyUp]
@@ -152,6 +181,7 @@ final class TalkifyInputMonitor {
         triggerKey: TalkifyTriggerKey,
         secondaryTriggerKey: TalkifyTriggerKey?,
         translateTriggerKey: TalkifyTriggerKey?,
+        mouseTrigger: TalkifyMouseTrigger,
         readAloudKey: TalkifyActionShortcut,
         translateKey: TalkifyActionShortcut
     ) {
@@ -160,6 +190,7 @@ final class TalkifyInputMonitor {
             secondaryTriggerKey: secondaryTriggerKey,
             translateTriggerKey: translateTriggerKey
         )
+        self.mouseTrigger = mouseTrigger
         self.readAloudKey = readAloudKey
         self.translateKey = translateKey
     }
@@ -188,6 +219,7 @@ final class TalkifyInputMonitor {
         if let activeTrigger {
             self.activeTrigger = nil
             activeBinding = nil
+            activeMouseButton = nil
             onEvent?(.triggerReleased(activeTrigger))
         }
         bindings = []
@@ -205,6 +237,23 @@ final class TalkifyInputMonitor {
         activeTrigger = nil
         activeBinding = nil
         onEvent?(.triggerReleased(slot))
+    }
+
+    /// Called only by MouseButtonShortcutService's existing event tap.
+    /// Returning true means the selected button's entire press/release pair
+    /// belongs to Talkify and must not reach the application underneath.
+    func handleMouseButton(_ button: Int64, isDown: Bool) -> Bool {
+        if isDown {
+            guard mouseTrigger.buttonNumber == button, activeTrigger == nil else { return false }
+            press(.primary)
+            activeBinding = nil
+            activeMouseButton = button
+            return true
+        }
+        guard activeMouseButton == button else { return false }
+        activeMouseButton = nil
+        release(.primary)
+        return true
     }
 
     private func binding(for slot: TriggerSlot) -> Binding? {

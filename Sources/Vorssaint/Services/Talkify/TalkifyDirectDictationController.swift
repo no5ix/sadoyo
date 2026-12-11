@@ -86,9 +86,11 @@ final class TalkifyDirectDictationController {
             triggerKey: settings.triggerKey,
             secondaryTriggerKey: settings.effectiveSecondaryTriggerKey,
             translateTriggerKey: translationReady ? settings.effectiveTranslateTriggerKey : nil,
+            mouseTrigger: settings.mouseTrigger,
             readAloudKey: settings.readAloudShortcutKey,
             translateKey: settings.translateShortcutKey
         )
+        updateMouseTriggerHandler()
     }
 
     func updateShortcuts(translationReady: Bool = true) {
@@ -96,9 +98,23 @@ final class TalkifyDirectDictationController {
             triggerKey: settings.triggerKey,
             secondaryTriggerKey: settings.effectiveSecondaryTriggerKey,
             translateTriggerKey: translationReady ? settings.effectiveTranslateTriggerKey : nil,
+            mouseTrigger: settings.mouseTrigger,
             readAloudKey: settings.readAloudShortcutKey,
             translateKey: settings.translateShortcutKey
         )
+        updateMouseTriggerHandler()
+    }
+
+    private func updateMouseTriggerHandler() {
+        if settings.mouseTrigger == .none {
+            MouseButtonShortcutService.shared.setTalkifyEventHandler(nil)
+        } else {
+            MouseButtonShortcutService.shared.setTalkifyEventHandler { [weak self] button, isDown in
+                MainActor.assumeIsolated {
+                    self?.inputMonitor.handleMouseButton(button, isDown: isDown) ?? false
+                }
+            }
+        }
     }
 
     /// Stops accepting new gestures. If finalization is already in flight,
@@ -107,6 +123,7 @@ final class TalkifyDirectDictationController {
     func stop() async {
         inputMonitor.onEvent = nil
         inputMonitor.stop()
+        MouseButtonShortcutService.shared.setTalkifyEventHandler(nil)
         soundFeedback.stop()
         stopNoSpeechTimer()
 
@@ -132,6 +149,7 @@ final class TalkifyDirectDictationController {
     func terminate() {
         inputMonitor.onEvent = nil
         inputMonitor.stop()
+        MouseButtonShortcutService.shared.setTalkifyEventHandler(nil)
         soundFeedback.stop()
         startTask?.cancel()
         noSpeechTask?.cancel()

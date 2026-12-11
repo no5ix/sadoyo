@@ -190,6 +190,10 @@ enum TalkifyDictationSessionMachineTests {
         suite.expect(TalkifyTriggerKey.fn.keyCode == 63
                      && TalkifyTriggerKey.fn.modifier == .function,
                      "Fn remains the default hold-to-dictate trigger")
+        suite.expect(TalkifyMouseTrigger.middleClick.buttonNumber == 2
+                     && TalkifyMouseTrigger.button4.buttonNumber == 3
+                     && TalkifyMouseTrigger.button5.buttonNumber == 4,
+                     "Talkify mouse triggers use the same button numbering as SADOYO's mouse event service")
         suite.expect(TalkifyActionShortcut.readAloudR.requiredModifiers.contains(.control)
                      && TalkifyActionShortcut.readAloudR.requiredModifiers.contains(.shift),
                      "Read Aloud uses a non-system Control+Shift shortcut chord")
