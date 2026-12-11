@@ -142,9 +142,10 @@ final class TalkifyCoordinator: ObservableObject {
             let hud = TalkifyHUDPresenter()
             let dropTranscription = TalkifyDropTranscriptionController()
             dropTranscriptionController = dropTranscription
-            let transcriptOffer = TalkifyTranscriptOffer(settings: settings)
+            let transcriptOffer = TalkifyTranscriptOffer.shared
             self.transcriptOffer = transcriptOffer
-            dropTranscription.onComplete = { [weak transcriptOffer] staged, text, wordCount, duration in
+            dropTranscription.onComplete = { [weak transcriptOffer, weak hud] staged, text, wordCount, duration in
+                hud?.dismissMessage()
                 transcriptOffer?.present(staged, text: text, wordCount: wordCount, duration: duration)
             }
             let dragWatcher = TalkifyDragWatcher()
@@ -240,9 +241,7 @@ final class TalkifyCoordinator: ObservableObject {
         fileTranscriptionStatus = nil
         dropTranscriptionController.transcribe(
             url,
-            localeIdentifier: settings.languageIdentifier ?? "",
-            preference: settings.transcriptDestination,
-            chosenFolder: settings.transcriptFolderURL
+            localeIdentifier: settings.languageIdentifier ?? ""
         )
         Task { @MainActor [weak self, weak dropTranscriptionController] in
             while let self, let dropTranscriptionController, dropTranscriptionController.isRunning {
@@ -395,6 +394,7 @@ final class TalkifyCoordinator: ObservableObject {
             readAloudController?.stop()
             hudPresenter?.dismissMessage()
             controller?.terminate()
+            dropTranscriptionController?.cancel()
             transcriptOffer?.commit()
             transcriptOffer = nil
             dictationController = nil
@@ -440,9 +440,9 @@ final class TalkifyCoordinator: ObservableObject {
             guard generation == lifecycleGeneration else { return }
             dictationController = nil
             readAloudController = nil
+            dropTranscriptionController?.cancel()
             transcriptOffer?.commit()
             transcriptOffer = nil
-            dropTranscriptionController?.cancel()
             dropTranscriptionController = nil
             isTranscribingFile = false
             fileTranscriptionProgress = nil

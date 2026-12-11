@@ -21,9 +21,7 @@ final class TalkifyDropTranscriptionController: ObservableObject {
 
     func transcribe(
         _ url: URL,
-        localeIdentifier: String,
-        preference: TalkifyTranscriptDestination.Preference,
-        chosenFolder: URL?
+        localeIdentifier: String
     ) {
         guard !isRunning else {
             statusMessage = "A file is already being transcribed."

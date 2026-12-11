@@ -127,7 +127,7 @@ final class TalkifyTranscriptDragSourceView: NSView, NSDraggingSource {
         item.setDraggingFrame(
             CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
                    width: size.width, height: size.height),
-            contents: image
+            contents: image ?? NSImage(size: size)
         )
         onEvent?(.dragBegan)
         _ = beginDraggingSession(with: [item], event: event, source: self)

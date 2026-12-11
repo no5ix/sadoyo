@@ -6,8 +6,8 @@ import Foundation
 
 @MainActor
 final class TalkifyTranscriptOffer {
+    static let shared = TalkifyTranscriptOffer()
     private static let lifetime = Duration.seconds(5)
-    private static let tick = Duration.milliseconds(50)
 
     private let settings: TalkifySettings
     private var staged: TalkifyStagedTranscript?
@@ -106,9 +106,9 @@ final class TalkifyTranscriptOffer {
         let words = wordCount ?? snapshot?.transcriptWordCount ?? 0
         let seconds = duration ?? snapshot?.transcriptDuration ?? 0
         timer = Task { [weak self] in
-            let ticks = max(1, Int(Self.lifetime / Self.tick))
+            let ticks = 100
             for tick in 0...ticks {
-                try? await Task.sleep(for: Self.tick)
+                try? await Task.sleep(for: .milliseconds(50))
                 guard !Task.isCancelled, let self, self.staged != nil else { return }
                 self.update(
                     text: transcript,

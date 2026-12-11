@@ -16,9 +16,7 @@ final class TalkifyDropTranscriptionController: ObservableObject {
 
     func transcribe(
         _ url: URL,
-        localeIdentifier: String,
-        preference: TalkifyTranscriptDestination.Preference,
-        chosenFolder: URL?
+        localeIdentifier: String
     ) {
         statusMessage = "Build SADOYO with the macOS 26 SDK to transcribe files."
     }

@@ -74,7 +74,8 @@ struct TalkifyHUDView: View {
                     wordCount: snapshot.transcriptWordCount,
                     duration: snapshot.transcriptDuration,
                     remaining: snapshot.transcriptRemaining,
-                    isHovered: snapshot.transcriptHovered
+                    isHovered: snapshot.transcriptHovered,
+                    onEvent: { TalkifyTranscriptOffer.shared.handle($0) }
                 )
             } else {
                 HStack(spacing: 12) {
