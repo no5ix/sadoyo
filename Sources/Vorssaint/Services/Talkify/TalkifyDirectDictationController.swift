@@ -78,24 +78,24 @@ final class TalkifyDirectDictationController {
 
     var isDictating: Bool { machine.state != .idle }
 
-    func start() {
+    func start(translationReady: Bool = true) {
         inputMonitor.onEvent = { [weak self] event in
             self?.handle(event)
         }
         inputMonitor.start(
             triggerKey: settings.triggerKey,
             secondaryTriggerKey: settings.effectiveSecondaryTriggerKey,
-            translateTriggerKey: settings.effectiveTranslateTriggerKey,
+            translateTriggerKey: translationReady ? settings.effectiveTranslateTriggerKey : nil,
             readAloudKey: settings.readAloudShortcutKey,
             translateKey: settings.translateShortcutKey
         )
     }
 
-    func updateShortcuts() {
+    func updateShortcuts(translationReady: Bool = true) {
         inputMonitor.updateShortcuts(
             triggerKey: settings.triggerKey,
             secondaryTriggerKey: settings.effectiveSecondaryTriggerKey,
-            translateTriggerKey: settings.effectiveTranslateTriggerKey,
+            translateTriggerKey: translationReady ? settings.effectiveTranslateTriggerKey : nil,
             readAloudKey: settings.readAloudShortcutKey,
             translateKey: settings.translateShortcutKey
         )
@@ -437,6 +437,9 @@ final class TalkifyDirectDictationController {
     private func clearSession(_ sessionID: UUID) {
         guard activeSessionID == sessionID else { return }
         activeSessionID = nil
+        activeTriggerSlot = nil
+        sessionTriggerSlot = nil
+        sessionLocale = nil
         target = nil
         committedText = ""
         volatileText = ""

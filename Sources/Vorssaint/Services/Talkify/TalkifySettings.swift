@@ -191,7 +191,7 @@ final class TalkifySettings: ObservableObject {
     var effectiveTranslateTriggerKey: TalkifyTriggerKey? {
         guard translationTargetLanguageIdentifier != nil,
               translateTriggerKey != triggerKey,
-              translateTriggerKey != effectiveSecondaryTriggerKey else { return nil }
+              secondaryLanguageIdentifier == nil || translateTriggerKey != secondaryTriggerKey else { return nil }
         return translateTriggerKey
     }
 

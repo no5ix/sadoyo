@@ -135,6 +135,7 @@ final class TalkifyCoordinator: ObservableObject {
             }
             translation.onStateChange = { [weak self] state in
                 self?.translationState = state
+                self?.dictationController?.updateShortcuts(translationReady: state == .ready)
             }
             let hud = TalkifyHUDPresenter()
             let dropTranscription = TalkifyDropTranscriptionController()
@@ -179,7 +180,7 @@ final class TalkifyCoordinator: ObservableObject {
                 await service.shutDown()
                 return
             }
-            controller.start()
+            controller.start(translationReady: translation.isReady)
             speechService = service
             dictationController = controller
             self.insertionService = insertionService
@@ -210,7 +211,7 @@ final class TalkifyCoordinator: ObservableObject {
 
     func updateShortcuts() {
         guard #available(macOS 26.0, *), let dictationController else { return }
-        dictationController.updateShortcuts()
+        dictationController.updateShortcuts(translationReady: translationCoordinator?.isReady == true)
     }
 
     func transcribeFile(_ url: URL) {
