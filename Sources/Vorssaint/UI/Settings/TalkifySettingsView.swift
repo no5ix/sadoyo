@@ -59,7 +59,12 @@ struct TalkifySettingsView: View {
                 ))
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
 
-                if coordinator.isPreparing {
+                if let progress = coordinator.modelDownloadProgress {
+                    ProgressView(
+                        "Downloading \(coordinator.modelDownloadLanguage ?? "speech model")…",
+                        value: progress
+                    )
+                } else if coordinator.isPreparing {
                     ProgressView("Preparing speech recognition…")
                 }
                 if let status = coordinator.statusMessage {
