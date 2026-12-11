@@ -249,6 +249,10 @@ final class TalkifyDirectDictationController {
             send(.beginRejected)
             return
         }
+        // Also invalidate a selection-copy or translation still pending before
+        // AVSpeechSynthesizer has begun speaking; it must not start audio over
+        // the microphone after this dictation session begins.
+        stopReadAloud()
         guard TalkifyRuntime.canEnable,
               settings.isEnabled,
               TalkifyPermissionService.hasAccessibilityAccess,
