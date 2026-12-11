@@ -328,9 +328,9 @@ final class TalkifyDirectDictationController {
                     into: target,
                     destination: destination
                 )
-                if !finalText.isEmpty && outcome != .unavailable {
+                if !spokenText.isEmpty && outcome != .unavailable {
                     await self?.usageTracker.recordSession(
-                        wordCount: TalkifyUsageMetrics.wordCount(in: finalText),
+                        wordCount: TalkifyUsageMetrics.wordCount(in: spokenText),
                         speakingDuration: speakingDuration
                     )
                 }
