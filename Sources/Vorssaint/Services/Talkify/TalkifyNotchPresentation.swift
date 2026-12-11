@@ -162,7 +162,7 @@ struct TalkifyHUDView: View {
                                 .font(.system(size: 11 * scale, weight: .semibold))
                                 .lineLimit(1)
                             if let caption = snapshot.caption, !caption.isEmpty {
-                                Text(caption)
+                                TalkifyShapingSheenText(text: caption, level: Double(level))
                                     .font(.system(size: 9 * scale, weight: .medium))
                                     .foregroundStyle(palette.accentColor.opacity(0.78))
                                     .lineLimit(1)
