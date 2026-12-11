@@ -253,7 +253,7 @@ final class TalkifySettings: ObservableObject {
     @Published var translateShortcutKey: TalkifyActionShortcut {
         didSet {
             if translateShortcutKey == readAloudShortcutKey {
-                readAloudShortcutKey = TalkifyActionShortcut.allCases.first { $0 != translateShortcutKey } ?? .readAloudOptionEscape
+                readAloudShortcutKey = TalkifyActionShortcut.allCases.first { $0 != translateShortcutKey } ?? .readAloudR
             }
             defaults.set(translateShortcutKey.rawValue, forKey: Key.translateShortcutKey)
         }
