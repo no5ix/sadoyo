@@ -116,4 +116,6 @@ pull requests. Its macOS 15 job verifies the older-SDK compatibility build;
 its macOS 26 job builds, self-tests, packages, and runs the unit tests. The
 migration includes reducer, drop-zone, transcript-destination, shortcut, and
 audio-ducking contract tests. The CI run for the latest branch commit must
-complete successfully before this branch can be considered build-verified.
+complete successfully before this branch can be considered build-verified. The
+`build.sh` file retains its executable Git mode; both direct local invocation
+and the CI's explicit `bash ./build.sh` invocation are supported.
