@@ -17,6 +17,9 @@ struct TalkifySettingsView: View {
     @State private var isPromptEditorPresented = false
     @State private var isDropTargeted = false
     @State private var personalVoiceStatus: String?
+    @State private var isConfirmingHistoryClear = false
+    @State private var historyActionError: String?
+    private let historyStore = TalkifyDictationHistoryStore()
 
     private var translationTargetSelection: Binding<String> {
         Binding(
@@ -291,6 +294,16 @@ struct TalkifySettingsView: View {
                     NSWorkspace.shared.open(folder)
                 }
                 .disabled(!TalkifyRuntime.canEnable)
+                Button("Clear History…", role: .destructive) {
+                    isConfirmingHistoryClear = true
+                }
+                .disabled(!TalkifyRuntime.canEnable)
+                if let historyActionError {
+                    Text("Couldn't clear history: \(historyActionError)")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                }
                 Text("When enabled, original spoken transcripts are saved as daily text files in Documents/Talkify. If Prompt Shaping changes the inserted text, both versions are preserved.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -402,6 +415,25 @@ struct TalkifySettingsView: View {
         }
         .formStyle(.grouped)
         .padding(20)
+        .confirmationDialog(
+            "Clear dictation history?",
+            isPresented: $isConfirmingHistoryClear,
+            titleVisibility: .visible
+        ) {
+            Button("Clear History", role: .destructive) {
+                Task {
+                    do {
+                        try await historyStore.clear(folder: settings.resolvedHistoryFolderURL)
+                        historyActionError = nil
+                    } catch {
+                        historyActionError = error.localizedDescription
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Only daily text files created by Talkify in the selected history folder will be deleted. Other files will be left untouched.")
+        }
         .sheet(isPresented: $isPromptEditorPresented) {
             if let id = editingPromptID,
                let index = settings.shapingPrompts.firstIndex(where: { $0.id == id }) {
