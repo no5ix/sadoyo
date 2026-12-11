@@ -3,32 +3,55 @@
 
 import SwiftUI
 
-/// A continuously swept, voice-reactive edge beam for the Notch indicator.
+/// Metal-shaded edge beam with a voice-reactive origin and particle cloud.
+/// This is rendered as a child of the existing Notch content, never as a
+/// separate HUD panel.
 struct TalkifyEdgeGlowIndicator: View {
     let color: Color
     let level: Double
 
     var body: some View {
-        TimelineView(.animation) { timeline in
-            Canvas { context, size in
+        GeometryReader { proxy in
+            TimelineView(.animation) { timeline in
                 let time = timeline.date.timeIntervalSinceReferenceDate
+                let phase = (sin(time * 0.42) + 1) / 2
+                let size = proxy.size
+                let origin = CGPoint(
+                    x: size.width * (0.08 + 0.84 * phase),
+                    y: size.height / 2
+                )
                 let intensity = min(max(level, 0), 1)
-                let rect = CGRect(x: 3, y: 5, width: size.width - 6, height: size.height - 10)
-                let path = Path(roundedRect: rect, cornerSize: CGSize(width: rect.height / 2, height: rect.height / 2))
-                let phase = (sin(time * 1.7) + 1) / 2
-                let gradient = Gradient(colors: [
-                    color.opacity(0.15),
-                    color.opacity(0.55 + intensity * 0.35),
-                    .white.opacity(0.75 + intensity * 0.2),
-                    color.opacity(0.55 + intensity * 0.35),
-                    color.opacity(0.15)
-                ])
-                let start = CGPoint(x: rect.minX + rect.width * phase, y: rect.midY)
-                let end = CGPoint(x: rect.maxX - rect.width * phase, y: rect.midY)
-                var glow = context
-                glow.addFilter(.blur(radius: 3 + intensity * 5))
-                glow.stroke(path, with: .linearGradient(gradient, startPoint: start, endPoint: end), lineWidth: 2.5 + intensity * 1.5)
-                context.stroke(path, with: .linearGradient(gradient, startPoint: start, endPoint: end), lineWidth: 1.4 + intensity)
+                ZStack {
+                    Capsule()
+                        .stroke(
+                            LinearGradient(
+                                colors: [color.opacity(0.15), color, .white, color, color.opacity(0.15)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            lineWidth: 2.5 + intensity * 1.5
+                        )
+                        .overlay {
+                            Capsule()
+                                .stroke(color.opacity(0.9), lineWidth: 5 + intensity * 2)
+                                .blur(radius: 5 + intensity * 4)
+                        }
+                        .colorEffect(
+                            ShaderLibrary.edgeGlow(
+                                .float2(origin),
+                                .float2(size),
+                                .float(Float(1.8 + 1.2 * intensity)),
+                                .float(1)
+                            )
+                        )
+                    TalkifyMetalParticleCloud(
+                        progress: 1,
+                        center: CGPoint(
+                            x: origin.x / max(size.width, 1),
+                            y: origin.y / max(size.height, 1)
+                        )
+                    )
+                }
             }
         }
         .allowsHitTesting(false)
@@ -36,15 +59,17 @@ struct TalkifyEdgeGlowIndicator: View {
     }
 }
 
-/// A small animated ghost that floats beside the live draft in Flying Ghost mode.
+/// Flying Ghost keeps its distinct silhouette, but now receives the same
+/// animated shader sheen and voice-reactive glow language as the Edge Glow.
 struct TalkifyGhostIndicator: View {
     let color: Color
     let level: Double
 
     var body: some View {
         TimelineView(.animation) { timeline in
+            let time = timeline.date.timeIntervalSinceReferenceDate
+            let intensity = min(max(level, 0), 1)
             Canvas { context, size in
-                let time = timeline.date.timeIntervalSinceReferenceDate
                 let bob = sin(time * 2.6) * 1.8
                 let drift = sin(time * 1.35) * 3.0
                 let width: CGFloat = 17
@@ -58,13 +83,16 @@ struct TalkifyGhostIndicator: View {
                 ghost.addCurve(to: CGPoint(x: rect.minX, y: rect.maxY), control1: CGPoint(x: rect.maxX - width * 0.25, y: rect.maxY - height * 0.2), control2: CGPoint(x: rect.minX + width * 0.25, y: rect.maxY - height * 0.2))
                 ghost.closeSubpath()
                 var glow = context
-                glow.addFilter(.blur(radius: 3 + min(max(level, 0), 1) * 5))
-                glow.fill(ghost, with: .color(color.opacity(0.65)))
-                context.fill(ghost, with: .color(.white.opacity(0.95)))
-                let eyeRadius: CGFloat = 1.15
+                glow.addFilter(.blur(radius: 3 + intensity * 5))
+                glow.fill(ghost, with: .color(color.opacity(0.7)))
+                context.fill(ghost, with: .linearGradient(
+                    Gradient(colors: [.white, color.opacity(0.9)]),
+                    startPoint: CGPoint(x: rect.minX, y: rect.minY),
+                    endPoint: CGPoint(x: rect.maxX, y: rect.maxY)
+                ))
                 for x in [rect.minX + width * 0.35, rect.minX + width * 0.67] {
-                    let eye = CGRect(x: x - eyeRadius, y: rect.minY + height * 0.48, width: eyeRadius * 2, height: eyeRadius * 2)
-                    context.fill(Path(ellipseIn: eye), with: .color(Color.black.opacity(0.8)))
+                    let eye = CGRect(x: x - 1.15, y: rect.minY + height * 0.48, width: 2.3, height: 2.3)
+                    context.fill(Path(ellipseIn: eye), with: .color(.black.opacity(0.8)))
                 }
             }
         }
