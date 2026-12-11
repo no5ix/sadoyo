@@ -136,6 +136,8 @@ struct TalkifySettingsView: View {
             }
 
             Section("Sounds") {
+                Toggle("Lower other audio while dictating", isOn: $settings.duckOtherAudioWhileDictating)
+                    .disabled(!TalkifyRuntime.canEnable)
                 Toggle("Play dictation sounds", isOn: $settings.soundsEnabled)
                     .disabled(!TalkifyRuntime.canEnable)
                 HStack {
