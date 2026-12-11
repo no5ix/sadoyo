@@ -31,6 +31,7 @@ enum TalkifyMetalShaderWarmUp {
 struct TalkifyShapingSheenText: View {
     let text: String
     let level: Double
+    let palette: TalkifyHUDPalette
 
     var body: some View {
         TimelineView(.animation) { timeline in
@@ -41,9 +42,9 @@ struct TalkifyShapingSheenText: View {
                             .float2(geometry.size),
                             .float(Float(timeline.date.timeIntervalSinceReferenceDate)),
                             .float(Float(min(max(level, 0), 1))),
-                            .color(Color(red: 0.62, green: 0.72, blue: 1.0)),
-                            .color(.white),
-                            .color(Color(red: 0.72, green: 0.61, blue: 1.0))
+                            .color(palette.sheenColors.0),
+                            .color(palette.sheenColors.1),
+                            .color(palette.sheenColors.2)
                         ),
                         maxSampleOffset: .zero
                     )
