@@ -32,6 +32,8 @@ final class TalkifyDirectDictationController {
     private var committedText = ""
     private var volatileText = ""
     private var sessionHistoryEnabled = false
+    private var sessionInsertionDestination: TalkifyInsertionDestination = .insert
+    private var sessionHistoryFolderURL: URL?
     private var sessionShapingEnabled = false
     private var sessionShapingPrompt: TalkifyShapingPrompt?
     private var startTask: Task<Void, Never>?
@@ -215,6 +217,8 @@ final class TalkifyDirectDictationController {
         target = capturedTarget
         soundFeedback.play(.begin, settings: settings)
         sessionHistoryEnabled = settings.saveDictationHistory
+        sessionInsertionDestination = settings.insertionDestination
+        sessionHistoryFolderURL = settings.resolvedHistoryFolderURL
         sessionShapingEnabled = settings.promptShapingEnabled
         sessionShapingPrompt = settings.shapingPrompts.first { $0.id == settings.selectedShapingPromptID }
         activeSessionID = UUID()
@@ -288,7 +292,7 @@ final class TalkifyDirectDictationController {
 
     private func finishRecognition(speakingDuration: TimeInterval) {
         guard let sessionID = activeSessionID else { return }
-        let destination = settings.insertionDestination
+        let destination = sessionInsertionDestination
         let target = self.target
         let shouldShape = sessionShapingEnabled
         let shouldSaveHistory = sessionHistoryEnabled
@@ -296,7 +300,7 @@ final class TalkifyDirectDictationController {
         let shapingService = promptShapingService
         let historyStore = self.historyStore
         let sourceApplicationName = target?.applicationName
-        let historyFolder = settings.resolvedHistoryFolderURL
+        let historyFolder = sessionHistoryFolderURL ?? settings.resolvedHistoryFolderURL
 
         finishTask = Task { [weak self, speechService, insertionService, shapingService, historyStore] in
             do {
@@ -383,6 +387,8 @@ final class TalkifyDirectDictationController {
         committedText = ""
         volatileText = ""
         sessionHistoryEnabled = false
+        sessionInsertionDestination = .insert
+        sessionHistoryFolderURL = nil
         sessionShapingEnabled = false
         sessionShapingPrompt = nil
         startTask = nil
