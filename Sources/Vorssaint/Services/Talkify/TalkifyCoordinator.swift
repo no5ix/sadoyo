@@ -42,6 +42,7 @@ final class TalkifyCoordinator: ObservableObject {
     private init() {}
 
     func setEnabled(_ enabled: Bool) async {
+        if enabled && isPreparing { return }
         lifecycleGeneration += 1
         let generation = lifecycleGeneration
         guard enabled else {
@@ -150,7 +151,8 @@ final class TalkifyCoordinator: ObservableObject {
                 locale: locale,
                 settings: settings,
                 isReadAloudSpeaking: { [weak readAloud] in readAloud?.isSpeaking ?? false },
-                stopReadAloud: { [weak readAloud] in readAloud?.stop() }
+                stopReadAloud: { [weak readAloud] in readAloud?.stop() },
+                canBeginSession: { [weak self] in self?.isTranslating != true }
             )
             guard generation == lifecycleGeneration else {
                 dropTranscription.cancel()
