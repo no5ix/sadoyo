@@ -75,9 +75,32 @@ The integrated user-facing scope now includes:
 
 The shortcut monitor uses AppKit event monitors rather than another
 `CGEventTap`, so it does not compete with SADOYO's mouse and trackpad tap
-owners. The default action shortcuts are Control+Shift chords; the dictation
-trigger defaults to Fn. Sound feedback uses macOS system sounds rather than
-bundling Talkify audio assets with separate asset licenses.
+owners. Keyboard triggers include side-specific modifiers and function keys;
+mouse triggers cover auxiliary buttons 2 through 31 and are routed through
+SADOYO's existing mouse event-tap owner. The default action shortcuts are
+Control+Shift chords; the dictation trigger defaults to Fn. Option+Escape is
+available as an optional Read Aloud shortcut, but Control+Shift+R remains the
+default to avoid colliding with macOS Spoken Content. Sound feedback uses
+macOS system sounds rather than bundling Talkify audio assets with separate
+asset licenses.
+
+Dictation captures the translation target, insertion destination, history
+choice and folder, Prompt Shaping choice, appearance, sound settings, and audio
+ducking preference at session start. Later Settings edits apply to the next
+session rather than changing an in-flight session. Read Aloud uses an
+operation generation and utterance identity so an old selection/translation
+cannot restart playback after Stop or overlap a later dictation. Language
+reloads are lifecycle-generation guarded so a stale reload cannot re-enable a
+feature the user has since disabled.
+
+System audio ducking is opt-in because macOS exposes the default output
+device's volume, not per-application ducking. The original output device and
+volume are captured; restore occurs only if the current volume still equals
+the value SADOYO applied. A device change or a user volume adjustment is never
+overwritten. Tests cover device changes, user adjustments, silence, and
+outputs without writable volume. History can be cleared without deleting
+unrelated files, Insights includes daily word/session charts and an activity
+heatmap, and the Appearance section includes a live preview.
 
 ## Compatibility and verification
 
@@ -88,9 +111,9 @@ builds compile compatibility stubs but cannot activate Talkify. The Settings
 page remains visible, shows the exact requirement, and disables activation and
 feature controls on unsupported builds; runtime entry points repeat the guard.
 
-The CI workflow currently runs on pushes to `main` and pull requests, not on
-arbitrary feature-branch pushes. A branch push alone therefore does not
-produce a build result. The migration includes reducer, drop-zone,
-transcript-destination, and shortcut contract tests in the feature test suite;
-the macOS 15 compatibility build and macOS 26 live-runtime build still need
-to run in CI before this branch can be considered build-verified.
+The CI workflow runs on pushes to `main` and `wt/talkify-migrate-gpt`, and
+pull requests. Its macOS 15 job verifies the older-SDK compatibility build;
+its macOS 26 job builds, self-tests, packages, and runs the unit tests. The
+migration includes reducer, drop-zone, transcript-destination, shortcut, and
+audio-ducking contract tests. The CI run for the latest branch commit must
+complete successfully before this branch can be considered build-verified.
