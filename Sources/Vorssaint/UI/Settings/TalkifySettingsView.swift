@@ -16,6 +16,7 @@ struct TalkifySettingsView: View {
     @State private var editingPromptID: String?
     @State private var isPromptEditorPresented = false
     @State private var isDropTargeted = false
+    @State private var personalVoiceStatus: String?
 
     private var translationTargetSelection: Binding<String> {
         Binding(
@@ -290,16 +291,35 @@ struct TalkifySettingsView: View {
                     Text("System Default").tag("")
                     if let voiceCatalog {
                         ForEach(voiceCatalog.voices, id: \.identifier) { voice in
-                            Text("\(voice.name) — \(voice.language)").tag(voice.identifier)
+                            Text(TalkifyVoiceCatalog.label(for: voice)).tag(voice.identifier)
                         }
                     }
                 }
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
 
-                Button("Manage Voices in System Settings") {
-                    TalkifyVoiceCatalog.openVoiceDownloadSettings()
+                HStack {
+                    Button("Manage Voices…") {
+                        TalkifyVoiceCatalog.openVoiceDownloadSettings()
+                    }
+                    Button("Create Personal Voice…") {
+                        TalkifyVoiceCatalog.openPersonalVoiceSettings()
+                    }
                 }
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+
+                Button("Request Personal Voice Access") {
+                    Task {
+                        let status = await TalkifyVoiceCatalog.requestPersonalVoiceAccess()
+                        personalVoiceStatus = String(describing: status)
+                        voiceCatalog?.refresh()
+                    }
+                }
+                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+                if let personalVoiceStatus {
+                    Text("Personal Voice authorization: \(personalVoiceStatus)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
 
                 Toggle("Translate selected text to the voice language", isOn: $settings.readAloudTranslates)
                     .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
