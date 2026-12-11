@@ -148,6 +148,7 @@ actor TalkifySpeechRecognitionService {
   }
 
   func prewarm(locale: Locale) async throws {
+    guard !isShuttingDown else { throw RecognitionError.unavailable }
     try await ensureWarm(locale: locale)
   }
 
@@ -212,6 +213,7 @@ actor TalkifySpeechRecognitionService {
     failureHandler: @escaping @Sendable (String) -> Void,
     levelHandler: (@Sendable (Float) -> Void)? = nil
   ) async throws {
+    guard !isShuttingDown else { throw RecognitionError.unavailable }
     guard activeSession == nil else {
       throw RecognitionError.sessionAlreadyActive
     }
@@ -301,6 +303,7 @@ actor TalkifySpeechRecognitionService {
   }
 
   func shutDown() async {
+    isShuttingDown = true
     await cancel()
     for task in buildTasks.values { task.cancel() }
     buildTasks.removeAll()
@@ -463,6 +466,7 @@ actor TalkifySpeechRecognitionService {
   }
 
   private func prewarmAfterSession(locale: Locale) {
+    guard !isShuttingDown else { return }
     Task { [weak self] in
       try? await self?.prewarm(locale: locale)
     }
