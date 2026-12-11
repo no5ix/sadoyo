@@ -20,7 +20,7 @@ final class TalkifyDirectDictationController {
     private let settings: TalkifySettings
     private let isReadAloudSpeaking: @MainActor () -> Bool
     private let stopReadAloud: @MainActor () -> Void
-    private let inputMonitor = TalkifyInputMonitor()
+    private let inputMonitor = TalkifyInputMonitor()\n    private let soundFeedback = TalkifySoundFeedback()
 
     private var machine = TalkifyDictationSessionMachine()
     private var target: TalkifyTextInsertionService.Target?
@@ -61,10 +61,10 @@ final class TalkifyDirectDictationController {
         inputMonitor.onEvent = { [weak self] event in
             self?.handle(event)
         }
-        inputMonitor.start()
+        inputMonitor.start(triggerKey: settings.triggerKey)
     }
 
-    /// Stops accepting new gestures. If finalization is already in flight,
+    func updateTriggerKey(_ key: TalkifyTriggerKey) {\n        inputMonitor.updateTriggerKey(key)\n    }\n\n    /// Stops accepting new gestures. If finalization is already in flight,
     /// let it finish and deliver its finalized text before shutting down the
     /// speech service; otherwise cancel the active recognition session.
     func stop() async {
@@ -305,7 +305,7 @@ final class TalkifyDirectDictationController {
                     if outcome == .unavailable {
                         TalkifyLog.delivery.error("dictation text could not be delivered")
                     }
-                    self.endSession(sessionID)
+                    if outcome == .inserted { self.soundFeedback.play(.paste, settings: self.settings) }\n                    self.soundFeedback.play(.finish, settings: self.settings)\n                    self.endSession(sessionID)
                 }
             } catch {
                 await MainActor.run { [weak self] in
