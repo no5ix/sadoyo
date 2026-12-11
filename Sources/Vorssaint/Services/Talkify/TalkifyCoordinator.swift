@@ -209,7 +209,7 @@ final class TalkifyCoordinator: ObservableObject {
             fileTranscriptionStatus = TalkifyAvailability.unavailableMessage
             return
         }
-        guard dictationController?.isDictating != true, !isTranslating, !isReadAloudSpeaking else {
+        guard dictationController?.isDictating != true, !isTranslating, !isReadAloudSpeaking, !isTranscribingFile else {
             fileTranscriptionStatus = "Finish the current Talkify operation before transcribing a file."
             return
         }
@@ -296,7 +296,7 @@ final class TalkifyCoordinator: ObservableObject {
               let insertionService,
               let dictationLocale,
               let targetIdentifier = settings.translationTargetLanguageIdentifier,
-              dictationController?.isDictating != true else { return }
+              dictationController?.isDictating != true,\n              !isReadAloudSpeaking,\n              !isTranscribingFile else { return }
         translationRequestID += 1
         let requestID = translationRequestID
         guard let target = insertionService.captureFocusedTarget(), !target.isSecure else {
@@ -346,7 +346,7 @@ final class TalkifyCoordinator: ObservableObject {
     func toggleReadAloud() {
         guard TalkifyRuntime.canEnable else { return }
         guard #available(macOS 26.0, *) else { return }
-        if isTranslating || dictationController?.isDictating == true {
+        if isTranslating || isTranscribingFile || dictationController?.isDictating == true {
             statusMessage = "Finish the current operation before using Read Aloud."
             return
         }
