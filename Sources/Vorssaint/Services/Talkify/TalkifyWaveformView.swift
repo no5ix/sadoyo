@@ -9,6 +9,7 @@ import SwiftUI
 struct TalkifyWaveformView: View {
     let style: TalkifyWaveformStyle
     let level: Double
+    let samples: [Double]
     let color: Color
     var compact = false
 
@@ -21,17 +22,16 @@ struct TalkifyWaveformView: View {
                     let count = compact ? 5 : 56
                     let midY = size.height / 2
                     let step = size.width / CGFloat(count)
-                    let heights = (0..<count).map { index -> CGFloat in
-                        let phase = Double(index) * 0.48 - time * 7.5
-                        let envelope = 0.18 + 0.82 * abs(sin(phase * 0.31))
-                        let carrier = abs(sin(phase)) * 0.58 + abs(sin(phase * 1.73 + 0.8)) * 0.42
-                        return max(2, CGFloat((0.08 + amplitude * carrier * envelope) * Double(size.height * 0.48)))
+                    let liveSamples = (0..<count).map { index -> CGFloat in
+                        let sourceIndex = max(0, samples.count - count) + index
+                        let value = sourceIndex < samples.count ? samples[sourceIndex] : amplitude
+                        return CGFloat(min(max(value, 0), 1))
                     }
+                    let heights = liveSamples.map { max(1.5, $0 * size.height * 0.48) }
 
                     if compact {
                         for (index, height) in heights.enumerated() {
-                            let wobble = 0.72 + 0.28 * sin(time * 8 + Double(index))
-                            let h = max(3, height * wobble)
+                            let h = max(3, height)
                             let rect = CGRect(x: (CGFloat(index) + 0.5) * step - 1.25, y: midY - h / 2, width: 2.5, height: h)
                             context.fill(Path(roundedRect: rect, cornerSize: CGSize(width: 1.25, height: 1.25)), with: .color(color))
                         }
@@ -64,9 +64,9 @@ struct TalkifyWaveformView: View {
                             var path = Path()
                             for index in 0..<count {
                                 let x = CGFloat(index) / CGFloat(max(count - 1, 1)) * size.width
-                                let phase = Double(index) * 0.25 - time * (style == .siriWave ? 4.2 : 6.0) + Double(wave) * 1.7
-                                let multiplier = style == .siriWave ? 0.38 : (style == .curve ? 0.28 : 0.22)
-                                let y = midY + CGFloat(sin(phase) * multiplier * Double(size.height) * amplitude)
+                                let sample = liveSamples[index]
+                                let waveOffset = style == .siriWave ? sin(Double(index) * 0.22 + Double(wave) * 1.7) * 0.18 : 0
+                                let y = midY + (sample - size.height * 0.12) * CGFloat(waveOffset)
                                 if index == 0 { path.move(to: CGPoint(x: x, y: y)) }
                                 else { path.addLine(to: CGPoint(x: x, y: y)) }
                             }
