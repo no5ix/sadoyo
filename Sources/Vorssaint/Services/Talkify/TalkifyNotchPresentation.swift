@@ -186,8 +186,7 @@ struct TalkifyHUDView: View {
                             TalkifyGhostIndicator(color: palette.accentColor, level: Double(level))
                                 .frame(width: 42 * scale, height: 24 * scale)
                         } else {
-                            TalkifyEdgeGlowIndicator(color: palette.accentColor, level: Double(level), sessionID: snapshot.sessionID)
-                                .frame(width: 42 * scale, height: 24 * scale)
+                            Color.clear.frame(width: 42 * scale, height: 24 * scale)
                         }
                     } else {
                         TalkifyWaveformView(
@@ -207,6 +206,16 @@ struct TalkifyHUDView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel([snapshot.title, snapshot.caption, snapshot.transcript]
                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". "))
+            }
+        }
+        .overlay {
+            if visual == .edgeGlow || visual == .edgeGlowDraft,
+               snapshot.phase == .listening || snapshot.phase == .latched {
+                TalkifyNotchEdgeGlowOverlay(
+                    color: palette.accentColor,
+                    level: Double(level),
+                    sessionID: snapshot.sessionID
+                )
             }
         }
     }
