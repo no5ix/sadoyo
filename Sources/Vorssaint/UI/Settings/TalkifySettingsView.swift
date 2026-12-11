@@ -130,7 +130,7 @@ struct TalkifySettingsView: View {
                     TalkifyShortcutRecorder(shortcut: $settings.translateShortcutKey)
                         .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
                 }
-                Text("Hold the selected keyboard or mouse trigger to dictate. The primary, second-language, and translate triggers can be configured independently. A selected mouse button is reserved by Talkify and takes priority over SADOYO mouse-button shortcuts for that button. The Control+Shift shortcuts run Read Aloud and translate selected text.")
+                Text("Hold the selected keyboard or mouse trigger to dictate. The primary, second-language, and translate triggers can be configured independently. A selected mouse button is reserved by Talkify and takes priority over SADOYO mouse-button shortcuts for that button. The recorded action shortcuts run Read Aloud and translate selected text.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
