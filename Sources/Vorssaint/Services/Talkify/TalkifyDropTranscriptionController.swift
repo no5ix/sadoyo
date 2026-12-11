@@ -15,7 +15,8 @@ final class TalkifyDropTranscriptionController: ObservableObject {
     @Published private(set) var statusMessage: String?
 
     private let service = TalkifyFileTranscriptionService()
-    private var task: Task<Void, Never>?\n    private var generation = 0
+    private var task: Task<Void, Never>?
+    private var generation = 0
     var onComplete: (@MainActor (URL) -> Void)?
 
     func transcribe(
