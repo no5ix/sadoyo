@@ -78,6 +78,7 @@ final class TalkifyCoordinator: ObservableObject {
         }
         guard !isPreparing else { return }
 
+        TalkifyMetalShaderWarmUp.start()
         settings.setEnabled(true)
         isPreparing = true
         statusMessage = nil
