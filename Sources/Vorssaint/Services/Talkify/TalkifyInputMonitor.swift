@@ -44,6 +44,26 @@ enum TalkifyTriggerKey: String, CaseIterable, Identifiable {
     }
 }
 
+enum TalkifyActionShortcut: String, CaseIterable, Identifiable {
+    case f8
+    case f9
+    case f10
+    case f11
+    case f12
+
+    var id: String { rawValue }
+    var title: String { rawValue.uppercased() }
+    var keyCode: UInt16 {
+        switch self {
+        case .f8: 100
+        case .f9: 101
+        case .f10: 109
+        case .f11: 103
+        case .f12: 111
+        }
+    }
+}
+
 /// Observes the configured trigger and Escape without installing a competing
 /// CGEvent tap or swallowing events. This keeps Talkify separate from SADOYO's
 /// mouse/trackpad event-tap owners.
@@ -53,6 +73,8 @@ final class TalkifyInputMonitor {
         case triggerPressed
         case triggerReleased
         case escapePressed
+        case readAloudPressed
+        case translatePressed
     }
 
     var onEvent: ((Event) -> Void)?
@@ -60,11 +82,19 @@ final class TalkifyInputMonitor {
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var triggerKey: TalkifyTriggerKey = .fn
+    private var readAloudKey: TalkifyActionShortcut = .f8
+    private var translateKey: TalkifyActionShortcut = .f9
     private var triggerIsDown = false
 
-    func start(triggerKey: TalkifyTriggerKey = .fn) {
+    func start(
+        triggerKey: TalkifyTriggerKey = .fn,
+        readAloudKey: TalkifyActionShortcut = .f8,
+        translateKey: TalkifyActionShortcut = .f9
+    ) {
         guard globalMonitor == nil, localMonitor == nil else { return }
         self.triggerKey = triggerKey
+        self.readAloudKey = readAloudKey
+        self.translateKey = translateKey
         let mask: NSEvent.EventTypeMask = [.flagsChanged, .keyDown, .keyUp]
 
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
@@ -78,9 +108,17 @@ final class TalkifyInputMonitor {
         }
     }
 
-    func updateTriggerKey(_ key: TalkifyTriggerKey) {
+    func updateShortcuts(
+        triggerKey: TalkifyTriggerKey,
+        readAloudKey: TalkifyActionShortcut,
+        translateKey: TalkifyActionShortcut
+    ) {
         stop()
-        start(triggerKey: key)
+        start(
+            triggerKey: triggerKey,
+            readAloudKey: readAloudKey,
+            translateKey: translateKey
+        )
     }
 
     func stop() {
@@ -114,6 +152,12 @@ final class TalkifyInputMonitor {
                event.keyCode == triggerKey.keyCode,
                !event.isARepeat {
                 updateTrigger(true)
+            }
+            if !event.isARepeat, event.keyCode == readAloudKey.keyCode {
+                onEvent?(.readAloudPressed)
+            }
+            if !event.isARepeat, event.keyCode == translateKey.keyCode {
+                onEvent?(.translatePressed)
             }
         case .keyUp:
             if triggerKey.modifier == nil, event.keyCode == triggerKey.keyCode {

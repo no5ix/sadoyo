@@ -21,6 +21,8 @@ final class TalkifyDirectDictationController {
     private let isReadAloudSpeaking: @MainActor () -> Bool
     private let stopReadAloud: @MainActor () -> Void
     private let canBeginSession: @MainActor () -> Bool
+    private let triggerReadAloud: @MainActor () -> Void
+    private let triggerTranslate: @MainActor () -> Void
     private let inputMonitor = TalkifyInputMonitor()
     private let soundFeedback = TalkifySoundFeedback()
 
@@ -47,7 +49,9 @@ final class TalkifyDirectDictationController {
         settings: TalkifySettings = .shared,
         isReadAloudSpeaking: @escaping @MainActor () -> Bool = { false },
         stopReadAloud: @escaping @MainActor () -> Void = {},
-        canBeginSession: @escaping @MainActor () -> Bool = { true }
+        canBeginSession: @escaping @MainActor () -> Bool = { true },
+        triggerReadAloud: @escaping @MainActor () -> Void = {},
+        triggerTranslate: @escaping @MainActor () -> Void = {}
     ) {
         self.speechService = speechService
         self.insertionService = insertionService
@@ -57,6 +61,8 @@ final class TalkifyDirectDictationController {
         self.isReadAloudSpeaking = isReadAloudSpeaking
         self.stopReadAloud = stopReadAloud
         self.canBeginSession = canBeginSession
+        self.triggerReadAloud = triggerReadAloud
+        self.triggerTranslate = triggerTranslate
     }
 
     var isDictating: Bool { machine.state != .idle }
@@ -65,11 +71,19 @@ final class TalkifyDirectDictationController {
         inputMonitor.onEvent = { [weak self] event in
             self?.handle(event)
         }
-        inputMonitor.start(triggerKey: settings.triggerKey)
+        inputMonitor.start(
+            triggerKey: settings.triggerKey,
+            readAloudKey: settings.readAloudShortcutKey,
+            translateKey: settings.translateShortcutKey
+        )
     }
 
-    func updateTriggerKey(_ key: TalkifyTriggerKey) {
-        inputMonitor.updateTriggerKey(key)
+    func updateShortcuts() {
+        inputMonitor.updateShortcuts(
+            triggerKey: settings.triggerKey,
+            readAloudKey: settings.readAloudShortcutKey,
+            translateKey: settings.translateShortcutKey
+        )
     }
 
     /// Stops accepting new gestures. If finalization is already in flight,
@@ -120,6 +134,12 @@ final class TalkifyDirectDictationController {
             send(.triggerReleased(now: clock.now))
         case .escapePressed:
             send(.escapePressed)
+        case .readAloudPressed:
+            guard !isDictating else { return }
+            triggerReadAloud()
+        case .translatePressed:
+            guard !isDictating else { return }
+            triggerTranslate()
         }
     }
 

@@ -30,6 +30,8 @@ final class TalkifySettings: ObservableObject {
         static let hudShowsTranscript = "talkify.hudShowsTranscript"
         static let hudScale = "talkify.hudScale"
         static let triggerKey = "talkify.triggerKey"
+        static let readAloudShortcutKey = "talkify.readAloudShortcutKey"
+        static let translateShortcutKey = "talkify.translateShortcutKey"
     }
 
     private let defaults: UserDefaults
@@ -152,6 +154,14 @@ final class TalkifySettings: ObservableObject {
         didSet { defaults.set(triggerKey.rawValue, forKey: Key.triggerKey) }
     }
 
+    @Published var readAloudShortcutKey: TalkifyActionShortcut {
+        didSet { defaults.set(readAloudShortcutKey.rawValue, forKey: Key.readAloudShortcutKey) }
+    }
+
+    @Published var translateShortcutKey: TalkifyActionShortcut {
+        didSet { defaults.set(translateShortcutKey.rawValue, forKey: Key.translateShortcutKey) }
+    }
+
     private init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         isEnabled = defaults.bool(forKey: Key.enabled)
@@ -184,6 +194,8 @@ final class TalkifySettings: ObservableObject {
         hudShowsTranscript = defaults.object(forKey: Key.hudShowsTranscript) as? Bool ?? true
         hudScale = defaults.object(forKey: Key.hudScale) as? Double ?? 1.0
         triggerKey = TalkifyTriggerKey(rawValue: defaults.string(forKey: Key.triggerKey) ?? "") ?? .fn
+        readAloudShortcutKey = TalkifyActionShortcut(rawValue: defaults.string(forKey: Key.readAloudShortcutKey) ?? "") ?? .f8
+        translateShortcutKey = TalkifyActionShortcut(rawValue: defaults.string(forKey: Key.translateShortcutKey) ?? "") ?? .f9
     }
 
     func setEnabled(_ enabled: Bool) {

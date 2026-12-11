@@ -155,7 +155,11 @@ final class TalkifyCoordinator: ObservableObject {
                 settings: settings,
                 isReadAloudSpeaking: { [weak readAloud] in readAloud?.isSpeaking ?? false },
                 stopReadAloud: { [weak readAloud] in readAloud?.stop() },
-                canBeginSession: { [weak self] in self?.isTranslating != true }
+                canBeginSession: { [weak self] in self?.isTranslating != true },
+                triggerReadAloud: { [weak self] in self?.toggleReadAloud() },
+                triggerTranslate: { [weak self] in
+                    Task { @MainActor [weak self] in await self?.translateSelection() }
+                }
             )
             guard generation == lifecycleGeneration else {
                 dropTranscription.cancel()
@@ -191,9 +195,9 @@ final class TalkifyCoordinator: ObservableObject {
         if enabled { dragWatcher?.start() } else { dragWatcher?.stop() }
     }
 
-    func updateTriggerKey(_ key: TalkifyTriggerKey) {
+    func updateShortcuts() {
         guard #available(macOS 26.0, *), let dictationController else { return }
-        dictationController.updateTriggerKey(key)
+        dictationController.updateShortcuts()
     }
 
     func transcribeFile(_ url: URL) {

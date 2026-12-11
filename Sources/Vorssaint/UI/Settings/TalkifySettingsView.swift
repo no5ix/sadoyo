@@ -66,7 +66,15 @@ struct TalkifySettingsView: View {
                     }
                 }
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
-                Text("Hold the selected key to dictate. Release to finish; tap it quickly to latch dictation.")
+                Picker("Read Aloud shortcut", selection: $settings.readAloudShortcutKey) {
+                    ForEach(TalkifyActionShortcut.allCases) { key in Text(key.title).tag(key) }
+                }
+                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+                Picker("Translate selection shortcut", selection: $settings.translateShortcutKey) {
+                    ForEach(TalkifyActionShortcut.allCases) { key in Text(key.title).tag(key) }
+                }
+                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+                Text("Hold the selected trigger to dictate. Press the Read Aloud or Translate shortcut to run that action. Choose different keys for each action.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -340,8 +348,14 @@ struct TalkifySettingsView: View {
                 languages = await TalkifySpeechLanguageCatalog.available()
             }
         }
-        .onChange(of: settings.triggerKey) { _, key in
-            coordinator.updateTriggerKey(key)
+        .onChange(of: settings.triggerKey) { _, _ in
+            coordinator.updateShortcuts()
+        }
+        .onChange(of: settings.readAloudShortcutKey) { _, _ in
+            coordinator.updateShortcuts()
+        }
+        .onChange(of: settings.translateShortcutKey) { _, _ in
+            coordinator.updateShortcuts()
         }
         .onChange(of: settings.dropTranscriptionEnabled) { _, enabled in
             coordinator.updateDropTranscriptionEnabled(enabled)
