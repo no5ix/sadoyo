@@ -192,7 +192,8 @@ final class TalkifySettings: ObservableObject {
         } else {
             shapingPrompts = TalkifyShapingPrompt.defaults
         }
-        selectedShapingPromptID = defaults.string(forKey: Key.selectedShapingPromptID)
+        let savedPromptID = defaults.string(forKey: Key.selectedShapingPromptID)
+        selectedShapingPromptID = shapingPrompts.first(where: { $0.id == savedPromptID })?.id
             ?? shapingPrompts.first?.id ?? ""
         dropTranscriptionEnabled = defaults.bool(forKey: Key.dropTranscriptionEnabled)
         transcriptDestination = TalkifyTranscriptDestination.Preference(
