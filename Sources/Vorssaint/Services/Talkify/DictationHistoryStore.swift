@@ -81,11 +81,18 @@ actor TalkifyDictationHistoryStore {
     let text: String
   }
 
+  /// A shaped version is recorded beside the original, never instead of it.
+  struct Shaping: Sendable, Equatable {
+    let promptName: String
+    let text: String
+  }
+
   /// Appends one session's text to its day file, creating the folder and the
   /// file as needed. Nothing is ever overwritten: a day file only grows.
   func record(
     _ text: String,
     translation: Translation? = nil,
+    shaping: Shaping? = nil,
     from source: String? = nil,
     at date: Date = .now,
     in folder: URL
@@ -100,7 +107,7 @@ actor TalkifyDictationHistoryStore {
 
     let fileURL = folder.appending(path: Self.fileName(for: date, calendar: calendar))
     let heading = Self.heading(for: date, source: source, calendar: calendar)
-    let entry = "\(heading)\n\(Self.body(trimmed, translation))\n\n"
+    let entry = "\(heading)\n\(Self.body(trimmed, translation, shaping))\n\n"
     let entryData = Data(entry.utf8)
 
     if let handle = try? FileHandle(forWritingTo: fileURL) {
@@ -114,11 +121,31 @@ actor TalkifyDictationHistoryStore {
 
   /// The entry's text. Untranslated sessions are one bare line, exactly as
   /// they have always been, so a day of plain dictation reads unchanged.
-  private static func body(_ spoken: String, _ translation: Translation?) -> String {
-    guard let translation else { return spoken }
-    let delivered = translation.text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !delivered.isEmpty else { return spoken }
-    return "\(translation.spokenTag): \(spoken)\n\(translation.deliveredTag): \(delivered)"
+  private static func body(
+    _ spoken: String,
+    _ translation: Translation?,
+    _ shaping: Shaping?
+  ) -> String {
+    var lines: [String]
+    if let translation {
+      let delivered = translation.text.trimmingCharacters(in: .whitespacesAndNewlines)
+      if delivered.isEmpty {
+        lines = [spoken]
+      } else {
+        lines = ["\(translation.spokenTag): \(spoken)", "\(translation.deliveredTag): \(delivered)"]
+      }
+    } else {
+      lines = [spoken]
+    }
+
+    if let shaping {
+      let shaped = shaping.text.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !shaped.isEmpty {
+        let prompt = shaping.promptName.trimmingCharacters(in: .whitespacesAndNewlines)
+        lines.append(prompt.isEmpty ? "Shaped output: \(shaped)" : "Shaped output (\(prompt)): \(shaped)")
+      }
+    }
+    return lines.joined(separator: "\n")
   }
 
   /// Deletes only the day files this store wrote. The folder is the user's —

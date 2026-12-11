@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import SwiftUI
 
 /// Talkify remains discoverable on every supported SADOYO system. On older
@@ -60,6 +61,21 @@ struct TalkifySettingsView: View {
                     }
                 }
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+            }
+
+            Section("History") {
+                Toggle("Save dictation history", isOn: $settings.saveDictationHistory)
+                    .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+                Button("Open History Folder") {
+                    let folder = TalkifyDictationHistoryStore.defaultFolderURL
+                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(folder)
+                }
+                .disabled(!TalkifyRuntime.canEnable)
+                Text("When enabled, original spoken transcripts are saved as daily text files in Documents/Talkify. If Prompt Shaping changes the inserted text, both versions are preserved.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section("Prompt Shaping") {

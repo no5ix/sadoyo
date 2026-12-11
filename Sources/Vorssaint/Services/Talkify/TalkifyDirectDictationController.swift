@@ -27,6 +27,7 @@ final class TalkifyDirectDictationController {
     private var activeSessionID: UUID?
     private var committedText = ""
     private var volatileText = ""
+    private var sessionHistoryEnabled = false
     private var sessionShapingEnabled = false
     private var sessionShapingPrompt: TalkifyShapingPrompt?
     private var startTask: Task<Void, Never>?
@@ -34,6 +35,7 @@ final class TalkifyDirectDictationController {
     private var cancellationTask: Task<Void, Never>?
     private var noSpeechTask: Task<Void, Never>?
     private let usageTracker = TalkifyUsageTracker()
+    private let historyStore = TalkifyDictationHistoryStore()
 
     init(
         speechService: TalkifySpeechRecognitionService,
@@ -177,6 +179,7 @@ final class TalkifyDirectDictationController {
         }
 
         target = capturedTarget
+        sessionHistoryEnabled = settings.saveDictationHistory
         sessionShapingEnabled = settings.promptShapingEnabled
         sessionShapingPrompt = settings.shapingPrompts.first { $0.id == settings.selectedShapingPromptID }
         activeSessionID = UUID()
@@ -266,6 +269,22 @@ final class TalkifyDirectDictationController {
                     }
                     finalText = await shapingService.shape(spokenText, with: shapingPrompt)
                 }
+                if let self, self.sessionHistoryEnabled, !spokenText.isEmpty {
+                    do {
+                        let shapingRecord = finalText == spokenText ? nil : TalkifyDictationHistoryStore.Shaping(
+                            promptName: shapingPrompt?.name ?? "Prompt Shaping",
+                            text: finalText
+                        )
+                        try await historyStore.record(
+                            spokenText,
+                            shaping: shapingRecord,
+                            from: target?.applicationName,
+                            in: TalkifyDictationHistoryStore.defaultFolderURL
+                        )
+                    } catch {
+                        TalkifyLog.delivery.error("could not save dictation history: \(error.localizedDescription, privacy: .public)")
+                    }
+                }
                 let outcome = await insertionService.insert(
                     finalText,
                     into: target,
@@ -322,6 +341,7 @@ final class TalkifyDirectDictationController {
         target = nil
         committedText = ""
         volatileText = ""
+        sessionHistoryEnabled = false
         sessionShapingEnabled = false
         sessionShapingPrompt = nil
         startTask = nil
