@@ -42,6 +42,8 @@ final class TalkifyDirectDictationController {
     private var sessionHistoryFolderURL: URL?
     private var sessionShapingEnabled = false
     private var sessionShapingPrompt: TalkifyShapingPrompt?
+    /// Translation settings are immutable for the lifetime of a dictation session.
+    private var sessionTranslationTargetLanguageIdentifier: String?
     private var startTask: Task<Void, Never>?
     private var finishTask: Task<Void, Never>?
     private var cancellationTask: Task<Void, Never>?
@@ -156,6 +158,8 @@ final class TalkifyDirectDictationController {
         MouseButtonShortcutService.shared.setTalkifyEventHandler(nil)
         soundFeedback.stop()
         startTask?.cancel()
+        finishTask?.cancel()
+        cancellationTask?.cancel()
         noSpeechTask?.cancel()
         if let activeSessionID {
             NotchService.shared.releaseTalkifyPresentation(sessionID: activeSessionID)
@@ -269,6 +273,7 @@ final class TalkifyDirectDictationController {
         sessionHistoryFolderURL = settings.resolvedHistoryFolderURL
         sessionShapingEnabled = settings.promptShapingEnabled
         sessionShapingPrompt = settings.shapingPrompts.first { $0.id == settings.selectedShapingPromptID }
+        sessionTranslationTargetLanguageIdentifier = settings.translationTargetLanguageIdentifier
         if sessionShapingEnabled, settings.shapingPrompts.count > 1 {
             promptArrowHotkeys.onPrevious = { [weak self] in self?.cycleShapingPrompt(direction: -1) }
             promptArrowHotkeys.onNext = { [weak self] in self?.cycleShapingPrompt(direction: 1) }
@@ -359,11 +364,12 @@ final class TalkifyDirectDictationController {
         let historyFolder = sessionHistoryFolderURL ?? settings.resolvedHistoryFolderURL
         let triggerSlot = sessionTriggerSlot ?? .primary
         let sourceLocale = sessionLocale ?? locale
-        let translationTarget = settings.translationTargetLanguageIdentifier
+        let translationTarget = sessionTranslationTargetLanguageIdentifier
 
         finishTask = Task { [weak self, speechService, insertionService, shapingService, historyStore, translationCoordinator] in
             do {
                 let spokenText = try await speechService.finish()
+                try Task.checkCancellation()
                 var translatedText: String?
                 var translationRecord: TalkifyDictationHistoryStore.Translation?
                 var deliveryDestination = destination
@@ -375,6 +381,7 @@ final class TalkifyDirectDictationController {
                             throw NSError(domain: "TalkifyTranslation", code: 1, userInfo: [NSLocalizedDescriptionKey: "The selected translation model is not ready."])
                         }
                         let translated = try await translationCoordinator.translate(spokenText, with: pair)
+                        try Task.checkCancellation()
                         translatedText = translated
                         translationRecord = TalkifyDictationHistoryStore.Translation(
                             spokenTag: sourceLocale.language.languageCode?.identifier?.uppercased() ?? "SRC",
@@ -393,7 +400,9 @@ final class TalkifyDirectDictationController {
                         self?.updatePresentation(phase: .shaping)
                     }
                     finalText = await shapingService.shape(unshapedText, with: shapingPrompt)
+                    try Task.checkCancellation()
                 }
+                try Task.checkCancellation()
                 if shouldSaveHistory && !spokenText.isEmpty {
                     do {
                         let shapingRecord = finalText == unshapedText ? nil : TalkifyDictationHistoryStore.Shaping(
@@ -411,6 +420,7 @@ final class TalkifyDirectDictationController {
                         TalkifyLog.delivery.error("could not save dictation history: \(error.localizedDescription, privacy: .public)")
                     }
                 }
+                try Task.checkCancellation()
                 let outcome = await insertionService.insert(
                     finalText,
                     into: target,
@@ -480,6 +490,7 @@ final class TalkifyDirectDictationController {
         sessionHistoryFolderURL = nil
         sessionShapingEnabled = false
         sessionShapingPrompt = nil
+        sessionTranslationTargetLanguageIdentifier = nil
         startTask = nil
         finishTask = nil
         cancellationTask = nil
