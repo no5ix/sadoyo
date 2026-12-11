@@ -77,7 +77,7 @@ final class TalkifyCoordinator: ObservableObject {
         settings.setEnabled(true)
         isPreparing = true
         statusMessage = nil
-        defer { isPreparing = false }
+        defer { if generation == lifecycleGeneration { isPreparing = false } }
 
         guard TalkifyPermissionService.requestAccessibilityAccess() else {
             statusMessage = "Allow SADOYO in System Settings > Privacy & Security > Accessibility, then enable Talkify again."
@@ -382,9 +382,12 @@ final class TalkifyCoordinator: ObservableObject {
         translationRequestID += 1
         isTranslating = false
         if #available(macOS 26.0, *) {
+            let controller = dictationController
+            let speech = speechService
+            let translation = translationCoordinator
             readAloudController?.stop()
             hudPresenter?.dismissMessage()
-            dictationController?.terminate()
+            controller?.terminate()
             dictationController = nil
             readAloudController = nil
             dragWatcher?.stop()
@@ -393,9 +396,6 @@ final class TalkifyCoordinator: ObservableObject {
             dropTranscriptionController = nil
             isTranscribingFile = false
             fileTranscriptionProgress = nil
-            if let translationCoordinator {
-                Task { await translationCoordinator.shutDown() }
-            }
             translationCoordinator = nil
             translationTargets = []
             translationState = .none
@@ -404,17 +404,22 @@ final class TalkifyCoordinator: ObservableObject {
             secondaryDictationLocale = nil
             hudPresenter = nil
             isReadAloudSpeaking = false
-            if let speechService {
-                Task { await speechService.shutDown() }
-            }
             speechService = nil
+            Task {
+                await controller?.stop()
+                await translation?.shutDown()
+                await speech?.shutDown()
+            }
         }
     }
 
     private func disable() async {
         lifecycleGeneration += 1
+        let generation = lifecycleGeneration
         translationRequestID += 1
         isTranslating = false
+        isPreparing = true
+        defer { if generation == lifecycleGeneration { isPreparing = false } }
         if #available(macOS 26.0, *) {
             readAloudController?.stop()
             hudPresenter?.dismissMessage()
@@ -423,6 +428,7 @@ final class TalkifyCoordinator: ObservableObject {
             if let dictationController {
                 await dictationController.stop()
             }
+            guard generation == lifecycleGeneration else { return }
             dictationController = nil
             readAloudController = nil
             dropTranscriptionController?.cancel()
@@ -432,6 +438,7 @@ final class TalkifyCoordinator: ObservableObject {
             if let translationCoordinator {
                 await translationCoordinator.shutDown()
             }
+            guard generation == lifecycleGeneration else { return }
             translationCoordinator = nil
             translationTargets = []
             translationState = .none
@@ -443,6 +450,7 @@ final class TalkifyCoordinator: ObservableObject {
             if let speechService {
                 await speechService.shutDown()
             }
+            guard generation == lifecycleGeneration else { return }
             speechService = nil
         }
         settings.setEnabled(false)
