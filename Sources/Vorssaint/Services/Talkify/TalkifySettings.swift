@@ -21,6 +21,7 @@ final class TalkifySettings: ObservableObject {
         static let selectedShapingPromptID = "talkify.selectedShapingPromptID"
         static let shapingPrompts = "talkify.shapingPrompts"
         static let saveDictationHistory = "talkify.saveDictationHistory"
+        static let translationTargetLanguageIdentifier = "talkify.translationTargetLanguageIdentifier"
     }
 
     @Published private(set) var isEnabled: Bool
@@ -37,6 +38,16 @@ final class TalkifySettings: ObservableObject {
 
     @Published var readAloudTranslates: Bool {
         didSet { UserDefaults.standard.set(readAloudTranslates, forKey: Key.readAloudTranslates) }
+    }
+
+    @Published var translationTargetLanguageIdentifier: String? {
+        didSet {
+            if let translationTargetLanguageIdentifier {
+                UserDefaults.standard.set(translationTargetLanguageIdentifier, forKey: Key.translationTargetLanguageIdentifier)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Key.translationTargetLanguageIdentifier)
+            }
+        }
     }
 
     @Published var saveDictationHistory: Bool {
@@ -73,6 +84,7 @@ final class TalkifySettings: ObservableObject {
         languageIdentifier = defaults.string(forKey: Key.languageIdentifier)
         readAloudTranslates = defaults.bool(forKey: Key.readAloudTranslates)
         readAloudVoiceID = defaults.string(forKey: Key.readAloudVoiceID) ?? ""
+        translationTargetLanguageIdentifier = defaults.string(forKey: Key.translationTargetLanguageIdentifier)
         saveDictationHistory = defaults.bool(forKey: Key.saveDictationHistory)
         promptShapingEnabled = defaults.bool(forKey: Key.promptShapingEnabled)
         if let data = defaults.data(forKey: Key.shapingPrompts),

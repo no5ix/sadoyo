@@ -13,6 +13,15 @@ struct TalkifySettingsView: View {
     @State private var languages: [TalkifySpeechLanguage] = []
     @State private var voiceCatalog: TalkifyVoiceCatalog?
 
+    private var translationTargetSelection: Binding<String> {
+        Binding(
+            get: { settings.translationTargetLanguageIdentifier ?? "" },
+            set: { value in
+                Task { await coordinator.updateTranslationTarget(value.isEmpty ? nil : value) }
+            }
+        )
+    }
+
     private var languageSelection: Binding<String> {
         Binding(
             get: { settings.languageIdentifier ?? "" },
@@ -61,6 +70,42 @@ struct TalkifySettingsView: View {
                     }
                 }
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+            }
+
+            Section("Translation") {
+                Picker("Translate selected text to", selection: translationTargetSelection) {
+                    Text("Choose a language").tag("")
+                    ForEach(coordinator.translationTargets) { target in
+                        Text(target.label).tag(target.id)
+                    }
+                }
+                .disabled(!TalkifyRuntime.canEnable || !settings.isEnabled || coordinator.isPreparing)
+
+                switch coordinator.translationState {
+                case .none:
+                    Text("Choose a target language to discover available translation models.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                case .ready:
+                    Label("Translation model ready", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                case .needsDownload:
+                    Button("Download Translation Model") {
+                        Task { await coordinator.installTranslationModel() }
+                    }
+                    .disabled(coordinator.isTranslating)
+                case .downloading:
+                    ProgressView("Downloading translation model…")
+                case .failed:
+                    Text("The translation model is unavailable.")
+                        .foregroundStyle(.secondary)
+                }
+
+                Button(coordinator.isTranslating ? "Translating…" : "Translate Selected Text") {
+                    Task { await coordinator.translateSelection() }
+                }
+                .disabled(!TalkifyRuntime.canEnable || !settings.isEnabled
+                    || coordinator.translationState != .ready || coordinator.isTranslating)
             }
 
             Section("History") {
