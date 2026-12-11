@@ -2,7 +2,11 @@
 
 ## Status
 
-Accepted — 2026-12-10
+Accepted — 2026-12-10. The handoff gate stands. The delivery it gates — a Cmd+V
+at the HID event tap, routed by keyboard focus — was the Safari miss's remaining
+half, and [0023](0023-a-panel-paste-is-delivered-to-the-application-not-to-the-keyboard-focus.md)
+replaced it with a paste addressed to the target application; `settleDelay` is
+0.12 s there, not 0.18 s.
 
 ## Context
 

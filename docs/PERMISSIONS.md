@@ -6,7 +6,7 @@ You can review or change every grant in System Settings, under Privacy and Secur
 
 | Permission | Optional | Powers |
 |---|---|---|
-| Accessibility | Yes | Scroll direction, Window Layout, the app and window switcher, Dock Preview, Dock click to minimize, middle click, paste as plain text, Finder cut and paste, quit on close, radial menu key actions, optional notch notification mirroring and keyboard feedback |
+| Accessibility | Yes | Scroll direction, Window Layout, the app and window switcher, Dock Preview, Dock click to minimize, middle click, paste as plain text, the clipboard history panel's paste, Finder cut and paste, quit on close, radial menu key actions, optional notch notification mirroring and keyboard feedback |
 | Screen Recording | Yes | Window previews, screenshots, copy text from screen, magnified color picking and screen recordings |
 | System Audio Recording | Yes | Volume mixer, optional live equalizer and system audio capture for recordings |
 | Microphone | Yes | Your voice in a screen recording, only when you turn it on |
@@ -39,6 +39,7 @@ Some features need no grant at all. Remember Input Source Per App reads the fron
 - **Vim keyboard**, which types the keystroke a row stands for into the application in front. Its optional modifier remap writes the keyboard's own mapping table through the I/O Kit, which macOS does not gate behind this permission; that table outlives this app, so the page says so and names the chord that clears it.
 - **Maximize on launch**, which places an application's first window with the same window actions the Maximize shortcut uses.
 - **Paste as plain text**, which presses ⌘V for you after stripping the formatting.
+- **Clipboard history panel**, which pastes a card into the application in front: it presses that application's own Paste command over Accessibility, and posts ⌘V to that application when it exposes no such command. Opening the panel and browsing the history need nothing.
 - **Finder cut and paste**, which steps in on ⌘X and ⌘V while Finder is in front.
 - **Quit on close**, which spots when an app's last window goes away.
 - **Radial menu**, for wheel actions that press a key combo or a media key

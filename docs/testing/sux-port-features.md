@@ -190,6 +190,34 @@ after the close: the app's resident size, the machine's WebKit helper processes
 and their total resident size, and the app's window list. Quit what the pass
 launched, and relaunch the instance that was running before it.
 
+## Verifying an addressed panel paste (2026-12-11)
+
+`sux-clipboard` covers the panel's rules and its paste plans. The handoff gate
+is a pure rule the suite does not test, and the delivery cannot be tested at
+all: it needs a target application, Accessibility, and a real menu bar. The
+delivery is the Safari fix, so a live pass is the evidence, per the testing
+guide:
+
+1. Build the Release app (`./build.sh`), launch it as a single instance, and
+   grant Accessibility: the menu press and the addressed keystroke both need it.
+2. Put the insertion point in a Safari text field — a reply box, a search box,
+   the address bar — and open the history panel with the chord.
+3. Click a card's paste zone, not its select zone. Expect the panel to close and
+   the card's text to land in the Safari field, with no trailing newline and
+   nothing typed into the panel's search box.
+4. Repeat with the same card twice in a row, and as a batch (two text cards,
+   then a text card beside an image card), so each delivery is seen to be exactly
+   one paste and the batch's items land in order, one per line.
+5. Name the route. With Accessibility granted Safari exposes an enabled
+   Edit ▸ Paste, so `ClipboardPasteCommand` presses it. Revoke Accessibility and
+   repeat step 3: the Cmd+V addressed to Safari's pid must carry the paste.
+6. Repeat step 3 in TextEdit, a terminal, Chrome, VS Code, and Finder, and on a
+   second display and in a full-screen Safari window.
+
+Record the app bundle, macOS version and Mac model, the Safari window and Space,
+and whether the paste landed on the first click. A green suite is not evidence
+for any of this.
+
 ## Not verified live
 
 - The Settings pages of the three features on this build, photographed. A

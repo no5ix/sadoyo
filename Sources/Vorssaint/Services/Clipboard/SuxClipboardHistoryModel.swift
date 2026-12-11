@@ -271,38 +271,42 @@ enum SuxClipboardHistoryPastePlan {
     }
 }
 
-/// When the panel may post its synthetic Cmd+V at the application it is
-/// pasting into, and how long it waits to find out.
+/// When the panel may hand a paste to the application it is pasting into, and
+/// how long it waits to find out.
 ///
-/// The panel is a non-activating panel of an accessory app, so it can hold the
-/// key window while the application behind it stays the active application in
-/// the eyes of `NSWorkspace`. A keystroke posted at the HID tap goes to whoever
-/// holds keyboard focus, so a paste fired on a fixed timer can land on the
-/// panel while the panel is still on screen, and the target receives nothing.
-/// Safari is where this shows: its web content takes up keyboard focus more
-/// slowly than a Cocoa text field, so the window has to be fully ordered out
-/// and given its own beat before the keystroke is worth posting.
+/// The panel is a non-activating panel of an accessory app, and `showPanel`
+/// makes it key, so it can hold the key window while the application behind it
+/// stays the active application in the eyes of `NSWorkspace`. The delivery this
+/// rule gates is addressed to the target (`ClipboardPasteCommand`, then a
+/// Cmd+V posted to the target's pid), so the window server no longer routes it
+/// by keyboard focus and Safari's WebKit content no longer has to finish taking
+/// focus back before the paste means anything. What is left to wait for is
+/// plainer: the target has to be the application the person is in, and the
+/// panel has to have left the screen so the paste reads as the panel's answer
+/// rather than an event that arrives through it.
 ///
-/// The rule answers "may the keystroke go now" as data the service polls, so
-/// the timing it encodes can be read and tested without a window, a target
+/// The rule answers "may the paste go now" as data the service polls, so the
+/// timing it encodes can be read and tested without a window, a target
 /// application, or Accessibility.
 enum SuxClipboardPasteHandoff {
-    /// Beat given to the target's own focus handling after it can receive the
-    /// keystroke, before the keystroke is posted.
-    static let settleDelay: TimeInterval = 0.18
+    /// Beat given to the target's activation after it can take the paste, before
+    /// the paste is delivered. Shorter than the focus handoff this replaced: an
+    /// addressed delivery does not wait on the target's focus handling, only on
+    /// the activation and on the panel's own close.
+    static let settleDelay: TimeInterval = 0.12
     /// How often a waiting handoff is re-checked.
     static let pollInterval: TimeInterval = 0.05
-    /// Longest a handoff waits. Past it the keystroke is posted anyway: a late
+    /// Longest a handoff waits. Past it the paste is delivered anyway: a late
     /// paste beats a paste that never happens, and the panel must not leave the
     /// pasteboard rewritten with nothing typed.
     static let timeout: TimeInterval = 1.2
 
     enum Step: Equatable {
-        /// The target can take the keystroke: post it after `settleDelay`.
+        /// The target can take the paste: deliver it after `settleDelay`.
         case post
-        /// Something still holds the focus: check again after `pollInterval`.
+        /// Something is not ready: check again after `pollInterval`.
         case wait
-        /// The wait ran out: post anyway, after `settleDelay`.
+        /// The wait ran out: deliver anyway, after `settleDelay`.
         case postAfterTimeout
     }
 

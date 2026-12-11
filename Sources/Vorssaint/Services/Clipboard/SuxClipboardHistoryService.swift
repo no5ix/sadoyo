@@ -22,8 +22,8 @@ import UniformTypeIdentifiers
 /// `SuxClipboardHistoryPanelView`, the rules behind it in
 /// `SuxClipboardHistoryModel` and `SuxClipboardKeyboardRouter`, and this class
 /// keeps what was always its own: the day-partitioned store on disk, the
-/// capture subscription, the pasteboard writes, the synthetic keystrokes, and
-/// the window and event-monitor lifecycle.
+/// capture subscription, the pasteboard writes, the deliveries to the
+/// application being pasted into, and the window and event-monitor lifecycle.
 final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDelegate, SuxClipboardHistoryActions {
     static let shared = SuxClipboardHistoryService()
 
@@ -375,15 +375,15 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         guard let target = targetApplication, !target.isTerminated else { return }
         guard AXIsProcessTrusted() else { Permissions.shared.requestAccessibility(); return }
         closePanel()
-        target.activate(options: [])
+        activatePasteTarget(target)
         pasteGeneration += 1
         let generation = pasteGeneration
         pasteToTarget(target, generation: generation) { [weak self] in
-            guard let self, self.pasteGeneration == generation else { return }
-            self.postPasteShortcut()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-                guard let self, self.pasteGeneration == generation, let newest = self.entries.first else { return }
-                _ = self.setPasteboard(newest)
+            self?.deliverPaste(to: target, generation: generation) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                    guard let self, self.pasteGeneration == generation, let newest = self.entries.first else { return }
+                    _ = self.setPasteboard(newest)
+                }
             }
         }
     }
@@ -803,35 +803,94 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         return false
     }
 
-    private func postPasteShortcut() {
+    /// Posts Cmd+V to the target process rather than at the HID event tap.
+    ///
+    /// `postToPid` is addressed: the keystroke enters the target's own event
+    /// queue and AppKit resolves the menu's Cmd+V equivalent there, so the
+    /// window server never decides which window's keyboard focus receives it.
+    /// A panel that has not finished ordering out is therefore out of the path,
+    /// as on the primary route. The unaddressed tap stays for a target with no
+    /// pid to address.
+    private func postPasteShortcut(to pid: pid_t) {
         guard let source = CGEventSource(stateID: .hidSystemState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false) else { return }
         down.flags = CGEventFlags.maskCommand
         up.flags = CGEventFlags.maskCommand
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        if pid > 0 {
+            down.postToPid(pid)
+            up.postToPid(pid)
+        } else {
+            down.post(tap: .cghidEventTap)
+            up.post(tap: .cghidEventTap)
+        }
     }
 
-    /// Runs `post` when the target application can actually receive the
-    /// keystroke, following `SuxClipboardPasteHandoff`.
+    /// Brings the paste target forward as strongly as the target allows.
     ///
-    /// The panel's own focus is the condition that bites: `closePanel` orders
-    /// the window out on a timer, and the keystroke must not overtake it. The
-    /// target's frontmost status is the second condition, for the case where
-    /// this app or another one holds the focus. Both are polled, and the
-    /// handoff stops waiting at the rule's timeout and posts anyway, so a paste
-    /// is never lost to a target that never reports itself ready.
+    /// An accessory app asking another app to come forward is refused by the
+    /// cooperative `activate(from:)` more often than by the plain activation,
+    /// and by both more often than by the Accessibility frontmost write, so all
+    /// three are tried. The write is off the main thread: it reads and writes
+    /// the target, and a busy target can use the whole messaging bound.
+    private func activatePasteTarget(_ target: NSRunningApplication) {
+        if !target.activate(from: NSRunningApplication.current, options: []) {
+            target.activate(options: [])
+        }
+        guard AXIsProcessTrusted() else { return }
+        let pid = target.processIdentifier
+        DispatchQueue.global(qos: .userInitiated).async {
+            let application = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(application, 0.2)
+            AXUIElementSetAttributeValue(application, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        }
+    }
+
+    /// Hands one payload to the target by exactly one route.
+    ///
+    /// The target's own Paste command is pressed first (`ClipboardPasteCommand`):
+    /// it is addressed to the target by pid, AppKit dispatches it to the
+    /// target's current first responder, and it lands whether or not the target
+    /// has finished taking keyboard focus back from the panel. The addressed
+    /// keystroke is the fallback for an app whose menu bar exposes no enabled
+    /// Cmd+V item, and the two routes are never both taken, so one click never
+    /// pastes twice.
+    ///
+    /// `completion` runs on the main thread after the attempt, and once, so a
+    /// multi-item batch writes its next payload only after the target has been
+    /// given this one.
+    private func deliverPaste(to target: NSRunningApplication,
+                              generation: Int,
+                              completion: @escaping () -> Void) {
+        guard pasteGeneration == generation, !target.isTerminated else { return }
+        let pid = target.processIdentifier
+        ClipboardPasteCommand.press(pid: pid) { [weak self] outcome in
+            guard let self, self.pasteGeneration == generation, !target.isTerminated else { return }
+            if outcome != .pressed { self.postPasteShortcut(to: pid) }
+            completion()
+        }
+    }
+
+    /// Runs `deliver` when the target application can take the paste, following
+    /// `SuxClipboardPasteHandoff`.
+    ///
+    /// The target's frontmost status is the condition that matters: the paste
+    /// must go to the application the person is working in. The panel's own
+    /// window state is polled alongside it so the panel is off the screen before
+    /// its paste lands, and so the fallback keystroke follows the panel's own
+    /// close. Both are polled, and the handoff stops waiting at the rule's
+    /// timeout and delivers anyway, so a paste is never lost to a target that
+    /// never reports itself ready.
     private func pasteToTarget(_ target: NSRunningApplication,
                                generation: Int,
-                               _ post: @escaping () -> Void) {
-        pasteHandoffStep(target: target, generation: generation, started: Date(), post: post)
+                               _ deliver: @escaping () -> Void) {
+        pasteHandoffStep(target: target, generation: generation, started: Date(), deliver: deliver)
     }
 
     private func pasteHandoffStep(target: NSRunningApplication,
                                   generation: Int,
                                   started: Date,
-                                  post: @escaping () -> Void) {
+                                  deliver: @escaping () -> Void) {
         guard generation == pasteGeneration else { return }
         let panelHoldsFocus = panel?.isVisible == true || panel?.isKeyWindow == true
         let frontmost = NSWorkspace.shared.frontmostApplication
@@ -844,13 +903,14 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
             DispatchQueue.main.asyncAfter(
                 deadline: .now() + SuxClipboardPasteHandoff.pollInterval) { [weak self] in
                 self?.pasteHandoffStep(target: target, generation: generation,
-                                       started: started, post: post)
+                                       started: started, deliver: deliver)
             }
         case .post, .postAfterTimeout:
+            // `deliver` is a delivery, not a bare keystroke: see `deliverPaste`.
             DispatchQueue.main.asyncAfter(
                 deadline: .now() + SuxClipboardPasteHandoff.settleDelay) { [weak self] in
                 guard let self, self.pasteGeneration == generation else { return }
-                post()
+                deliver()
             }
         }
     }
@@ -884,21 +944,21 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
             guard setPasteboard(batch) else { NSSound.beep(); return }
             guard let target, !target.isTerminated else { return }
             guard AXIsProcessTrusted() else { Permissions.shared.requestAccessibility(); return }
-            target.activate(options: [])
+            activatePasteTarget(target)
             pasteToTarget(target, generation: generation) { [weak self] in
-                guard let self, self.pasteGeneration == generation else { return }
-                self.postPasteShortcut()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-                    guard let self, self.pasteGeneration == generation, let newest = self.entries.first else { return }
-                    _ = self.setPasteboard(newest)
+                self?.deliverPaste(to: target, generation: generation) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                        guard let self, self.pasteGeneration == generation, let newest = self.entries.first else { return }
+                        _ = self.setPasteboard(newest)
+                    }
                 }
             }
             return
         }
 
         // Do not pre-write the first item here. pasteStep owns each item write
-        // immediately before its one paste event, and the handoff puts that
-        // first event behind the panel's own release of the keyboard.
+        // immediately before its one delivery, and the handoff puts that first
+        // delivery behind the panel's own close.
         guard let target, !target.isTerminated else {
             guard setPasteboard(first, pathsOnly: pathsOnly) else { NSSound.beep(); return }
             return
@@ -908,14 +968,15 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
             Permissions.shared.requestAccessibility()
             return
         }
-        target.activate(options: [])
+        activatePasteTarget(target)
         pasteToTarget(target, generation: generation) { [weak self] in
             guard let self, self.pasteGeneration == generation else { return }
-            self.pasteStep(list, index: 0, generation: generation, pathsOnly: pathsOnly)
+            self.pasteStep(list, index: 0, target: target, generation: generation, pathsOnly: pathsOnly)
         }
     }
 
-    private func pasteStep(_ list: [Entry], index: Int, generation: Int, pathsOnly: Bool) {
+    private func pasteStep(_ list: [Entry], index: Int, target: NSRunningApplication,
+                           generation: Int, pathsOnly: Bool) {
         guard generation == pasteGeneration, index < list.count else {
             if let newest = entries.first { _ = setPasteboard(newest) }
             return
@@ -927,29 +988,34 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         let isLast = index == list.count - 1
         let appendNewline = !isLast && (entry.type == Entry.textKind || pathsOnly)
         guard setPasteboard(entry, pathsOnly: pathsOnly, appendNewline: appendNewline) else {
-            pasteStep(list, index: index + 1, generation: generation, pathsOnly: pathsOnly)
+            pasteStep(list, index: index + 1, target: target, generation: generation, pathsOnly: pathsOnly)
             return
         }
-        postPasteShortcut()
-        DispatchQueue.main.asyncAfter(deadline: .now() + pasteStepDelay) { [weak self] in
+        // Deliver first, advance second: the target reads the payload at the
+        // moment it is pasted, so the next item's write must not overtake a
+        // target that has not taken this one yet.
+        deliverPaste(to: target, generation: generation) { [weak self] in
             guard let self, self.pasteGeneration == generation else { return }
-            let advance = {
-                self.pasteStep(list, index: index + 1, generation: generation, pathsOnly: pathsOnly)
-            }
-            // The separate newline after an image only separates it from the
-            // next item; the last image pastes with no trailing newline.
-            guard !isLast, entry.type == Entry.imageKind, !pathsOnly else {
-                advance()
-                return
-            }
-            guard self.setPasteboardText("\n") else {
-                advance()
-                return
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + pasteNewlineDelay) {
-                guard self.pasteGeneration == generation else { return }
-                self.postPasteShortcut()
-                DispatchQueue.main.asyncAfter(deadline: .now() + self.pasteStepDelay, execute: advance)
+            DispatchQueue.main.asyncAfter(deadline: .now() + self.pasteStepDelay) { [weak self] in
+                guard let self, self.pasteGeneration == generation else { return }
+                let advance = {
+                    self.pasteStep(list, index: index + 1, target: target,
+                                   generation: generation, pathsOnly: pathsOnly)
+                }
+                // The separate newline after an image only separates it from the
+                // next item; the last image pastes with no trailing newline.
+                guard !isLast, entry.type == Entry.imageKind, !pathsOnly else {
+                    advance()
+                    return
+                }
+                guard self.setPasteboardText("\n") else {
+                    advance()
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + self.pasteNewlineDelay) { [weak self] in
+                    guard let self, self.pasteGeneration == generation else { return }
+                    self.deliverPaste(to: target, generation: generation, completion: advance)
+                }
             }
         }
     }
