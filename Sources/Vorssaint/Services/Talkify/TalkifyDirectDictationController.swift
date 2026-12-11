@@ -256,10 +256,13 @@ final class TalkifyDirectDictationController {
         let destination = settings.insertionDestination
         let target = self.target
         let shouldShape = sessionShapingEnabled
+        let shouldSaveHistory = sessionHistoryEnabled
         let shapingPrompt = sessionShapingPrompt
         let shapingService = promptShapingService
+        let historyStore = self.historyStore
+        let sourceApplicationName = target?.applicationName
 
-        finishTask = Task { [weak self, speechService, insertionService, shapingService] in
+        finishTask = Task { [weak self, speechService, insertionService, shapingService, historyStore] in
             do {
                 let spokenText = try await speechService.finish()
                 var finalText = spokenText
@@ -269,7 +272,7 @@ final class TalkifyDirectDictationController {
                     }
                     finalText = await shapingService.shape(spokenText, with: shapingPrompt)
                 }
-                if let self, self.sessionHistoryEnabled, !spokenText.isEmpty {
+                if shouldSaveHistory && !spokenText.isEmpty {
                     do {
                         let shapingRecord = finalText == spokenText ? nil : TalkifyDictationHistoryStore.Shaping(
                             promptName: shapingPrompt?.name ?? "Prompt Shaping",
@@ -278,7 +281,7 @@ final class TalkifyDirectDictationController {
                         try await historyStore.record(
                             spokenText,
                             shaping: shapingRecord,
-                            from: target?.applicationName,
+                            from: sourceApplicationName,
                             in: TalkifyDictationHistoryStore.defaultFolderURL
                         )
                     } catch {
