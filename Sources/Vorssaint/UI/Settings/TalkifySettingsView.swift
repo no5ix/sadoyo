@@ -117,6 +117,22 @@ struct TalkifySettingsView: View {
             }
 
             Section("Appearance") {
+                Picker("Voice visual", selection: $settings.voiceVisual) {
+                    ForEach(TalkifyVoiceVisualStyle.allCases) { visual in Text(visual.rawValue).tag(visual) }
+                }
+                if settings.voiceVisual == .waveform {
+                    Picker("Waveform style", selection: $settings.waveformStyle) {
+                        ForEach(TalkifyWaveformStyle.allCases) { style in Text(style.rawValue).tag(style) }
+                    }
+                }
+                if settings.voiceVisual == .flyingGhost {
+                    Toggle("Show live draft", isOn: $settings.flyingGhostShowsDraft)
+                }
+                if settings.voiceVisual.showsDraftWhileListening {
+                    Picker("Long draft behavior", selection: $settings.longDraftStyle) {
+                        ForEach(TalkifyLongDraftStyle.allCases) { style in Text(style.rawValue).tag(style) }
+                    }
+                }
                 Picker("HUD palette", selection: $settings.hudPalette) {
                     ForEach(TalkifyHUDPalette.allCases) { palette in
                         Text(palette.title).tag(palette)
