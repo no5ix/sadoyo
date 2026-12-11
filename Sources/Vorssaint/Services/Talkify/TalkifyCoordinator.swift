@@ -401,7 +401,6 @@ final class TalkifyCoordinator: ObservableObject {
             readAloudController = nil
             dragWatcher?.stop()
             dragWatcher = nil
-            dropTranscriptionController?.cancel()
             dropTranscriptionController = nil
             isTranscribingFile = false
             fileTranscriptionProgress = nil

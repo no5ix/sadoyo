@@ -20,7 +20,13 @@ final class TalkifyTranscriptOffer {
     }
 
     func present(_ staged: TalkifyStagedTranscript, text: String, wordCount: Int, duration: TimeInterval) {
-        commit()
+        guard commit() else {
+            _ = try? staged.commit(
+                preference: settings.transcriptDestination,
+                chosenFolder: settings.transcriptFolderURL
+            )
+            return
+        }
         self.staged = staged
         let sessionID = UUID()
         guard NotchService.shared.acquireTalkifyPresentation(sessionID: sessionID) else {
@@ -36,19 +42,26 @@ final class TalkifyTranscriptOffer {
         startTimer(text: text, wordCount: wordCount, duration: duration)
     }
 
-    func commit() {
+    @discardableResult
+    func commit() -> Bool {
         timer?.cancel()
         timer = nil
         if let staged {
-            _ = try? staged.commit(
-                preference: settings.transcriptDestination,
-                chosenFolder: settings.transcriptFolderURL
-            )
+            do {
+                _ = try staged.commit(
+                    preference: settings.transcriptDestination,
+                    chosenFolder: settings.transcriptFolderURL
+                )
+                self.staged = nil
+            } catch {
+                TalkifyLog.delivery.error("could not commit staged transcript: \(error.localizedDescription, privacy: .public)")
+                return false
+            }
         }
-        staged = nil
         spent?.discard()
         spent = nil
         release()
+        return true
     }
 
     func handle(_ event: TalkifyTranscriptDragView.Event) {

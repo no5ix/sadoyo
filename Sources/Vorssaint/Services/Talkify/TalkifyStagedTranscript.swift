@@ -84,17 +84,37 @@ struct TalkifyStagedTranscript {
     preference: TalkifyTranscriptDestination.Preference,
     chosenFolder: URL?
   ) throws -> URL {
-    let destination = TalkifyTranscriptDestination.resolve(
+    let preferred = TalkifyTranscriptDestination.resolve(
       for: source,
       preference: preference,
       chosenFolder: chosenFolder
     )
-    // Staging is under the temporary directory, which may be on a different
-    // volume from an external source folder. Copy rather than move so a
-    // cross-volume transcript can still be committed.
-    try FileManager.default.copyItem(at: url, to: destination)
-    discard()
-    return destination
+    let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+      .appending(path: "Talkify", directoryHint: .isDirectory)
+    let fallback = documents.map {
+      TalkifyTranscriptDestination.uniqueURL(
+        in: $0,
+        basename: source.deletingPathExtension().lastPathComponent
+      )
+    }
+    var lastError: Error?
+    for destination in [preferred, fallback].compactMap({ $0 }) {
+      do {
+        try FileManager.default.createDirectory(
+          at: destination.deletingLastPathComponent(),
+          withIntermediateDirectories: true
+        )
+        // Staging is under the temporary directory, which may be on a
+        // different volume from an external source folder. Copy rather than
+        // move so a cross-volume transcript can still be committed.
+        try FileManager.default.copyItem(at: url, to: destination)
+        discard()
+        return destination
+      } catch {
+        lastError = error
+      }
+    }
+    throw lastError ?? CocoaError(.fileWriteUnknown)
   }
 
   /// Removes the staging folder. Safe once a drag has already taken the file
