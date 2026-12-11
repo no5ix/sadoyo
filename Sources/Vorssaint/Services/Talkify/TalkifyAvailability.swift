@@ -38,9 +38,8 @@ enum TalkifyAvailability {
     }
 }
 
-/// Kept false until the complete Talkify controller and its dependencies are
-/// connected. The Settings switch must never advertise a working feature while
-/// only its presentation and availability foundation exists.
+/// Runtime readiness is also a compile-time SDK check: the macOS 15
+/// compatibility build intentionally excludes macOS 26-only speech APIs.
 enum TalkifyRuntime {
     static var isReady: Bool {
         TalkifyAvailability.isBuiltWithRequiredSDK

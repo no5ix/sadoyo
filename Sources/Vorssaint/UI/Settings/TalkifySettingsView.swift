@@ -51,7 +51,7 @@ struct TalkifySettingsView: View {
                         Text(language.name).tag(language.locale.identifier)
                     }
                 }
-                .disabled(!TalkifyAvailability.isSupported || coordinator.isPreparing)
+                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
 
                 Picker("After dictation", selection: $settings.insertionDestination) {
                     ForEach(TalkifyInsertionDestination.allCases, id: \.self) { destination in
