@@ -231,6 +231,7 @@ enum TalkifyMouseTrigger: String, CaseIterable, Identifiable {
 }
 
 enum TalkifyActionShortcut: String, CaseIterable, Identifiable {
+    case readAloudOptionEscape
     case readAloudR
     case readAloudS
     case readAloudD
@@ -240,6 +241,7 @@ enum TalkifyActionShortcut: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .readAloudOptionEscape: "⌥ Esc"
         case .readAloudR: "⌃⇧R"
         case .readAloudS: "⌃⇧S"
         case .readAloudD: "⌃⇧D"
@@ -249,6 +251,7 @@ enum TalkifyActionShortcut: String, CaseIterable, Identifiable {
     }
     var keyCode: UInt16 {
         switch self {
+        case .readAloudOptionEscape: 53
         case .readAloudR: 15
         case .readAloudS: 1
         case .readAloudD: 2
@@ -256,7 +259,9 @@ enum TalkifyActionShortcut: String, CaseIterable, Identifiable {
         case .translateG: 5
         }
     }
-    var requiredModifiers: NSEvent.ModifierFlags { [.control, .shift] }
+    var requiredModifiers: NSEvent.ModifierFlags {
+        self == .readAloudOptionEscape ? .option : [.control, .shift]
+    }
 }
 
 @MainActor
@@ -435,12 +440,13 @@ final class TalkifyInputMonitor {
                !event.isARepeat {
                 press(match.slot)
             }
+            let relevantModifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
             if !event.isARepeat, event.keyCode == readAloudKey.keyCode,
-               event.modifierFlags.intersection(readAloudKey.requiredModifiers) == readAloudKey.requiredModifiers {
+               relevantModifiers == readAloudKey.requiredModifiers {
                 onEvent?(.readAloudPressed)
             }
             if !event.isARepeat, event.keyCode == translateKey.keyCode,
-               event.modifierFlags.intersection(translateKey.requiredModifiers) == translateKey.requiredModifiers {
+               relevantModifiers == translateKey.requiredModifiers {
                 onEvent?(.translatePressed)
             }
 
