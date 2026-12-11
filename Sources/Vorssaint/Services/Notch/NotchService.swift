@@ -1544,7 +1544,7 @@ final class NotchService: ObservableObject {
             let resting = geometry.restingSize(showsContent: true)
             return CGSize(
                 width: max(resting.width, geometry.cameraWidth + 112),
-                height: max(geometry.stripHeight, 52)
+                height: max(geometry.stripHeight, talkifyPresentation?.phase == .transcriptReady ? 60 : 52)
             )
         }
         if let capsule = capsuleSurfaceSize { return capsule }

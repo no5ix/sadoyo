@@ -309,7 +309,7 @@ final class MouseButtonShortcutService: ObservableObject {
 
             let enabled = AppFeature.mouseButtonShortcuts.isAvailable
                 && UserDefaults.standard.bool(forKey: DefaultsKey.mouseButtonShortcutsEnabled)
-            let wanted = (enabled && !mappings.isEmpty) || isCapturing || spacesButton != nil
+            let wanted = (enabled && !mappings.isEmpty) || isCapturing || spacesButton != nil || talkifyEventHandler != nil
             let shouldRun = SessionActivitySupport.tapShouldRun(
                 featureWanted: wanted || !consumedButtons.isEmpty,
                 accessibilityGranted: AXIsProcessTrusted(),

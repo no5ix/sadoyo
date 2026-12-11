@@ -67,7 +67,7 @@ final class TalkifyTranscriptOffer {
     func handle(_ event: TalkifyTranscriptDragView.Event) {
         switch event {
         case .hover(let inside):
-            guard !isDragging else { return }
+            guard !isDragging, staged != nil else { return }
             if inside {
                 timer?.cancel()
                 timer = nil
