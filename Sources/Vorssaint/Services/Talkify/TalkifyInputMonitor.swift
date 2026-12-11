@@ -162,10 +162,10 @@ final class TalkifyInputMonitor {
                !event.isARepeat {
                 updateTrigger(true)
             }
-            if !event.isARepeat, event.keyCode == readAloudKey.keyCode,\n               event.modifierFlags.isSuperset(of: readAloudKey.requiredModifiers) {
+            if !event.isARepeat, event.keyCode == readAloudKey.keyCode,\n               event.modifierFlags.intersection(readAloudKey.requiredModifiers) == readAloudKey.requiredModifiers {
                 onEvent?(.readAloudPressed)
             }
-            if !event.isARepeat, event.keyCode == translateKey.keyCode,\n               event.modifierFlags.isSuperset(of: translateKey.requiredModifiers) {
+            if !event.isARepeat, event.keyCode == translateKey.keyCode,\n               event.modifierFlags.intersection(translateKey.requiredModifiers) == translateKey.requiredModifiers {
                 onEvent?(.translatePressed)
             }
         case .keyUp:

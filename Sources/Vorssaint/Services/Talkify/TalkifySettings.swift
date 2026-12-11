@@ -155,11 +155,21 @@ final class TalkifySettings: ObservableObject {
     }
 
     @Published var readAloudShortcutKey: TalkifyActionShortcut {
-        didSet { defaults.set(readAloudShortcutKey.rawValue, forKey: Key.readAloudShortcutKey) }
+        didSet {
+            if readAloudShortcutKey == translateShortcutKey {
+                translateShortcutKey = TalkifyActionShortcut.allCases.first { $0 != readAloudShortcutKey } ?? .translateT
+            }
+            defaults.set(readAloudShortcutKey.rawValue, forKey: Key.readAloudShortcutKey)
+        }
     }
 
     @Published var translateShortcutKey: TalkifyActionShortcut {
-        didSet { defaults.set(translateShortcutKey.rawValue, forKey: Key.translateShortcutKey) }
+        didSet {
+            if translateShortcutKey == readAloudShortcutKey {
+                readAloudShortcutKey = TalkifyActionShortcut.allCases.first { $0 != translateShortcutKey } ?? .readAloudR
+            }
+            defaults.set(translateShortcutKey.rawValue, forKey: Key.translateShortcutKey)
+        }
     }
 
     private init(defaults: UserDefaults = .standard) {
