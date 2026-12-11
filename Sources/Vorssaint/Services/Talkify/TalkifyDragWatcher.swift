@@ -13,6 +13,7 @@ final class TalkifyDragWatcher {
     private var monitor: Any?
     private var draggedURL: URL?
     private var zone: TalkifyDropZone = .outside
+    private var isTargetingSecondaryLanguage = false
     private let dragPasteboard = NSPasteboard(name: .drag)
     private var readChangeCount = -1
     private var presentationSessionID: UUID?
@@ -38,12 +39,10 @@ final class TalkifyDragWatcher {
         case .leftMouseUp:
             let endedIn = zone
             let url = draggedURL
+            let useSecondaryLanguage = isTargetingSecondaryLanguage
             reset()
             hideTarget()
             if endedIn == .open, let url {
-                let screen = Self.screenFrame(containing: NSEvent.mouseLocation)
-                let useSecondaryLanguage = settings.secondaryLanguageIdentifier != nil
-                    && NSEvent.mouseLocation.x >= screen.midX
                 onDrop?(url, useSecondaryLanguage)
             }
         case .leftMouseDragged:
@@ -73,18 +72,24 @@ final class TalkifyDragWatcher {
             return
         }
         let next = TalkifyDropZone.next(after: zone, at: point, in: frame)
-        guard next != zone else { return }
+        let useSecondary = TalkifyDropZone.usesSecondaryLanguage(
+            at: point,
+            in: frame,
+            hasSecondaryLanguage: settings.secondaryLanguageIdentifier != nil
+        )
+        guard next != zone || useSecondary != isTargetingSecondaryLanguage else { return }
         zone = next
+        isTargetingSecondaryLanguage = useSecondary
         if next == .outside {
             hideTarget()
         } else {
-            showTarget(for: draggedURL, zone: next)
+            showTarget(for: draggedURL, zone: next, useSecondaryLanguage: useSecondary)
         }
     }
 
     private var settings: TalkifySettings { .shared }
 
-    private func showTarget(for url: URL, zone: TalkifyDropZone) {
+    private func showTarget(for url: URL, zone: TalkifyDropZone, useSecondaryLanguage: Bool) {
         if presentationSessionID == nil {
             let sessionID = UUID()
             guard NotchService.shared.acquireTalkifyPresentation(sessionID: sessionID) else { return }
@@ -93,10 +98,7 @@ final class TalkifyDragWatcher {
         guard let sessionID = presentationSessionID else { return }
         var snapshot = TalkifyHUDSnapshot(sessionID: sessionID, phase: .message)
         snapshot.message = zone == .open ? "Release to transcribe" : "Move closer to the notch"
-        let screen = Self.screenFrame(containing: NSEvent.mouseLocation)
-        let secondary = settings.secondaryLanguageIdentifier != nil
-            && NSEvent.mouseLocation.x >= screen.midX
-        snapshot.caption = "\(secondary ? "Second language" : "Primary language") · \(url.lastPathComponent)"
+        snapshot.caption = "\(useSecondaryLanguage ? "Second language" : "Primary language") · \(url.lastPathComponent)"
         NotchService.shared.updateTalkifyPresentation(sessionID: sessionID, snapshot: snapshot)
     }
 
@@ -109,6 +111,7 @@ final class TalkifyDragWatcher {
     private func reset() {
         draggedURL = nil
         zone = .outside
+        isTargetingSecondaryLanguage = false
     }
 
     private static func transcribableURL(on pasteboard: NSPasteboard) -> URL? {

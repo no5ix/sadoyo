@@ -148,6 +148,20 @@ enum TalkifyDictationSessionMachineTests {
             TalkifyDropZone.next(after: .open, at: CGPoint(x: 850, y: 600), in: screen) == .outside,
             "the open target closes after the pointer leaves its hold boundary"
         )
+        suite.expect(
+            !TalkifyDropZone.usesSecondaryLanguage(
+                at: CGPoint(x: 450, y: 750), in: screen, hasSecondaryLanguage: true
+            ) && TalkifyDropZone.usesSecondaryLanguage(
+                at: CGPoint(x: 550, y: 750), in: screen, hasSecondaryLanguage: true
+            ),
+            "the left and right halves of the Notch select primary and second-language transcription"
+        )
+        suite.expect(
+            !TalkifyDropZone.usesSecondaryLanguage(
+                at: CGPoint(x: 550, y: 750), in: screen, hasSecondaryLanguage: false
+            ),
+            "the right half falls back to the primary language when no second language is configured"
+        )
     }
 
     private static func testTranscriptDestination(_ suite: TestSuite) {
