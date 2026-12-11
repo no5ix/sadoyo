@@ -17,6 +17,9 @@ final class TalkifyReadAloudController: NSObject {
     private let synthesizer = AVSpeechSynthesizer()
     private let translation: TalkifyTranslationCoordinator
     private let textInsertion: TalkifyTextInsertionService
+    /// Invalidates selection/translation work when playback is stopped or replaced.
+    private var operationGeneration = 0
+    private var activeUtterance: AVSpeechUtterance?
 
     init(
         settings: TalkifySettings,
@@ -40,15 +43,19 @@ final class TalkifyReadAloudController: NSObject {
         if synthesizer.isSpeaking {
             stop()
         } else {
-            speakSelection()
+            operationGeneration += 1
+            speakSelection(operationID: operationGeneration)
         }
     }
 
     func stop() {
+        operationGeneration += 1
+        activeUtterance = nil
         synthesizer.stopSpeaking(at: .immediate)
+        onSpeakingStateChange?(false)
     }
 
-    private func speakSelection() {
+    private func speakSelection(operationID: Int) {
         guard TalkifyPermissionService.hasAccessibilityAccess else {
             hudController.showMessage("Accessibility permission required")
             return
@@ -56,60 +63,66 @@ final class TalkifyReadAloudController: NSObject {
 
         switch selectionReader.selection() {
         case let .text(selected):
-            speak(selection: selected)
+            speak(selection: selected, operationID: operationID)
         case .secureField:
             hudController.showMessage("Secure field")
         case .none:
             Task { [weak self] in
-                guard let self else { return }
+                guard let self, self.operationGeneration == operationID else { return }
                 guard let copied = await textInsertion.copySelection(),
+                      self.operationGeneration == operationID,
                       !copied.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     hudController.showMessage("No text selected")
                     return
                 }
-                speak(selection: copied)
+                speak(selection: copied, operationID: operationID)
             }
         }
     }
 
-    private func speak(selection text: String) {
+    private func speak(selection text: String, operationID: Int) {
         let voice = chosenVoice
         guard settings.readAloudTranslates,
               let target = voice.map({ Locale.Language(identifier: $0.language) })
                 ?? Self.systemVoiceLanguage,
               let source = TalkifySelectionLanguage.detect(in: text),
               TalkifySelectionLanguage.needsTranslation(from: source, to: target) else {
-            speak(text, with: voice)
+            speak(text, with: voice, operationID: operationID)
             return
         }
 
-        speakTranslated(text, from: source, to: target, with: voice)
+        speakTranslated(text, from: source, to: target, with: voice, operationID: operationID)
     }
 
     private func speakTranslated(
         _ text: String,
         from source: Locale.Language,
         to target: Locale.Language,
-        with voice: AVSpeechSynthesisVoice?
+        with voice: AVSpeechSynthesisVoice?,
+        operationID: Int
     ) {
         let pair = TalkifyTranslationPair(source: source, target: target)
         Task { [weak self] in
-            guard let self else { return }
-            guard await translation.canTranslate(pair) else {
+            guard let self, self.operationGeneration == operationID, !Task.isCancelled else { return }
+            guard await translation.canTranslate(pair),
+                  self.operationGeneration == operationID, !Task.isCancelled else {
                 hudController.showMessage("No \(Self.name(of: source)) to \(Self.name(of: target)) translation model")
                 return
             }
-            guard let translated = try? await translation.translate(text, with: pair) else {
+            guard let translated = try? await translation.translate(text, with: pair),
+                  self.operationGeneration == operationID, !Task.isCancelled else {
                 hudController.showMessage("Couldn't translate")
                 return
             }
-            speak(translated, with: voice)
+            speak(translated, with: voice, operationID: operationID)
         }
     }
 
-    private func speak(_ text: String, with voice: AVSpeechSynthesisVoice?) {
+    private func speak(_ text: String, with voice: AVSpeechSynthesisVoice?, operationID: Int) {
+        guard operationGeneration == operationID else { return }
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice
+        activeUtterance = utterance
         synthesizer.speak(utterance)
     }
 
@@ -134,6 +147,7 @@ extension TalkifyReadAloudController: AVSpeechSynthesizerDelegate {
         didStart utterance: AVSpeechUtterance
     ) {
         Task { @MainActor [weak self] in
+            guard self?.activeUtterance === utterance else { return }
             self?.onSpeakingStateChange?(true)
         }
     }
@@ -143,7 +157,9 @@ extension TalkifyReadAloudController: AVSpeechSynthesizerDelegate {
         didFinish utterance: AVSpeechUtterance
     ) {
         Task { @MainActor [weak self] in
-            self?.onSpeakingStateChange?(false)
+            guard let self, self.activeUtterance === utterance else { return }
+            self.activeUtterance = nil
+            self.onSpeakingStateChange?(false)
         }
     }
 
