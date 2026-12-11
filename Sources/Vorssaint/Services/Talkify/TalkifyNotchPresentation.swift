@@ -146,7 +146,7 @@ struct TalkifyHUDView: View {
                     duration: snapshot.transcriptDuration,
                     remaining: snapshot.transcriptRemaining,
                     isHovered: snapshot.transcriptHovered,
-                    palette: settings.hudPalette,
+                    palette: palette,
                     onEvent: { TalkifyTranscriptOffer.shared.handle($0) }
                 )
             } else {
@@ -207,6 +207,7 @@ struct TalkifyHUDView: View {
                         }
                         .frame(height: 22)
                     .accessibilityHidden(true)
+                }
                 }
                 .padding(.horizontal, 18)
                 .frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
