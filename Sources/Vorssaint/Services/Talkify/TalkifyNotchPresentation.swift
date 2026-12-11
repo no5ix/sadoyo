@@ -47,7 +47,11 @@ struct TalkifyHUDSnapshot: Equatable {
 struct TalkifyHUDView: View {
     let snapshot: TalkifyHUDSnapshot
 
-    private var settings: TalkifySettings { TalkifySettings.shared }\n\n    private var scale: CGFloat { CGFloat(settings.hudScale) }\n\n    private var level: CGFloat {
+    private var settings: TalkifySettings { TalkifySettings.shared }
+
+    private var scale: CGFloat { CGFloat(settings.hudScale) }
+
+    private var level: CGFloat {
         CGFloat(min(max(snapshot.audioLevel, 0), 1))
     }
 
