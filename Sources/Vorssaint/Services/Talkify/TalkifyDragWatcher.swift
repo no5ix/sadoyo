@@ -19,7 +19,10 @@ final class TalkifyDragWatcher {
     private var presentationSessionID: UUID?
 
     func start() {
-        guard monitor == nil else { return }
+        guard TalkifyRuntime.canEnable,
+              TalkifySettings.shared.isEnabled,
+              TalkifySettings.shared.dropTranscriptionEnabled,
+              monitor == nil else { return }
         monitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDragged, .leftMouseUp]
         ) { [weak self] event in

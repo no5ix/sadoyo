@@ -157,6 +157,7 @@ final class TalkifyInputMonitor {
         readAloudKey: TalkifyActionShortcut = .readAloudR,
         translateKey: TalkifyActionShortcut = .translateT
     ) {
+        guard TalkifyRuntime.canEnable else { return }
         configureBindings(
             triggerKey: triggerKey,
             secondaryTriggerKey: secondaryTriggerKey,

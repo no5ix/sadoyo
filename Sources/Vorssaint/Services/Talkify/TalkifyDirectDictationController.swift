@@ -80,6 +80,7 @@ final class TalkifyDirectDictationController {
     var isDictating: Bool { machine.state != .idle }
 
     func start(translationReady: Bool = true) {
+        guard TalkifyRuntime.canEnable, settings.isEnabled else { return }
         inputMonitor.onEvent = { [weak self] event in
             self?.handle(event)
         }

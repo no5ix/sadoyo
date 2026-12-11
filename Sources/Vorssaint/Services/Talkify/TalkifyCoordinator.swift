@@ -237,15 +237,19 @@ final class TalkifyCoordinator: ObservableObject {
             fileTranscriptionStatus = "A file is already being transcribed."
             return
         }
+        let transcriptionLanguageIdentifier: String?
+        if useSecondaryLanguage, let secondary = settings.secondaryLanguageIdentifier {
+            transcriptionLanguageIdentifier = secondary
+        } else {
+            transcriptionLanguageIdentifier = settings.fileTranscriptionLanguageIdentifier ?? settings.languageIdentifier
+        }
         hudPresenter?.showPersistentMessage("Transcribing \(url.lastPathComponent)")
         isTranscribingFile = true
         fileTranscriptionProgress = 0
         fileTranscriptionStatus = nil
         dropTranscriptionController.transcribe(
             url,
-            localeIdentifier: (useSecondaryLanguage
-                ? settings.secondaryLanguageIdentifier
-                : settings.fileTranscriptionLanguageIdentifier ?? settings.languageIdentifier) ?? ""
+            localeIdentifier: transcriptionLanguageIdentifier ?? ""
         )
         Task { @MainActor [weak self, weak dropTranscriptionController] in
             while let self, let dropTranscriptionController, dropTranscriptionController.isRunning {

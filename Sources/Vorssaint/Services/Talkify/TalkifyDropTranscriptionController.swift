@@ -23,6 +23,10 @@ final class TalkifyDropTranscriptionController: ObservableObject {
         _ url: URL,
         localeIdentifier: String
     ) {
+        guard TalkifyRuntime.canEnable else {
+            statusMessage = TalkifyAvailability.unavailableMessage
+            return
+        }
         guard !isRunning else {
             statusMessage = "A file is already being transcribed."
             return

@@ -115,6 +115,7 @@ final class TalkifyMicrophoneInput: @unchecked Sendable {
   }
 
   func start(outputFormat: AVAudioFormat) throws {
+    guard TalkifyRuntime.canEnable else { throw InputError.unavailable }
     let hardwareFormat = audioEngine.inputNode.inputFormat(forBus: 0)
     guard Self.hasUsableHardwareInput(hardwareFormat) else {
       throw InputError.unavailable

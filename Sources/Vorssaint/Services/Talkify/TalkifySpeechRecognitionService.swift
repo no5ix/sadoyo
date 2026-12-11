@@ -213,6 +213,7 @@ actor TalkifySpeechRecognitionService {
     failureHandler: @escaping @Sendable (String) -> Void,
     levelHandler: (@Sendable (Float) -> Void)? = nil
   ) async throws {
+    guard TalkifyRuntime.canEnable else { throw RecognitionError.unavailable }
     guard !isShuttingDown else { throw RecognitionError.unavailable }
     guard activeSession == nil else {
       throw RecognitionError.sessionAlreadyActive

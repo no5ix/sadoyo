@@ -33,6 +33,10 @@ final class TalkifyReadAloudController: NSObject {
     }
 
     func toggle() {
+        guard TalkifyRuntime.canEnable else {
+            hudController.showMessage(TalkifyAvailability.unavailableMessage)
+            return
+        }
         if synthesizer.isSpeaking {
             stop()
         } else {
