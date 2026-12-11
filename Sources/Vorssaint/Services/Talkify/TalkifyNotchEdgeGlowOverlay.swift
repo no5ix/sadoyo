@@ -6,7 +6,7 @@ import SwiftUI
 /// Talkify's full open-silhouette Edge Glow, composited over the existing
 /// SADOYO Notch surface. It owns no panel, window, or screen geometry.
 struct TalkifyNotchEdgeGlowOverlay: View {
-    let color: Color
+    let palette: TalkifyHUDPalette
     let level: Double
     let sessionID: UUID
 
@@ -25,14 +25,7 @@ struct TalkifyNotchEdgeGlowOverlay: View {
                 )
                 let silhouette = TalkifyNotchGlowSilhouette(cornerRadius: min(14, size.height / 2))
                 let stroke = AngularGradient(
-                    colors: [
-                        color.opacity(0.12),
-                        color.opacity(0.9),
-                        .white,
-                        color.opacity(0.8),
-                        Color(red: 0.62, green: 0.72, blue: 1).opacity(0.8),
-                        color.opacity(0.12)
-                    ],
+                    colors: palette.glowColors,
                     center: .center
                 )
                 ZStack {
@@ -62,7 +55,8 @@ struct TalkifyNotchEdgeGlowOverlay: View {
                         center: CGPoint(
                             x: origin.x / max(size.width, 1),
                             y: origin.y / max(size.height, 1)
-                        )
+                        ),
+                        palette: palette
                     )
                 }
             }
