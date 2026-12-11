@@ -30,6 +30,7 @@ final class TalkifySettings: ObservableObject {
         static let soundVolume = "talkify.soundVolume"
         static let hudShowsTranscript = "talkify.hudShowsTranscript"
         static let hudScale = "talkify.hudScale"
+        static let hudPalette = "talkify.hudPalette"
         static let triggerKey = "talkify.triggerKey"
         static let mouseTrigger = "talkify.mouseTrigger"
         static let secondaryTriggerKey = "talkify.secondaryTriggerKey"
@@ -172,6 +173,10 @@ final class TalkifySettings: ObservableObject {
         }
     }
 
+    @Published var hudPalette: TalkifyHUDPalette {
+        didSet { defaults.set(hudPalette.rawValue, forKey: Key.hudPalette) }
+    }
+
     @Published var triggerKey: TalkifyTriggerKey {
         didSet { defaults.set(triggerKey.rawValue, forKey: Key.triggerKey) }
     }
@@ -252,6 +257,7 @@ final class TalkifySettings: ObservableObject {
         soundVolume = defaults.object(forKey: Key.soundVolume) as? Double ?? 0.7
         hudShowsTranscript = defaults.object(forKey: Key.hudShowsTranscript) as? Bool ?? true
         hudScale = defaults.object(forKey: Key.hudScale) as? Double ?? 1.0
+        hudPalette = TalkifyHUDPalette(rawValue: defaults.string(forKey: Key.hudPalette) ?? "") ?? .graphite
         triggerKey = TalkifyTriggerKey(rawValue: defaults.string(forKey: Key.triggerKey) ?? "") ?? .fn
         mouseTrigger = TalkifyMouseTrigger(rawValue: defaults.string(forKey: Key.mouseTrigger) ?? "") ?? .none
         secondaryTriggerKey = TalkifyTriggerKey(rawValue: defaults.string(forKey: Key.secondaryTriggerKey) ?? "") ?? .rightOption

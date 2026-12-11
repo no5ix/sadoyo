@@ -102,6 +102,11 @@ struct TalkifySettingsView: View {
             }
 
             Section("Appearance") {
+                Picker("HUD palette", selection: $settings.hudPalette) {
+                    ForEach(TalkifyHUDPalette.allCases) { palette in
+                        Text(palette.title).tag(palette)
+                    }
+                }
                 Toggle("Show live transcript in the Notch", isOn: $settings.hudShowsTranscript)
                     .disabled(!TalkifyRuntime.canEnable)
                 HStack {
@@ -308,7 +313,7 @@ struct TalkifySettingsView: View {
                     }
                     .disabled(!TalkifyRuntime.canEnable)
                 }
-                Text("Prompt Shaping uses Apple's on-device model. If the model is unavailable or a request times out, Talkify inserts the original transcript unchanged.")
+                Text("During dictation, press the Left or Right Arrow key to cycle through saved prompts. The arrow keys are reserved only for the active Prompt Shaping session. Prompt Shaping uses Apple's on-device model; if the model is unavailable or a request times out, Talkify inserts the original transcript unchanged.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

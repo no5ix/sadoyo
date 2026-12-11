@@ -11,6 +11,7 @@ struct TalkifyTranscriptCardView: View {
     let duration: TimeInterval
     let remaining: Double
     let isHovered: Bool
+    var palette: TalkifyHUDPalette = .graphite
     var onEvent: (TalkifyTranscriptDragView.Event) -> Void = { _ in }
 
     var body: some View {
@@ -18,7 +19,7 @@ struct TalkifyTranscriptCardView: View {
             HStack(spacing: 10) {
                 Image(systemName: "doc.text")
                     .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(palette.accentColor)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(url.lastPathComponent)
                         .font(.system(size: 11, weight: .semibold))
@@ -26,24 +27,24 @@ struct TalkifyTranscriptCardView: View {
                         .truncationMode(.middle)
                     Text(isHovered ? "Click to copy · Drag to save" : "\(wordCount) words · \(Int(duration)) sec")
                         .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.58))
+                        .foregroundStyle(.white.opacity(0.68))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: isHovered ? "hand.point.up.left.fill" : "arrow.up.forward")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(palette.accentColor.opacity(0.75))
             }
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 42)
-            .background(.white.opacity(isHovered ? 0.12 : 0.07), in: RoundedRectangle(cornerRadius: 12))
+            .background(palette.accentColor.opacity(isHovered ? 0.18 : 0.10), in: RoundedRectangle(cornerRadius: 12))
             .overlay {
                 TalkifyTranscriptDragView(url: url, text: text, onEvent: onEvent)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             GeometryReader { proxy in
                 Capsule()
-                    .fill(.white.opacity(0.28))
+                    .fill(palette.accentColor.opacity(0.45))
                     .frame(width: proxy.size.width * remaining)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
