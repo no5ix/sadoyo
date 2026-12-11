@@ -183,7 +183,7 @@ struct TalkifySettingsView: View {
                     ProgressView(value: coordinator.fileTranscriptionProgress ?? 0)
                 }
 
-                Text("Drop one audio or video file here, or choose it above. Transcription runs separately from live dictation and saves a .txt file without overwriting an earlier result.")
+                Text("Drop one audio or video file on the Notch while dragging, or choose it above. Transcription runs separately from live dictation and saves a .txt file without overwriting an earlier result.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -342,6 +342,9 @@ struct TalkifySettingsView: View {
         }
         .onChange(of: settings.triggerKey) { _, key in
             coordinator.updateTriggerKey(key)
+        }
+        .onChange(of: settings.dropTranscriptionEnabled) { _, enabled in
+            coordinator.updateDropTranscriptionEnabled(enabled)
         }
         .onChange(of: settings.languageIdentifier) { _, _ in
             if settings.isEnabled {

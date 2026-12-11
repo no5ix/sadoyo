@@ -205,10 +205,15 @@ final class TalkifyCoordinator: ObservableObject {
             fileTranscriptionStatus = TalkifyAvailability.unavailableMessage
             return
         }
+        guard dictationController?.isDictating != true, !isTranslating, !isReadAloudSpeaking else {
+            fileTranscriptionStatus = "Finish the current Talkify operation before transcribing a file."
+            return
+        }
         guard !isTranscribingFile else {
             fileTranscriptionStatus = "A file is already being transcribed."
             return
         }
+        hudPresenter?.showPersistentMessage("Transcribing \(url.lastPathComponent)")
         isTranscribingFile = true
         fileTranscriptionProgress = 0
         fileTranscriptionStatus = nil
@@ -395,6 +400,8 @@ final class TalkifyCoordinator: ObservableObject {
         if #available(macOS 26.0, *) {
             readAloudController?.stop()
             hudPresenter?.dismissMessage()
+            dragWatcher?.stop()
+            dragWatcher = nil
             if let dictationController {
                 await dictationController.stop()
             }
