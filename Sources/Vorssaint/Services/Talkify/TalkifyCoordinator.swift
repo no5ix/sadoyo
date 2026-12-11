@@ -17,6 +17,7 @@ final class TalkifyCoordinator: ObservableObject {
     @Published private(set) var translationTargets: [TalkifyTranslationTarget] = []
     @Published private(set) var translationState: TalkifyTranslationModelState = .none
     @Published private(set) var isTranslating = false
+    private var translationRequestID = 0
 
     private let settings = TalkifySettings.shared
     private var dictationLocale: Locale?
@@ -145,6 +146,8 @@ final class TalkifyCoordinator: ObservableObject {
     }
 
     func updateTranslationTarget(_ identifier: String?) async {
+        translationRequestID += 1
+        isTranslating = false
         settings.translationTargetLanguageIdentifier = identifier
         guard #available(macOS 26.0, *),
               let translationCoordinator,
@@ -183,16 +186,20 @@ final class TalkifyCoordinator: ObservableObject {
               let translationCoordinator,
               let insertionService,
               let dictationLocale,
-              let targetIdentifier = settings.translationTargetLanguageIdentifier else { return }
+              let targetIdentifier = settings.translationTargetLanguageIdentifier,
+              dictationController?.isDictating != true else { return }
+        translationRequestID += 1
+        let requestID = translationRequestID
         guard let target = insertionService.captureFocusedTarget(), !target.isSecure else {
             statusMessage = "Select text in a non-secure text field first."
             return
         }
 
         isTranslating = true
-        defer { isTranslating = false }
+        defer { if requestID == translationRequestID { isTranslating = false } }
 
         guard let selectedText = await insertionService.copySelection(),
+              requestID == translationRequestID,
               !selectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             statusMessage = "No text is selected."
             return
@@ -206,18 +213,23 @@ final class TalkifyCoordinator: ObservableObject {
         }
 
         let pair = TalkifyTranslationPair(source: sourceLanguage, target: targetLanguage)
-        guard await translationCoordinator.canTranslate(pair) else {
-            statusMessage = "Download the translation model before translating."
+        guard await translationCoordinator.canTranslate(pair),
+              requestID == translationRequestID else {
+            if requestID == translationRequestID {
+                statusMessage = "Download the translation model before translating."
+            }
             return
         }
 
         do {
             let translated = try await translationCoordinator.translate(selectedText, with: pair)
+            guard requestID == translationRequestID, settings.isEnabled else { return }
             let outcome = await insertionService.insert(translated, into: target, destination: .insert)
             statusMessage = outcome == .unavailable
                 ? "Couldn't insert the translation; it remains on the clipboard."
                 : nil
         } catch {
+            guard requestID == translationRequestID else { return }
             statusMessage = "Translation failed: \(error.localizedDescription)"
         }
     }
@@ -244,6 +256,8 @@ final class TalkifyCoordinator: ObservableObject {
     }
 
     func terminate() {
+        translationRequestID += 1
+        isTranslating = false
         if #available(macOS 26.0, *) {
             readAloudController?.stop()
             hudPresenter?.dismissMessage()
@@ -268,6 +282,8 @@ final class TalkifyCoordinator: ObservableObject {
     }
 
     private func disable() async {
+        translationRequestID += 1
+        isTranslating = false
         if #available(macOS 26.0, *) {
             readAloudController?.stop()
             hudPresenter?.dismissMessage()
@@ -280,8 +296,11 @@ final class TalkifyCoordinator: ObservableObject {
                 await translationCoordinator.shutDown()
             }
             translationCoordinator = nil
+            translationTargets = []
+            translationState = .none
+            insertionService = nil
+            dictationLocale = nil
             hudPresenter = nil
-            voiceCatalog = nil
             isReadAloudSpeaking = false
             if let speechService {
                 await speechService.shutDown()

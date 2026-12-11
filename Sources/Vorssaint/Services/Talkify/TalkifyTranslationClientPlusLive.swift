@@ -51,6 +51,7 @@ private actor TalkifyLiveTranslator {
   /// Settings has already moved past still needs its translation, but caching
   /// it would leave that model resident with no later retain to evict it.
   private var retained: TalkifyTranslationPair?
+  private var isShuttingDown = false
   /// In-flight builds, so pressing the translate key while a model downloads
   /// joins that download instead of starting a second install of the same pair.
   private var buildTasks: [TalkifyTranslationPair: Task<Held, any Error>] = [:]
@@ -65,10 +66,12 @@ private actor TalkifyLiveTranslator {
   }
 
   func prepare(_ pair: TalkifyTranslationPair) async throws {
+    guard !isShuttingDown else { throw CancellationError() }
     _ = try await held(for: pair)
   }
 
   func translate(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
+    guard !isShuttingDown else { throw CancellationError() }
     let held = try await held(for: pair)
     return try await withTaskCancellationHandler {
       try await held.session.translate(text).targetText
@@ -94,6 +97,7 @@ private actor TalkifyLiveTranslator {
   /// completes after being dropped no longer owns its slot, so it cannot
   /// reinstall itself.
   func retain(_ pair: TalkifyTranslationPair?) async {
+    guard !isShuttingDown else { return }
     retained = pair
     sessions = sessions.filter { $0.key == pair }
     buildTasks = buildTasks.filter { $0.key == pair }
@@ -102,6 +106,7 @@ private actor TalkifyLiveTranslator {
   /// Cancels everything, because the process is going away and there is no
   /// later translation left to protect.
   func shutDown() async {
+    isShuttingDown = true
     for held in sessions.values { held.session.cancel() }
     sessions.removeAll()
     for task in buildTasks.values { task.cancel() }
@@ -136,6 +141,7 @@ private actor TalkifyLiveTranslator {
   /// suspends while a model downloads, and this actor is reentrant across that
   /// suspension, so without the task table two presses start two installs.
   private func held(for pair: TalkifyTranslationPair) async throws -> Held {
+    guard !isShuttingDown else { throw CancellationError() }
     if let existing = sessions[pair] { return existing }
     if let building = buildTasks[pair] { return try await value(of: building) }
 

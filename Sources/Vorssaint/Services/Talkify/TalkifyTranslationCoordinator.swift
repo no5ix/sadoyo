@@ -244,6 +244,14 @@ final class TalkifyTranslationCoordinator {
   }
 
   func shutDown() async {
+    request += 1
+    pair = nil
+    isReady = false
+    installTask?.cancel()
+    installTask = nil
+    installing = nil
+    onTargetsChange?([], nil)
+    onStateChange?(.none)
     await service.shutDown()
   }
 }
