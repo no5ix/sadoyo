@@ -215,7 +215,10 @@ enum TalkifyDictationSessionMachineTests {
                      "Read Aloud and Translate have distinct default keys")
         suite.expect(TalkifyActionShortcut.readAloudOptionEscape.requiredModifiers == .option
                      && TalkifyActionShortcut.readAloudOptionEscape.keyCode == 53,
-                     "Option-Escape remains available as a Read Aloud shortcut choice")
+                     "Option-Escape remains available as a Read Aloud shortcut")
+        let recorded = TalkifyActionShortcut(keyCode: 42, modifierFlags: [.command, .option], keyLabel: "L")
+        suite.expect(TalkifyActionShortcut(rawValue: recorded.rawValue) == recorded,
+                     "a custom recorded shortcut round-trips through preferences")
         suite.expect(Set(TalkifyTriggerKey.allCases.map(\.keyCode)).count == TalkifyTriggerKey.allCases.count,
                      "every offered keyboard trigger has a unique key code")
         suite.expect(TalkifyMouseTrigger.allCases.compactMap(\.buttonNumber).sorted() == Array(2...31),

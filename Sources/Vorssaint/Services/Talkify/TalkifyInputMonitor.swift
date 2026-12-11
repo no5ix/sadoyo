@@ -224,38 +224,62 @@ enum TalkifyMouseTrigger: String, CaseIterable, Identifiable {
     }
 }
 
-enum TalkifyActionShortcut: String, CaseIterable, Identifiable {
-    case readAloudOptionEscape
-    case readAloudR
-    case readAloudS
-    case readAloudD
-    case translateT
-    case translateG
+struct TalkifyActionShortcut: Identifiable, Equatable, Hashable {
+    let keyCode: UInt16
+    let modifierRawValue: UInt
+    let keyLabel: String
 
     var id: String { rawValue }
+    var rawValue: String { "\(keyCode)|\(modifierRawValue)|\(keyLabel)" }
     var title: String {
-        switch self {
-        case .readAloudOptionEscape: "⌥ Esc"
-        case .readAloudR: "⌃⇧R"
-        case .readAloudS: "⌃⇧S"
-        case .readAloudD: "⌃⇧D"
-        case .translateT: "⌃⇧T"
-        case .translateG: "⌃⇧G"
-        }
-    }
-    var keyCode: UInt16 {
-        switch self {
-        case .readAloudOptionEscape: 53
-        case .readAloudR: 15
-        case .readAloudS: 1
-        case .readAloudD: 2
-        case .translateT: 17
-        case .translateG: 5
-        }
+        let flags = NSEvent.ModifierFlags(rawValue: modifierRawValue)
+        let symbols = [
+            flags.contains(.control) ? "⌃" : "",
+            flags.contains(.option) ? "⌥" : "",
+            flags.contains(.shift) ? "⇧" : "",
+            flags.contains(.command) ? "⌘" : ""
+        ].joined()
+        return symbols.isEmpty ? keyLabel : "\(symbols) \(keyLabel)"
     }
     var requiredModifiers: NSEvent.ModifierFlags {
-        self == .readAloudOptionEscape ? .option : [.control, .shift]
+        NSEvent.ModifierFlags(rawValue: modifierRawValue)
     }
+
+    init(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags, keyLabel: String) {
+        self.keyCode = keyCode
+        modifierRawValue = modifierFlags.intersection([.command, .option, .control, .shift]).rawValue
+        self.keyLabel = keyLabel
+    }
+
+    init?(rawValue: String) {
+        let parts = rawValue.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false)
+        if parts.count == 3, let code = UInt16(parts[0]), let flags = UInt(parts[1]) {
+            keyCode = code
+            modifierRawValue = flags
+            keyLabel = String(parts[2])
+            return
+        }
+        let legacy: [String: TalkifyActionShortcut] = [
+            "readAloudOptionEscape": .readAloudOptionEscape,
+            "readAloudR": .readAloudR,
+            "readAloudS": .readAloudS,
+            "readAloudD": .readAloudD,
+            "translateT": .translateT,
+            "translateG": .translateG
+        ]
+        guard let value = legacy[rawValue] else { return nil }
+        self = value
+    }
+
+    static let readAloudOptionEscape = TalkifyActionShortcut(keyCode: 53, modifierFlags: .option, keyLabel: "Esc")
+    static let readAloudR = TalkifyActionShortcut(keyCode: 15, modifierFlags: [.control, .shift], keyLabel: "R")
+    static let readAloudS = TalkifyActionShortcut(keyCode: 1, modifierFlags: [.control, .shift], keyLabel: "S")
+    static let readAloudD = TalkifyActionShortcut(keyCode: 2, modifierFlags: [.control, .shift], keyLabel: "D")
+    static let translateT = TalkifyActionShortcut(keyCode: 17, modifierFlags: [.control, .shift], keyLabel: "T")
+    static let translateG = TalkifyActionShortcut(keyCode: 5, modifierFlags: [.control, .shift], keyLabel: "G")
+    static let allCases: [TalkifyActionShortcut] = [
+        .readAloudOptionEscape, .readAloudR, .readAloudS, .readAloudD, .translateT, .translateG
+    ]
 }
 
 @MainActor
@@ -424,7 +448,8 @@ final class TalkifyInputMonitor {
             }
 
         case .keyDown:
-            if event.keyCode == 53 && !event.isARepeat {
+            let relevantModifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if event.keyCode == 53 && relevantModifiers.isEmpty && !event.isARepeat {
                 onEvent?(.escapePressed)
             }
             if activeTrigger == nil,
@@ -434,7 +459,6 @@ final class TalkifyInputMonitor {
                !event.isARepeat {
                 press(match.slot)
             }
-            let relevantModifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
             if !event.isARepeat, event.keyCode == readAloudKey.keyCode,
                relevantModifiers == readAloudKey.requiredModifiers {
                 onEvent?(.readAloudPressed)

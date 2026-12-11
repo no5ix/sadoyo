@@ -106,14 +106,18 @@ struct TalkifySettingsView: View {
                     ForEach(TalkifyTriggerKey.allCases) { key in Text(key.title).tag(key) }
                 }
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing || settings.translationTargetLanguageIdentifier == nil)
-                Picker("Read Aloud shortcut", selection: $settings.readAloudShortcutKey) {
-                    ForEach(TalkifyActionShortcut.allCases) { key in Text(key.title).tag(key) }
+                HStack {
+                    Text("Read Aloud shortcut")
+                    Spacer()
+                    TalkifyShortcutRecorder(shortcut: $settings.readAloudShortcutKey)
+                        .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
                 }
-                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
-                Picker("Translate selection shortcut", selection: $settings.translateShortcutKey) {
-                    ForEach(TalkifyActionShortcut.allCases.filter { $0 != .readAloudOptionEscape }) { key in Text(key.title).tag(key) }
+                HStack {
+                    Text("Translate selection shortcut")
+                    Spacer()
+                    TalkifyShortcutRecorder(shortcut: $settings.translateShortcutKey)
+                        .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
                 }
-                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
                 Text("Hold the selected keyboard or mouse trigger to dictate. The primary, second-language, and translate triggers can be configured independently. A selected mouse button is reserved by Talkify and takes priority over SADOYO mouse-button shortcuts for that button. The Control+Shift shortcuts run Read Aloud and translate selected text.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
