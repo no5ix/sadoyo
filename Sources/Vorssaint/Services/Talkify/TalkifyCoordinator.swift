@@ -399,7 +399,13 @@ final class TalkifyCoordinator: ObservableObject {
 
     func reloadLanguage() async {
         guard settings.isEnabled else { return }
+        // disable() advances the lifecycle generation. If another user action
+        // (especially an explicit disable) supersedes this reload while its
+        // asynchronous teardown is running, do not let the old reload turn the
+        // feature back on afterwards.
+        let expectedGeneration = lifecycleGeneration + 1
         await disable()
+        guard lifecycleGeneration == expectedGeneration else { return }
         await setEnabled(true)
     }
 
