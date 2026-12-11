@@ -27,7 +27,7 @@ struct TalkifySettingsView: View {
                         Task { await coordinator.setEnabled(enabled) }
                     }
                 ))
-                .disabled(!TalkifyAvailability.isSupported || coordinator.isPreparing)
+                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
 
                 if coordinator.isPreparing {
                     ProgressView("Preparing speech recognition…")
@@ -61,10 +61,10 @@ struct TalkifySettingsView: View {
                 .disabled(!TalkifyAvailability.isSupported || coordinator.isPreparing)
             }
 
-            if !TalkifyAvailability.isSupported {
+            if !TalkifyAvailability.isSupported || !TalkifyRuntime.isReady {
                 Section("System Requirements") {
                     Label {
-                        Text(TalkifyAvailability.requirementMessage)
+                        Text(TalkifyAvailability.unavailableMessage)
                             .fixedSize(horizontal: false, vertical: true)
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill")
@@ -76,7 +76,7 @@ struct TalkifySettingsView: View {
         .formStyle(.grouped)
         .padding(20)
         .task {
-            guard TalkifyAvailability.isSupported else {
+            guard TalkifyRuntime.canEnable else {
                 settings.setEnabled(false)
                 return
             }

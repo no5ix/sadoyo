@@ -44,7 +44,7 @@ final class TalkifySettings: ObservableObject {
     }
 
     func setEnabled(_ enabled: Bool) {
-        let accepted = enabled && TalkifyAvailability.isSupported
+        let accepted = enabled && TalkifyRuntime.canEnable
         isEnabled = accepted
         UserDefaults.standard.set(accepted, forKey: Key.enabled)
     }

@@ -149,7 +149,7 @@ final class TalkifyDirectDictationController {
     /// the reducer approves a session. That preserves release events while
     /// avoiding an async permission race during the hold gesture.
     private func checkAndBegin() {
-        guard TalkifyAvailability.isSupported,
+        guard TalkifyRuntime.canEnable,
               settings.isEnabled,
               TalkifyPermissionService.hasAccessibilityAccess,
               let capturedTarget = insertionService.captureFocusedTarget(),

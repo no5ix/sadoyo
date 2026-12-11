@@ -28,9 +28,9 @@ final class TalkifyCoordinator: ObservableObject {
             return
         }
 
-        guard TalkifyAvailability.isSupported else {
+        guard TalkifyRuntime.canEnable else {
             settings.setEnabled(false)
-            statusMessage = TalkifyAvailability.requirementMessage
+            statusMessage = TalkifyAvailability.unavailableMessage
             return
         }
         guard #available(macOS 26.0, *) else {

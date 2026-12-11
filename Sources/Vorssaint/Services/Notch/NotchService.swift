@@ -3606,7 +3606,7 @@ final class NotchService: ObservableObject {
     /// presentation lifecycle, geometry, and display selection.
     @discardableResult
     func acquireTalkifyPresentation(sessionID: UUID) -> Bool {
-        guard TalkifyAvailability.isSupported else { return false }
+        guard TalkifyRuntime.canEnable else { return false }
         talkifyPresentationSessionID = sessionID
         talkifyPresentation = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
         refreshPresentation()
