@@ -20,6 +20,7 @@ final class TalkifyDirectDictationController {
     private let settings: TalkifySettings
     private let isReadAloudSpeaking: @MainActor () -> Bool
     private let stopReadAloud: @MainActor () -> Void
+    private let canBeginSession: @MainActor () -> Bool
     private let inputMonitor = TalkifyInputMonitor()
     private let soundFeedback = TalkifySoundFeedback()
 
@@ -45,7 +46,8 @@ final class TalkifyDirectDictationController {
         locale: Locale,
         settings: TalkifySettings = .shared,
         isReadAloudSpeaking: @escaping @MainActor () -> Bool = { false },
-        stopReadAloud: @escaping @MainActor () -> Void = {}
+        stopReadAloud: @escaping @MainActor () -> Void = {},
+        canBeginSession: @escaping @MainActor () -> Bool = { true }
     ) {
         self.speechService = speechService
         self.insertionService = insertionService
@@ -54,6 +56,7 @@ final class TalkifyDirectDictationController {
         self.settings = settings
         self.isReadAloudSpeaking = isReadAloudSpeaking
         self.stopReadAloud = stopReadAloud
+        self.canBeginSession = canBeginSession
     }
 
     var isDictating: Bool { machine.state != .idle }
@@ -170,6 +173,10 @@ final class TalkifyDirectDictationController {
     /// the reducer approves a session. That preserves release events while
     /// avoiding an async permission race during the hold gesture.
     private func checkAndBegin() {
+        guard canBeginSession() else {
+            send(.beginRejected)
+            return
+        }
         if isReadAloudSpeaking() {
             stopReadAloud()
             send(.beginRejected)

@@ -23,6 +23,7 @@ final class TalkifyCoordinator: ObservableObject {
     @available(macOS 26.0, *)
     private var dropTranscriptionController: TalkifyDropTranscriptionController?
     private var translationRequestID = 0
+    private var lifecycleGeneration = 0
 
     private let settings = TalkifySettings.shared
     private var dictationLocale: Locale?
@@ -41,6 +42,8 @@ final class TalkifyCoordinator: ObservableObject {
     private init() {}
 
     func setEnabled(_ enabled: Bool) async {
+        lifecycleGeneration += 1
+        let generation = lifecycleGeneration
         guard enabled else {
             await disable()
             return
@@ -56,11 +59,11 @@ final class TalkifyCoordinator: ObservableObject {
             statusMessage = TalkifyAvailability.requirementMessage
             return
         }
-        await enableOnSupportedSystem()
+        await enableOnSupportedSystem(generation: generation)
     }
 
     @available(macOS 26.0, *)
-    private func enableOnSupportedSystem() async {
+    private func enableOnSupportedSystem(generation: Int) async {
         guard dictationController == nil else {
             settings.setEnabled(true)
             return
@@ -78,21 +81,37 @@ final class TalkifyCoordinator: ObservableObject {
             return
         }
         guard await TalkifyPermissionService.requestMicrophoneAccess() else {
+            guard generation == lifecycleGeneration else { return }
             statusMessage = "Microphone access is required for dictation."
             settings.setEnabled(false)
             return
         }
+        guard generation == lifecycleGeneration else { return }
         guard await TalkifyPermissionService.requestSpeechAccess() else {
+            guard generation == lifecycleGeneration else { return }
             statusMessage = "Speech Recognition access is required for dictation."
             settings.setEnabled(false)
             return
         }
+        guard generation == lifecycleGeneration else { return }
 
         let service = TalkifySpeechRecognitionService()
         do {
             let locale = try await service.resolveLocale(identifier: settings.languageIdentifier)
+            guard generation == lifecycleGeneration else {
+                await service.shutDown()
+                return
+            }
             try await service.prewarm(locale: locale)
+            guard generation == lifecycleGeneration else {
+                await service.shutDown()
+                return
+            }
             await service.retainOnly(locales: [locale])
+            guard generation == lifecycleGeneration else {
+                await service.shutDown()
+                return
+            }
 
             let insertionService = TalkifyTextInsertionService()
             let translation = TalkifyTranslationCoordinator(
@@ -133,6 +152,12 @@ final class TalkifyCoordinator: ObservableObject {
                 isReadAloudSpeaking: { [weak readAloud] in readAloud?.isSpeaking ?? false },
                 stopReadAloud: { [weak readAloud] in readAloud?.stop() }
             )
+            guard generation == lifecycleGeneration else {
+                dropTranscription.cancel()
+                await translation.shutDown()
+                await service.shutDown()
+                return
+            }
             controller.start()
             speechService = service
             dictationController = controller
@@ -149,6 +174,7 @@ final class TalkifyCoordinator: ObservableObject {
             settings.setEnabled(true)
         } catch {
             await service.shutDown()
+            guard generation == lifecycleGeneration else { return }
             settings.setEnabled(false)
             statusMessage = "Talkify could not prepare speech recognition: \(error.localizedDescription)"
             TalkifyLog.speech.error("speech preparation failed: \(error.localizedDescription, privacy: .public)")
@@ -217,6 +243,8 @@ final class TalkifyCoordinator: ObservableObject {
     }
 
     func installTranslationModel() async {
+        translationRequestID += 1
+        let requestID = translationRequestID
         guard #available(macOS 26.0, *),
               let translationCoordinator,
               let dictationLocale,
@@ -225,7 +253,9 @@ final class TalkifyCoordinator: ObservableObject {
             source: dictationLocale.language,
             target: Locale.Language(identifier: targetIdentifier)
         )
-        switch await translationCoordinator.install(pair) {
+        let outcome = await translationCoordinator.install(pair)
+        guard requestID == translationRequestID else { return }
+        switch outcome {
         case .installed:
             statusMessage = nil
         case .unavailable:
@@ -294,8 +324,8 @@ final class TalkifyCoordinator: ObservableObject {
     func toggleReadAloud() {
         guard TalkifyRuntime.canEnable else { return }
         guard #available(macOS 26.0, *) else { return }
-        if dictationController?.isDictating == true {
-            statusMessage = "Finish dictation before using Read Aloud."
+        if isTranslating || dictationController?.isDictating == true {
+            statusMessage = "Finish the current operation before using Read Aloud."
             return
         }
         readAloudController?.toggle()
@@ -313,6 +343,7 @@ final class TalkifyCoordinator: ObservableObject {
     }
 
     func terminate() {
+        lifecycleGeneration += 1
         translationRequestID += 1
         isTranslating = false
         if #available(macOS 26.0, *) {
@@ -343,6 +374,7 @@ final class TalkifyCoordinator: ObservableObject {
     }
 
     private func disable() async {
+        lifecycleGeneration += 1
         translationRequestID += 1
         isTranslating = false
         if #available(macOS 26.0, *) {
