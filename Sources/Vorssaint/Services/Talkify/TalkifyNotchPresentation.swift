@@ -180,14 +180,13 @@ struct TalkifyHUDView: View {
                     }
                     Spacer(minLength: 4)
                     if visual.usesEdgeGlow {
-                        Capsule()
-                            .fill(LinearGradient(
-                                colors: [palette.accentColor.opacity(0.25), palette.accentColor, .white.opacity(0.9), palette.accentColor.opacity(0.25)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            ))
-                            .frame(width: 42 * scale, height: max(3 * scale, 3 * scale + level * 7 * scale))
-                            .shadow(color: palette.accentColor.opacity(0.75), radius: 7 * scale)
+                        if visual == .flyingGhost {
+                            TalkifyGhostIndicator(color: palette.accentColor, level: Double(level))
+                                .frame(width: 42 * scale, height: 24 * scale)
+                        } else {
+                            TalkifyEdgeGlowIndicator(color: palette.accentColor, level: Double(level))
+                                .frame(width: 42 * scale, height: 24 * scale)
+                        }
                     } else {
                         TalkifyWaveformView(
                             style: waveformStyle,
