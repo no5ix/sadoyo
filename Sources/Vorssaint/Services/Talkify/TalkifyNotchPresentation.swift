@@ -186,7 +186,7 @@ struct TalkifyHUDView: View {
                             TalkifyGhostIndicator(color: palette.accentColor, level: Double(level))
                                 .frame(width: 42 * scale, height: 24 * scale)
                         } else {
-                            TalkifyEdgeGlowIndicator(color: palette.accentColor, level: Double(level))
+                            TalkifyEdgeGlowIndicator(color: palette.accentColor, level: Double(level), sessionID: snapshot.sessionID)
                                 .frame(width: 42 * scale, height: 24 * scale)
                         }
                     } else {
