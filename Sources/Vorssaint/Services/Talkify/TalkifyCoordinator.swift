@@ -17,6 +17,11 @@ final class TalkifyCoordinator: ObservableObject {
     @Published private(set) var translationTargets: [TalkifyTranslationTarget] = []
     @Published private(set) var translationState: TalkifyTranslationModelState = .none
     @Published private(set) var isTranslating = false
+    @Published private(set) var isTranscribingFile = false
+    @Published private(set) var fileTranscriptionProgress: Double?
+    @Published private(set) var fileTranscriptionStatus: String?
+    @available(macOS 26.0, *)
+    private var dropTranscriptionController: TalkifyDropTranscriptionController?
     private var translationRequestID = 0
 
     private let settings = TalkifySettings.shared
@@ -100,6 +105,11 @@ final class TalkifyCoordinator: ObservableObject {
                 self?.translationState = state
             }
             let hud = TalkifyHUDPresenter()
+            let dropTranscription = TalkifyDropTranscriptionController()
+            dropTranscription.onComplete = { [weak hud] url in
+                hud?.showMessage("Transcript saved: \(url.lastPathComponent)")
+            }
+            dropTranscriptionController = dropTranscription
             let readAloud = TalkifyReadAloudController(
                 settings: settings,
                 hudController: hud,
@@ -143,6 +153,53 @@ final class TalkifyCoordinator: ObservableObject {
             statusMessage = "Talkify could not prepare speech recognition: \(error.localizedDescription)"
             TalkifyLog.speech.error("speech preparation failed: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    func updateTriggerKey(_ key: TalkifyTriggerKey) {
+        guard #available(macOS 26.0, *), let dictationController else { return }
+        dictationController.updateTriggerKey(key)
+    }
+
+    func transcribeFile(_ url: URL) {
+        guard TalkifyRuntime.canEnable, settings.isEnabled, settings.dropTranscriptionEnabled else {
+            fileTranscriptionStatus = TalkifyAvailability.unavailableMessage
+            return
+        }
+        guard #available(macOS 26.0, *), let dropTranscriptionController else {
+            fileTranscriptionStatus = TalkifyAvailability.unavailableMessage
+            return
+        }
+        guard !isTranscribingFile else {
+            fileTranscriptionStatus = "A file is already being transcribed."
+            return
+        }
+        isTranscribingFile = true
+        fileTranscriptionProgress = 0
+        fileTranscriptionStatus = nil
+        dropTranscriptionController.transcribe(
+            url,
+            localeIdentifier: settings.languageIdentifier ?? "",
+            preference: settings.transcriptDestination,
+            chosenFolder: settings.transcriptFolderURL
+        )
+        Task { @MainActor [weak self, weak dropTranscriptionController] in
+            while let self, let dropTranscriptionController, dropTranscriptionController.isRunning {
+                self.fileTranscriptionProgress = dropTranscriptionController.progress
+                self.fileTranscriptionStatus = dropTranscriptionController.statusMessage
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+            guard let self else { return }
+            self.isTranscribingFile = false
+            self.fileTranscriptionProgress = nil
+            if let dropTranscriptionController {
+                self.fileTranscriptionStatus = dropTranscriptionController.statusMessage
+            }
+        }
+    }
+
+    func cancelFileTranscription() {
+        guard #available(macOS 26.0, *) else { return }
+        dropTranscriptionController?.cancel()
     }
 
     func updateTranslationTarget(_ identifier: String?) async {
@@ -264,6 +321,10 @@ final class TalkifyCoordinator: ObservableObject {
             dictationController?.terminate()
             dictationController = nil
             readAloudController = nil
+            dropTranscriptionController?.cancel()
+            dropTranscriptionController = nil
+            isTranscribingFile = false
+            fileTranscriptionProgress = nil
             if let translationCoordinator {
                 Task { await translationCoordinator.shutDown() }
             }
@@ -292,6 +353,10 @@ final class TalkifyCoordinator: ObservableObject {
             }
             dictationController = nil
             readAloudController = nil
+            dropTranscriptionController?.cancel()
+            dropTranscriptionController = nil
+            isTranscribingFile = false
+            fileTranscriptionProgress = nil
             if let translationCoordinator {
                 await translationCoordinator.shutDown()
             }
