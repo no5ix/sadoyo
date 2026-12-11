@@ -1526,6 +1526,7 @@ final class NotchService: ObservableObject {
         // height with every keystroke, and the glass is drawn a frame behind
         // the shape, which showed rows outside it for that frame.
         (expanded && !showingCommandBar) || peeking || dragPlaceholder || noticeExpanded
+            || talkifyPresentation != nil
             || (captureControls != nil && !captureControlsCollapsed)
     }
 
@@ -1538,8 +1539,15 @@ final class NotchService: ObservableObject {
     }
 
     var surfaceSize: CGSize {
-        if let capsule = capsuleSurfaceSize { return capsule }
         if fullscreenCompact { return geometry.bareCutout }
+        if talkifyPresentation != nil {
+            let resting = geometry.restingSize(showsContent: true)
+            return CGSize(
+                width: max(resting.width, geometry.cameraWidth + 112),
+                height: max(geometry.stripHeight, 52)
+            )
+        }
+        if let capsule = capsuleSurfaceSize { return capsule }
         if captureControls != nil {
             if captureControlsCollapsed {
                 return CGSize(width: geometry.cameraWidth + 56, height: geometry.stripHeight)
@@ -3607,6 +3615,9 @@ final class NotchService: ObservableObject {
     @discardableResult
     func acquireTalkifyPresentation(sessionID: UUID) -> Bool {
         guard TalkifyRuntime.canEnable else { return false }
+        if let activeSessionID = talkifyPresentationSessionID, activeSessionID != sessionID {
+            return false
+        }
         talkifyPresentationSessionID = sessionID
         talkifyPresentation = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
         refreshPresentation()
