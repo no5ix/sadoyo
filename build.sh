@@ -669,6 +669,19 @@ swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysc
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
 
+# Compile Talkify's SwiftUI stitchable shaders and Metal particle kernels into
+# the app's default.metallib. SwiftUI ShaderLibrary and MTKDevice both resolve
+# this resource from Bundle.main; keeping it in Contents/Resources avoids a
+# second bundle or runtime compilation on the first dictation frame.
+METAL_SOURCES=(Sources/Vorssaint/Services/Talkify/Shaders/*.metal)
+METAL_AIR=()
+for metal_source in "${METAL_SOURCES[@]}"; do
+    air_file="build/$(basename "${metal_source%.metal}").air"
+    xcrun -sdk "$SDK" metal -c "$metal_source" -o "$air_file"
+    METAL_AIR+=("$air_file")
+done
+xcrun -sdk "$SDK" metallib "${METAL_AIR[@]}" -o build/default.metallib
+
 echo "▸ Compiling protected fan helper…"
 swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
     Sources/Vorssaint/Core/AppIdentity.swift \
@@ -737,6 +750,7 @@ cp Resources/agent-prices.json "$STAGE/Contents/Resources/agent-prices.json"
 cp Resources/com.sadoyo.app.fan-control.plist \
     "$STAGE/Contents/Library/LaunchDaemons/$FAN_HELPER_ID.plist"
 cp Resources/Info.plist "$STAGE/Contents/Info.plist"
+cp build/default.metallib "$STAGE/Contents/Resources/default.metallib"
 mkdir -p "$STAGE/Contents/Resources/TalkifySounds"
 cp Resources/TalkifySounds/*.wav "$STAGE/Contents/Resources/TalkifySounds/"
 sound_count="$(find "$STAGE/Contents/Resources/TalkifySounds" -maxdepth 1 -type f -name "*.wav" | wc -l | tr -d " ")"
