@@ -137,11 +137,7 @@ struct TalkifySettingsView: View {
 
             Section("Appearance") {
                 GroupBox("Live preview") {
-                    TalkifyHUDView(snapshot: TalkifyHUDSnapshot(
-                        sessionID: previewSessionID,
-                        phase: .listening,
-                        committedText: "Your words appear here as you speak."
-                    ))
+                    TalkifyHUDView(snapshot: previewSnapshot)
                     .frame(height: 64)
                     .background(Color.black, in: RoundedRectangle(cornerRadius: 14))
                     .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -571,6 +567,19 @@ struct TalkifySettingsView: View {
             }
         }
 
+    }
+
+    private var previewSnapshot: TalkifyHUDSnapshot {
+        var snapshot = TalkifyHUDSnapshot(
+            sessionID: previewSessionID,
+            phase: .listening,
+            committedText: "Your words appear here as you speak."
+        )
+        snapshot.audioLevel = 0.42
+        snapshot.audioHistory = (0..<56).map { index in
+            0.12 + abs(sin(Double(index) * 0.42)) * 0.78
+        }
+        return snapshot
     }
 
     private func chooseHistoryFolder() {
