@@ -7,7 +7,7 @@ import SwiftUI
 /// frame. A failure only removes decorative effects; dictation remains usable.
 enum TalkifyMetalShaderWarmUp {
     private static let shaders: [Shader] = [
-        ShaderLibrary.edgeGlow(.float2(.zero), .float2(CGSize(width: 1, height: 1)), .float(0), .float(0)),
+        ShaderLibrary.edgeGlow(.float2(CGPoint.zero), .float2(CGSize(width: 1, height: 1)), .float(0), .float(0)),
         ShaderLibrary.waveformSheen(.float2(CGSize(width: 1, height: 1)), .float(0), .float(0)),
         ShaderLibrary.shapingSheen(
             .float2(CGSize(width: 1, height: 1)),
@@ -17,7 +17,7 @@ enum TalkifyMetalShaderWarmUp {
             .color(.white),
             .color(.white)
         ),
-        ShaderLibrary.ripple(.float2(.zero), .float(0), .float(3), .float(6), .float(6), .float(1200))
+        ShaderLibrary.ripple(.float2(CGPoint.zero), .float(0), .float(3), .float(6), .float(6), .float(1200))
     ]
 
     @MainActor
