@@ -104,7 +104,7 @@ struct TalkifyHUDView: View {
                     }
                     Spacer(minLength: 4)
                     HStack(alignment: .center, spacing: 3) {
-                        ForEach(0..<9, id: \\.self) { index in
+                        ForEach(0..<9, id: \.self) { index in
                             let distance = abs(CGFloat(index) - 4) / 4
                             Capsule()
                                 .fill(.white.opacity(0.9))
