@@ -92,6 +92,7 @@ final class TalkifyDirectDictationController {
     func stop() async {
         inputMonitor.onEvent = nil
         inputMonitor.stop()
+        soundFeedback.stop()
         stopNoSpeechTimer()
 
         if let finishTask {
