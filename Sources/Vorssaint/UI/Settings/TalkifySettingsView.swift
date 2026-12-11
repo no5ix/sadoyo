@@ -167,6 +167,9 @@ struct TalkifySettingsView: View {
             Section("Sounds") {
                 Toggle("Lower other audio while dictating", isOn: $settings.duckOtherAudioWhileDictating)
                     .disabled(!TalkifyRuntime.canEnable)
+                Text("This lowers the default output device's system-wide volume to 20% while listening. Talkify restores the original level only if you have not changed it yourself. Some audio devices do not support volume control.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 Toggle("Play dictation sounds", isOn: $settings.soundsEnabled)
                     .disabled(!TalkifyRuntime.canEnable)
                 HStack {
