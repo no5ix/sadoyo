@@ -81,10 +81,10 @@ struct TalkifyStagedTranscript {
   /// and answers with where it landed.
   @discardableResult
   func commit(
-    preference: TranscriptDestination.Preference,
+    preference: TalkifyTranscriptDestination.Preference,
     chosenFolder: URL?
   ) throws -> URL {
-    let destination = TranscriptDestination.resolve(
+    let destination = TalkifyTranscriptDestination.resolve(
       for: source,
       preference: preference,
       chosenFolder: chosenFolder
