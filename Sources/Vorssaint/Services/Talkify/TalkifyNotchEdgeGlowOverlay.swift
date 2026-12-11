@@ -83,8 +83,8 @@ struct TalkifyNotchEdgeGlowOverlay: View {
 private struct TalkifyNotchGlowSilhouette: Shape {
     let cornerRadius: CGFloat
 
-    func path(in rect: CGRect) -> Path {
-        let radius = min(cornerRadius, rect.height / 2, rect.width / 2)
+    nonisolated func path(in rect: CGRect) -> Path {
+        let radius = min(cornerRadius, min(rect.height / 2, rect.width / 2))
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: rect.minY))
         path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - radius))
@@ -104,7 +104,7 @@ private struct TalkifyNotchGlowSilhouette: Shape {
     }
 
     static func point(at fraction: Double, in size: CGSize) -> CGPoint {
-        let radius = min(14, size.height / 2, size.width / 2)
+        let radius = min(14, min(size.height / 2, size.width / 2))
         let left = 0.0
         let right = Double(size.width)
         let bottom = Double(size.height)
