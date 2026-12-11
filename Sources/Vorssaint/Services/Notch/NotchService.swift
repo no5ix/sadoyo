@@ -139,6 +139,12 @@ final class NotchService: ObservableObject {
     static let shared = NotchService()
     static let fullscreenVisibilityDidChange = Notification.Name("NotchFullscreenVisibilityDidChange")
 
+    /// Active Talkify HUD, presented by this existing Notch surface.
+    /// Session identity prevents delayed work from an older dictation from
+    /// replacing or dismissing a newer session.
+    @Published private(set) var talkifyPresentation: TalkifyHUDSnapshot?
+    private var talkifyPresentationSessionID: UUID?
+
     @Published private(set) var geometry = NotchGeometry(
         screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 0, cameraWidth: 0)
     @Published private(set) var expanded = false
@@ -3593,6 +3599,36 @@ final class NotchService: ObservableObject {
         shown.namedWing = namedMusicWings?.leading
         shown.namesSong = musicStripNamesSong
         presentedMusic = shown
+    }
+
+    /// Acquires the existing Notch surface for one Talkify session.
+    /// No window or panel is created: NotchService remains the sole owner of
+    /// presentation lifecycle, geometry, and display selection.
+    @discardableResult
+    func acquireTalkifyPresentation(sessionID: UUID) -> Bool {
+        guard TalkifyAvailability.isSupported else { return false }
+        talkifyPresentationSessionID = sessionID
+        talkifyPresentation = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
+        refreshPresentation()
+        return true
+    }
+
+    /// Updates the active Talkify presentation only when both identities match.
+    func updateTalkifyPresentation(sessionID: UUID, snapshot: TalkifyHUDSnapshot) {
+        guard TalkifyAvailability.isSupported,
+              talkifyPresentationSessionID == sessionID,
+              snapshot.sessionID == sessionID else { return }
+        talkifyPresentation = snapshot
+        refreshPresentation()
+    }
+
+    /// Releases only the matching Talkify session. A stale completion cannot
+    /// dismiss a newer session's HUD.
+    func releaseTalkifyPresentation(sessionID: UUID) {
+        guard talkifyPresentationSessionID == sessionID else { return }
+        talkifyPresentationSessionID = nil
+        talkifyPresentation = nil
+        refreshPresentation()
     }
 
     func refreshPresentation(animated: Bool = true, transitionContent: NotchContentTransition = .none) {

@@ -120,6 +120,8 @@ struct NotchView: View {
     @ViewBuilder private var surface: some View {
         if service.fullscreenCompact {
             Color.clear.accessibilityHidden(true)
+        } else if let talkify = service.talkifyPresentation {
+            TalkifyHUDView(snapshot: talkify)
         } else if let options = service.captureControls {
             if service.captureControlsCollapsed, floats {
                 NotchCapsuleCaptureStrip(symbol: options.selectedTool.systemImageName, geometry: service.geometry,

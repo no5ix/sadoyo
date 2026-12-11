@@ -364,6 +364,11 @@ enum SettingsDirectory {
                                       keywords: ["port", "ports", "listening", "socket", "PID", "kill port"]),
             ]),
             (categories.utilities, [
+                SettingsDirectoryItem(page: .talkify,
+                                       title: "Talkify",
+                                       icon: "waveform",
+                                       keywords: ["dictation", "voice typing", "speech to text",
+                                                  "speech recognition", "transcription", "talkify"]),
                 SettingsDirectoryItem(page: .notch,
                                       title: FeatureStrings.notch(language).title,
                                       icon: "macbook",
