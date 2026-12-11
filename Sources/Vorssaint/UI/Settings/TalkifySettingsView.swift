@@ -397,7 +397,7 @@ struct TalkifySettingsView: View {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.prompt = "Choose"
-        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         settings.historyFolderPath = url.path(percentEncoded: false)
     }
@@ -408,7 +408,7 @@ struct TalkifySettingsView: View {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.prompt = "Choose"
-        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         settings.transcriptFolderPath = url.path(percentEncoded: false)
     }
@@ -420,7 +420,7 @@ struct TalkifySettingsView: View {
         panel.canChooseDirectories = false
         panel.prompt = "Transcribe"
         panel.message = "Choose an audio or video file."
-        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         coordinator.transcribeFile(url)
     }
