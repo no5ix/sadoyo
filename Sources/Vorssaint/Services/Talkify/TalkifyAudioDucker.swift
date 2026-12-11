@@ -59,7 +59,6 @@ enum TalkifyAudioDucker {
 
 /// A single owned duck. The device is captured at start because the default
 /// output can change while dictation is active.
-@MainActor
 final class TalkifyAudioDuckingSession {
     private var ducked: (device: AudioDeviceID, original: Float, applied: Float)?
 
