@@ -64,17 +64,20 @@ struct TalkifyInsightsSettingsView: View {
             }
 
             GroupBox("Activity · Last 16 weeks") {
-                LazyHGrid(rows: Array(repeating: GridItem(.fixed(10), spacing: 3), count: 7), spacing: 3) {
-                    ForEach(heatmap) { day in
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(day.isFuture || day.wordCount == 0
-                                ? Color.secondary.opacity(0.12)
-                                : Color.accentColor.opacity(min(0.25 + Double(day.wordCount) / 1000, 1)))
-                            .frame(width: 10, height: 10)
-                            .accessibilityLabel("\(day.day.id): \(day.wordCount) words")
+                ScrollView(.horizontal) {
+                    LazyHGrid(rows: Array(repeating: GridItem(.fixed(10), spacing: 3), count: 7), spacing: 3) {
+                        ForEach(heatmap) { day in
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(day.isFuture || day.wordCount == 0
+                                    ? Color.secondary.opacity(0.12)
+                                    : Color.accentColor.opacity(min(0.25 + Double(day.wordCount) / 1000, 1)))
+                                .frame(width: 10, height: 10)
+                                .accessibilityLabel("\(day.day.id): \(day.wordCount) words")
+                        }
                     }
+                    .frame(height: 88, alignment: .leading)
                 }
-                .frame(height: 88, alignment: .leading)
+                .scrollIndicators(.hidden)
             }
 
             if let error = tracker.errorMessage {
