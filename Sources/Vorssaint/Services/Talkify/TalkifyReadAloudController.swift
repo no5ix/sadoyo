@@ -69,9 +69,13 @@ final class TalkifyReadAloudController: NSObject {
         case .none:
             Task { [weak self] in
                 guard let self, self.operationGeneration == operationID else { return }
-                guard let copied = await textInsertion.copySelection(),
-                      self.operationGeneration == operationID,
-                      !copied.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                guard let copied = await textInsertion.copySelection() else {
+                    guard self.operationGeneration == operationID else { return }
+                    hudController.showMessage("No text selected")
+                    return
+                }
+                guard self.operationGeneration == operationID else { return }
+                guard !copied.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     hudController.showMessage("No text selected")
                     return
                 }
@@ -104,16 +108,18 @@ final class TalkifyReadAloudController: NSObject {
         let pair = TalkifyTranslationPair(source: source, target: target)
         Task { [weak self] in
             guard let self, self.operationGeneration == operationID, !Task.isCancelled else { return }
-            guard await translation.canTranslate(pair),
-                  self.operationGeneration == operationID, !Task.isCancelled else {
+            guard await translation.canTranslate(pair) else {
+                guard self.operationGeneration == operationID, !Task.isCancelled else { return }
                 hudController.showMessage("No \(Self.name(of: source)) to \(Self.name(of: target)) translation model")
                 return
             }
-            guard let translated = try? await translation.translate(text, with: pair),
-                  self.operationGeneration == operationID, !Task.isCancelled else {
+            guard self.operationGeneration == operationID, !Task.isCancelled else { return }
+            guard let translated = try? await translation.translate(text, with: pair) else {
+                guard self.operationGeneration == operationID, !Task.isCancelled else { return }
                 hudController.showMessage("Couldn't translate")
                 return
             }
+            guard self.operationGeneration == operationID, !Task.isCancelled else { return }
             speak(translated, with: voice, operationID: operationID)
         }
     }
@@ -168,7 +174,9 @@ extension TalkifyReadAloudController: AVSpeechSynthesizerDelegate {
         didCancel utterance: AVSpeechUtterance
     ) {
         Task { @MainActor [weak self] in
-            self?.onSpeakingStateChange?(false)
+            guard let self, self.activeUtterance === utterance else { return }
+            self.activeUtterance = nil
+            self.onSpeakingStateChange?(false)
         }
     }
 }
