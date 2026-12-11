@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import Foundation
 
 /// Exercises the migrated Talkify reducer without a microphone, AppKit event
@@ -13,6 +14,9 @@ enum TalkifyDictationSessionMachineTests {
         testEscapeCancellation(suite)
         testNoSpeechTimeout(suite)
         testRejectedBegin(suite)
+        testDropZone(suite)
+        testTranscriptDestination(suite)
+        testShortcutBindings(suite)
     }
 
     private static func testHoldToDictate(_ suite: TestSuite) {
@@ -119,6 +123,77 @@ enum TalkifyDictationSessionMachineTests {
                      "visible speech stops the no-speech timer")
         suite.expect(spoken.reduce(.noSpeechTimedOut).isEmpty,
                      "a session with recognized speech is not timed out")
+    }
+
+    private static func testDropZone(_ suite: TestSuite) {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let peek = TalkifyDropZone.next(
+            after: .outside,
+            at: CGPoint(x: 500, y: 700),
+            in: screen
+        )
+        suite.expect(peek == .peek, "a drag entering the broad top band reveals the Notch target")
+        let open = TalkifyDropZone.next(
+            after: peek,
+            at: CGPoint(x: 500, y: 750),
+            in: screen
+        )
+        suite.expect(open == .open, "moving into the Notch catch area opens the drop target")
+        suite.expect(
+            TalkifyDropZone.next(after: .open, at: CGPoint(x: 800, y: 650), in: screen) == .open,
+            "an open target remains sticky while the pointer stays over its expanded surface"
+        )
+        suite.expect(
+            TalkifyDropZone.next(after: .open, at: CGPoint(x: 850, y: 600), in: screen) == .outside,
+            "the open target closes after the pointer leaves its hold boundary"
+        )
+    }
+
+    private static func testTranscriptDestination(_ suite: TestSuite) {
+        let source = URL(fileURLWithPath: "/readonly/meeting.m4a")
+        let chosen = URL(fileURLWithPath: "/chosen", isDirectory: true)
+        let desktop = URL(fileURLWithPath: "/desktop", isDirectory: true)
+        let probe = TalkifyTranscriptDestination.Probe(
+            isDirectoryWritable: { url in url.path == chosen.path || url.path == desktop.path },
+            fileExists: { url in
+                ["meeting.txt", "meeting-2.txt"].contains(url.lastPathComponent)
+            }
+        )
+        let folder = TalkifyTranscriptDestination.directory(
+            for: source,
+            preference: .besideSource,
+            chosenFolder: chosen,
+            desktop: desktop,
+            probe: probe
+        )
+        suite.expect(folder == chosen, "an unwritable source folder falls back to the chosen folder")
+        let output = TalkifyTranscriptDestination.uniqueURL(
+            in: chosen,
+            basename: "meeting",
+            probe: probe
+        )
+        suite.expect(output.lastPathComponent == "meeting-3.txt",
+                     "a second transcription never overwrites an existing transcript")
+        let chosenPreference = TalkifyTranscriptDestination.directory(
+            for: source,
+            preference: .chosenFolder,
+            chosenFolder: nil,
+            desktop: desktop,
+            probe: probe
+        )
+        suite.expect(chosenPreference == desktop,
+                     "a missing chosen folder falls back to the source and then Desktop")
+    }
+
+    private static func testShortcutBindings(_ suite: TestSuite) {
+        suite.expect(TalkifyTriggerKey.fn.keyCode == 63
+                     && TalkifyTriggerKey.fn.modifier == .function,
+                     "Fn remains the default hold-to-dictate trigger")
+        suite.expect(TalkifyActionShortcut.readAloudR.requiredModifiers.contains(.control)
+                     && TalkifyActionShortcut.readAloudR.requiredModifiers.contains(.shift),
+                     "Read Aloud uses a non-system Control+Shift shortcut chord")
+        suite.expect(TalkifyActionShortcut.translateT.keyCode != TalkifyActionShortcut.readAloudR.keyCode,
+                     "Read Aloud and Translate have distinct default keys")
     }
 
     private static func testRejectedBegin(_ suite: TestSuite) {
