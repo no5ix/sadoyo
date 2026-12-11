@@ -74,7 +74,7 @@ struct TalkifySettingsView: View {
                     ForEach(TalkifyActionShortcut.allCases) { key in Text(key.title).tag(key) }
                 }
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
-                Text("Hold the selected trigger to dictate. Press the Read Aloud or Translate shortcut to run that action. Choose different keys for each action.")
+                Text("Hold the selected trigger to dictate. Press the displayed Control+Shift shortcut to run Read Aloud or translate the selected text. Choose different letters for each action.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

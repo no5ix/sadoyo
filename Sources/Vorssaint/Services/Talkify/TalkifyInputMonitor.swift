@@ -45,23 +45,32 @@ enum TalkifyTriggerKey: String, CaseIterable, Identifiable {
 }
 
 enum TalkifyActionShortcut: String, CaseIterable, Identifiable {
-    case f8
-    case f9
-    case f10
-    case f11
-    case f12
+    case readAloudR
+    case readAloudS
+    case readAloudD
+    case translateT
+    case translateG
 
     var id: String { rawValue }
-    var title: String { rawValue.uppercased() }
-    var keyCode: UInt16 {
+    var title: String {
         switch self {
-        case .f8: 100
-        case .f9: 101
-        case .f10: 109
-        case .f11: 103
-        case .f12: 111
+        case .readAloudR: "⌃⇧R"
+        case .readAloudS: "⌃⇧S"
+        case .readAloudD: "⌃⇧D"
+        case .translateT: "⌃⇧T"
+        case .translateG: "⌃⇧G"
         }
     }
+    var keyCode: UInt16 {
+        switch self {
+        case .readAloudR: 15
+        case .readAloudS: 1
+        case .readAloudD: 2
+        case .translateT: 17
+        case .translateG: 5
+        }
+    }
+    var requiredModifiers: NSEvent.ModifierFlags { [.control, .shift] }
 }
 
 /// Observes the configured trigger and Escape without installing a competing
@@ -153,10 +162,10 @@ final class TalkifyInputMonitor {
                !event.isARepeat {
                 updateTrigger(true)
             }
-            if !event.isARepeat, event.keyCode == readAloudKey.keyCode {
+            if !event.isARepeat, event.keyCode == readAloudKey.keyCode,\n               event.modifierFlags.isSuperset(of: readAloudKey.requiredModifiers) {
                 onEvent?(.readAloudPressed)
             }
-            if !event.isARepeat, event.keyCode == translateKey.keyCode {
+            if !event.isARepeat, event.keyCode == translateKey.keyCode,\n               event.modifierFlags.isSuperset(of: translateKey.requiredModifiers) {
                 onEvent?(.translatePressed)
             }
         case .keyUp:

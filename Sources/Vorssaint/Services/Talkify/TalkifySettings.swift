@@ -194,8 +194,8 @@ final class TalkifySettings: ObservableObject {
         hudShowsTranscript = defaults.object(forKey: Key.hudShowsTranscript) as? Bool ?? true
         hudScale = defaults.object(forKey: Key.hudScale) as? Double ?? 1.0
         triggerKey = TalkifyTriggerKey(rawValue: defaults.string(forKey: Key.triggerKey) ?? "") ?? .fn
-        readAloudShortcutKey = TalkifyActionShortcut(rawValue: defaults.string(forKey: Key.readAloudShortcutKey) ?? "") ?? .f8
-        translateShortcutKey = TalkifyActionShortcut(rawValue: defaults.string(forKey: Key.translateShortcutKey) ?? "") ?? .f9
+        readAloudShortcutKey = TalkifyActionShortcut(rawValue: defaults.string(forKey: Key.readAloudShortcutKey) ?? "") ?? .readAloudR
+        translateShortcutKey = TalkifyActionShortcut(rawValue: defaults.string(forKey: Key.translateShortcutKey) ?? "") ?? .translateT
     }
 
     func setEnabled(_ enabled: Bool) {
