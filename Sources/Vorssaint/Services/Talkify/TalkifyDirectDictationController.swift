@@ -212,6 +212,7 @@ final class TalkifyDirectDictationController {
         }
 
         target = capturedTarget
+        soundFeedback.play(.begin, settings: settings)
         sessionHistoryEnabled = settings.saveDictationHistory
         sessionShapingEnabled = settings.promptShapingEnabled
         sessionShapingPrompt = settings.shapingPrompts.first { $0.id == settings.selectedShapingPromptID }
@@ -294,6 +295,7 @@ final class TalkifyDirectDictationController {
         let shapingService = promptShapingService
         let historyStore = self.historyStore
         let sourceApplicationName = target?.applicationName
+        let historyFolder = settings.resolvedHistoryFolderURL
 
         finishTask = Task { [weak self, speechService, insertionService, shapingService, historyStore] in
             do {
@@ -315,7 +317,7 @@ final class TalkifyDirectDictationController {
                             spokenText,
                             shaping: shapingRecord,
                             from: sourceApplicationName,
-                            in: settings.resolvedHistoryFolderURL
+                            in: historyFolder
                         )
                     } catch {
                         TalkifyLog.delivery.error("could not save dictation history: \(error.localizedDescription, privacy: .public)")
@@ -339,7 +341,6 @@ final class TalkifyDirectDictationController {
                         TalkifyLog.delivery.error("dictation text could not be delivered")
                     }
                     if outcome == .inserted { self.soundFeedback.play(.paste, settings: self.settings) }
-                    self.soundFeedback.play(.finish, settings: self.settings)
                     self.endSession(sessionID)
                 }
             } catch {
@@ -368,6 +369,7 @@ final class TalkifyDirectDictationController {
 
     private func endSession(_ sessionID: UUID) {
         guard activeSessionID == sessionID else { return }
+        soundFeedback.play(.finish, settings: settings)
         releasePresentation()
         clearSession(sessionID)
         send(.sessionEnded)
