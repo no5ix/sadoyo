@@ -213,6 +213,13 @@ enum TalkifyDictationSessionMachineTests {
                      "Read Aloud uses a non-system Control+Shift shortcut chord")
         suite.expect(TalkifyActionShortcut.translateT.keyCode != TalkifyActionShortcut.readAloudR.keyCode,
                      "Read Aloud and Translate have distinct default keys")
+        suite.expect(TalkifyActionShortcut.readAloudOptionEscape.requiredModifiers == .option
+                     && TalkifyActionShortcut.readAloudOptionEscape.keyCode == 53,
+                     "Read Aloud preserves the native Option-Escape shortcut")
+        suite.expect(Set(TalkifyTriggerKey.allCases.map(\\.keyCode)).count == TalkifyTriggerKey.allCases.count,
+                     "every offered keyboard trigger has a unique key code")
+        suite.expect(TalkifyMouseTrigger.allCases.compactMap(\\.buttonNumber).sorted() == Array(2...31),
+                     "all auxiliary mouse buttons from Middle Click through Mouse 32 are available")
     }
 
     private static func testStagedTranscript(_ suite: TestSuite) {
