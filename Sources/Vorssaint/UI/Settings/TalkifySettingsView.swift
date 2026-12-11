@@ -20,6 +20,8 @@ struct TalkifySettingsView: View {
     @State private var personalVoiceStatus: String?
     @State private var isConfirmingHistoryClear = false
     @State private var historyActionError: String?
+    @State private var soundPreviewTask: Task<Void, Never>?
+    @State private var soundPreview = TalkifySoundFeedback()
     private let historyStore = TalkifyDictationHistoryStore()
 
     private var translationTargetSelection: Binding<String> {
@@ -176,6 +178,18 @@ struct TalkifySettingsView: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 42, alignment: .trailing)
                 }
+                Button("Preview sounds") {
+                    soundPreviewTask?.cancel()
+                    let volume = settings.soundVolume
+                    soundPreview.play(.begin, enabled: settings.soundsEnabled, volume: volume)
+                    soundPreviewTask = Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(450))
+                        guard !Task.isCancelled else { return }
+                        soundPreview.play(.finish, enabled: settings.soundsEnabled, volume: volume)
+                        soundPreviewTask = nil
+                    }
+                }
+                .disabled(!TalkifyRuntime.canEnable || !settings.soundsEnabled)
             }
 
             Section("Dictation") {
@@ -444,6 +458,10 @@ struct TalkifySettingsView: View {
         }
         .formStyle(.grouped)
         .padding(20)
+        .onDisappear {
+            soundPreviewTask?.cancel()
+            soundPreview.stop()
+        }
         .confirmationDialog(
             "Clear dictation history?",
             isPresented: $isConfirmingHistoryClear,
