@@ -15,6 +15,8 @@ final class TalkifySettings: ObservableObject {
         static let enabled = "talkify.enabled"
         static let languageIdentifier = "talkify.languageIdentifier"
         static let insertionDestination = "talkify.insertionDestination"
+        static let readAloudTranslates = "talkify.readAloudTranslates"
+        static let readAloudVoiceID = "talkify.readAloudVoiceID"
     }
 
     @Published private(set) var isEnabled: Bool
@@ -29,6 +31,14 @@ final class TalkifySettings: ObservableObject {
         }
     }
 
+    @Published var readAloudTranslates: Bool {
+        didSet { UserDefaults.standard.set(readAloudTranslates, forKey: Key.readAloudTranslates) }
+    }
+
+    @Published var readAloudVoiceID: String {
+        didSet { UserDefaults.standard.set(readAloudVoiceID, forKey: Key.readAloudVoiceID) }
+    }
+
     @Published var insertionDestination: TalkifyInsertionDestination {
         didSet {
             UserDefaults.standard.set(insertionDestination.rawValue, forKey: Key.insertionDestination)
@@ -38,6 +48,8 @@ final class TalkifySettings: ObservableObject {
     private init(defaults: UserDefaults = .standard) {
         isEnabled = defaults.bool(forKey: Key.enabled)
         languageIdentifier = defaults.string(forKey: Key.languageIdentifier)
+        readAloudTranslates = defaults.bool(forKey: Key.readAloudTranslates)
+        readAloudVoiceID = defaults.string(forKey: Key.readAloudVoiceID) ?? ""
         insertionDestination = TalkifyInsertionDestination(
             rawValue: defaults.string(forKey: Key.insertionDestination) ?? ""
         ) ?? .insert

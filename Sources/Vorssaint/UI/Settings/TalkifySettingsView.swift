@@ -61,6 +61,15 @@ struct TalkifySettingsView: View {
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
             }
 
+            Section("Read Aloud") {
+                Toggle("Translate selected text to the voice language", isOn: $settings.readAloudTranslates)
+                    .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+                Button(coordinator.isReadAloudSpeaking ? "Stop Read Aloud" : "Read Selected Text") {
+                    coordinator.toggleReadAloud()
+                }
+                .disabled(!TalkifyRuntime.canEnable || !settings.isEnabled || coordinator.isPreparing)
+            }
+
             if !TalkifyAvailability.isSupported || !TalkifyRuntime.isReady {
                 Section("System Requirements") {
                     Label {

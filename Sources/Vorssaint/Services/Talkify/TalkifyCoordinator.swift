@@ -13,12 +13,21 @@ final class TalkifyCoordinator: ObservableObject {
 
     @Published private(set) var isPreparing = false
     @Published private(set) var statusMessage: String?
+    @Published private(set) var isReadAloudSpeaking = false
 
     private let settings = TalkifySettings.shared
     @available(macOS 26.0, *)
     private var speechService: TalkifySpeechRecognitionService?
     @available(macOS 26.0, *)
     private var dictationController: TalkifyDirectDictationController?
+    @available(macOS 26.0, *)
+    private var readAloudController: TalkifyReadAloudController?
+    @available(macOS 26.0, *)
+    private var translationCoordinator: TalkifyTranslationCoordinator?
+    @available(macOS 26.0, *)
+    private var hudPresenter: TalkifyHUDPresenter?
+    @available(macOS 26.0, *)
+    private var voiceCatalog: TalkifyVoiceCatalog?
 
     private init() {}
 
@@ -76,15 +85,41 @@ final class TalkifyCoordinator: ObservableObject {
             try await service.prewarm(locale: locale)
             await service.retainOnly(locales: [locale])
 
+            let insertionService = TalkifyTextInsertionService()
+            let translation = TalkifyTranslationCoordinator(
+                service: TalkifyTranslationService(client: .live)
+            )
+            let hud = TalkifyHUDPresenter()
+            let readAloud = TalkifyReadAloudController(
+                settings: settings,
+                hudController: hud,
+                translation: translation,
+                textInsertion: insertionService
+            )
+            readAloud.onSpeakingStateChange = { [weak self, weak hud] speaking in
+                self?.isReadAloudSpeaking = speaking
+                if speaking {
+                    hud?.showPersistentMessage("Reading aloud")
+                } else {
+                    hud?.dismissMessage()
+                }
+            }
+            let voices = TalkifyVoiceCatalog()
             let controller = TalkifyDirectDictationController(
                 speechService: service,
-                insertionService: TalkifyTextInsertionService(),
+                insertionService: insertionService,
                 locale: locale,
-                settings: settings
+                settings: settings,
+                isReadAloudSpeaking: { [weak readAloud] in readAloud?.isSpeaking ?? false },
+                stopReadAloud: { [weak readAloud] in readAloud?.stop() }
             )
             controller.start()
             speechService = service
             dictationController = controller
+            translationCoordinator = translation
+            hudPresenter = hud
+            readAloudController = readAloud
+            voiceCatalog = voices
             settings.setEnabled(true)
         } catch {
             await service.shutDown()
@@ -92,6 +127,16 @@ final class TalkifyCoordinator: ObservableObject {
             statusMessage = "Talkify could not prepare speech recognition: \(error.localizedDescription)"
             TalkifyLog.speech.error("speech preparation failed: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    func toggleReadAloud() {
+        guard TalkifyRuntime.canEnable else { return }
+        guard #available(macOS 26.0, *) else { return }
+        if dictationController?.isDictating == true {
+            statusMessage = "Finish dictation before using Read Aloud."
+            return
+        }
+        readAloudController?.toggle()
     }
 
     func syncAtLaunch() async {
@@ -107,8 +152,18 @@ final class TalkifyCoordinator: ObservableObject {
 
     func terminate() {
         if #available(macOS 26.0, *) {
+            readAloudController?.stop()
+            hudPresenter?.dismissMessage()
             dictationController?.terminate()
             dictationController = nil
+            readAloudController = nil
+            if let translationCoordinator {
+                Task { await translationCoordinator.shutDown() }
+            }
+            translationCoordinator = nil
+            hudPresenter = nil
+            voiceCatalog = nil
+            isReadAloudSpeaking = false
             if let speechService {
                 Task { await speechService.shutDown() }
             }
@@ -118,10 +173,20 @@ final class TalkifyCoordinator: ObservableObject {
 
     private func disable() async {
         if #available(macOS 26.0, *) {
+            readAloudController?.stop()
+            hudPresenter?.dismissMessage()
             if let dictationController {
                 await dictationController.stop()
             }
             dictationController = nil
+            readAloudController = nil
+            if let translationCoordinator {
+                await translationCoordinator.shutDown()
+            }
+            translationCoordinator = nil
+            hudPresenter = nil
+            voiceCatalog = nil
+            isReadAloudSpeaking = false
             if let speechService {
                 await speechService.shutDown()
             }
