@@ -19,7 +19,7 @@ final class TalkifyReadAloudController: NSObject {
     private let textInsertion: TalkifyTextInsertionService
     /// Invalidates selection/translation work when playback is stopped or replaced.
     private var operationGeneration = 0
-    private var activeUtterance: AVSpeechUtterance?
+    private var activeUtteranceID: ObjectIdentifier?
 
     init(
         settings: TalkifySettings,
@@ -50,7 +50,7 @@ final class TalkifyReadAloudController: NSObject {
 
     func stop() {
         operationGeneration += 1
-        activeUtterance = nil
+        activeUtteranceID = nil
         synthesizer.stopSpeaking(at: .immediate)
         onSpeakingStateChange?(false)
     }
@@ -128,7 +128,7 @@ final class TalkifyReadAloudController: NSObject {
         guard operationGeneration == operationID else { return }
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice
-        activeUtterance = utterance
+        activeUtteranceID = ObjectIdentifier(utterance)
         synthesizer.speak(utterance)
     }
 
@@ -152,8 +152,9 @@ extension TalkifyReadAloudController: AVSpeechSynthesizerDelegate {
         _ synthesizer: AVSpeechSynthesizer,
         didStart utterance: AVSpeechUtterance
     ) {
+        let utteranceID = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in
-            guard self?.activeUtterance === utterance else { return }
+            guard self?.activeUtteranceID == utteranceID else { return }
             self?.onSpeakingStateChange?(true)
         }
     }
@@ -162,9 +163,10 @@ extension TalkifyReadAloudController: AVSpeechSynthesizerDelegate {
         _ synthesizer: AVSpeechSynthesizer,
         didFinish utterance: AVSpeechUtterance
     ) {
+        let utteranceID = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in
-            guard let self, self.activeUtterance === utterance else { return }
-            self.activeUtterance = nil
+            guard let self, self.activeUtteranceID == utteranceID else { return }
+            self.activeUtteranceID = nil
             self.onSpeakingStateChange?(false)
         }
     }
@@ -173,9 +175,10 @@ extension TalkifyReadAloudController: AVSpeechSynthesizerDelegate {
         _ synthesizer: AVSpeechSynthesizer,
         didCancel utterance: AVSpeechUtterance
     ) {
+        let utteranceID = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in
-            guard let self, self.activeUtterance === utterance else { return }
-            self.activeUtterance = nil
+            guard let self, self.activeUtteranceID == utteranceID else { return }
+            self.activeUtteranceID = nil
             self.onSpeakingStateChange?(false)
         }
     }
