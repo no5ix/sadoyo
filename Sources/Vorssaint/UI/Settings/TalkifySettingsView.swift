@@ -62,6 +62,21 @@ struct TalkifySettingsView: View {
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
             }
 
+            Section("Prompt Shaping") {
+                Toggle("Enable Prompt Shaping", isOn: $settings.promptShapingEnabled)
+                    .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+                Picker("Prompt", selection: $settings.selectedShapingPromptID) {
+                    ForEach(settings.shapingPrompts) { prompt in
+                        Text(prompt.name).tag(prompt.id)
+                    }
+                }
+                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing || !settings.promptShapingEnabled)
+                Text("Prompt Shaping uses Apple's on-device model. If the model is unavailable or a request times out, Talkify inserts the original transcript unchanged.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             Section("Read Aloud") {
                 Picker("Voice", selection: $settings.readAloudVoiceID) {
                     Text("System Default").tag("")

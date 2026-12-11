@@ -17,6 +17,9 @@ final class TalkifySettings: ObservableObject {
         static let insertionDestination = "talkify.insertionDestination"
         static let readAloudTranslates = "talkify.readAloudTranslates"
         static let readAloudVoiceID = "talkify.readAloudVoiceID"
+        static let promptShapingEnabled = "talkify.promptShapingEnabled"
+        static let selectedShapingPromptID = "talkify.selectedShapingPromptID"
+        static let shapingPrompts = "talkify.shapingPrompts"
     }
 
     @Published private(set) var isEnabled: Bool
@@ -35,6 +38,21 @@ final class TalkifySettings: ObservableObject {
         didSet { UserDefaults.standard.set(readAloudTranslates, forKey: Key.readAloudTranslates) }
     }
 
+    @Published var promptShapingEnabled: Bool {
+        didSet { UserDefaults.standard.set(promptShapingEnabled, forKey: Key.promptShapingEnabled) }
+    }
+
+    @Published var selectedShapingPromptID: String {
+        didSet { UserDefaults.standard.set(selectedShapingPromptID, forKey: Key.selectedShapingPromptID) }
+    }
+
+    @Published var shapingPrompts: [TalkifyShapingPrompt] {
+        didSet {
+            guard let data = try? JSONEncoder().encode(shapingPrompts) else { return }
+            UserDefaults.standard.set(data, forKey: Key.shapingPrompts)
+        }
+    }
+
     @Published var readAloudVoiceID: String {
         didSet { UserDefaults.standard.set(readAloudVoiceID, forKey: Key.readAloudVoiceID) }
     }
@@ -50,6 +68,16 @@ final class TalkifySettings: ObservableObject {
         languageIdentifier = defaults.string(forKey: Key.languageIdentifier)
         readAloudTranslates = defaults.bool(forKey: Key.readAloudTranslates)
         readAloudVoiceID = defaults.string(forKey: Key.readAloudVoiceID) ?? ""
+        promptShapingEnabled = defaults.bool(forKey: Key.promptShapingEnabled)
+        if let data = defaults.data(forKey: Key.shapingPrompts),
+           let saved = try? JSONDecoder().decode([TalkifyShapingPrompt].self, from: data),
+           !saved.isEmpty {
+            shapingPrompts = saved
+        } else {
+            shapingPrompts = TalkifyShapingPrompt.defaults
+        }
+        selectedShapingPromptID = defaults.string(forKey: Key.selectedShapingPromptID)
+            ?? shapingPrompts.first?.id ?? ""
         insertionDestination = TalkifyInsertionDestination(
             rawValue: defaults.string(forKey: Key.insertionDestination) ?? ""
         ) ?? .insert

@@ -105,6 +105,7 @@ final class TalkifyCoordinator: ObservableObject {
             let controller = TalkifyDirectDictationController(
                 speechService: service,
                 insertionService: insertionService,
+                promptShapingService: TalkifyPromptShapingService(client: .live),
                 locale: locale,
                 settings: settings,
                 isReadAloudSpeaking: { [weak readAloud] in readAloud?.isSpeaking ?? false },

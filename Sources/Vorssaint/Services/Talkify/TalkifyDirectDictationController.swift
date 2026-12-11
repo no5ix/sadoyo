@@ -14,6 +14,7 @@ final class TalkifyDirectDictationController {
 
     private let speechService: TalkifySpeechRecognitionService
     private let insertionService: TalkifyTextInsertionService
+    private let promptShapingService: TalkifyPromptShapingService
     private let locale: Locale
     private let clock = ContinuousClock()
     private let settings: TalkifySettings
@@ -26,6 +27,8 @@ final class TalkifyDirectDictationController {
     private var activeSessionID: UUID?
     private var committedText = ""
     private var volatileText = ""
+    private var sessionShapingEnabled = false
+    private var sessionShapingPrompt: TalkifyShapingPrompt?
     private var startTask: Task<Void, Never>?
     private var finishTask: Task<Void, Never>?
     private var cancellationTask: Task<Void, Never>?
@@ -35,6 +38,7 @@ final class TalkifyDirectDictationController {
     init(
         speechService: TalkifySpeechRecognitionService,
         insertionService: TalkifyTextInsertionService,
+        promptShapingService: TalkifyPromptShapingService,
         locale: Locale,
         settings: TalkifySettings = .shared,
         isReadAloudSpeaking: @escaping @MainActor () -> Bool = { false },
@@ -42,6 +46,7 @@ final class TalkifyDirectDictationController {
     ) {
         self.speechService = speechService
         self.insertionService = insertionService
+        self.promptShapingService = promptShapingService
         self.locale = locale
         self.settings = settings
         self.isReadAloudSpeaking = isReadAloudSpeaking
@@ -172,6 +177,8 @@ final class TalkifyDirectDictationController {
         }
 
         target = capturedTarget
+        sessionShapingEnabled = settings.promptShapingEnabled
+        sessionShapingPrompt = settings.shapingPrompts.first { $0.id == settings.selectedShapingPromptID }
         activeSessionID = UUID()
         committedText = ""
         volatileText = ""
@@ -245,10 +252,20 @@ final class TalkifyDirectDictationController {
         guard let sessionID = activeSessionID else { return }
         let destination = settings.insertionDestination
         let target = self.target
+        let shouldShape = sessionShapingEnabled
+        let shapingPrompt = sessionShapingPrompt
+        let shapingService = promptShapingService
 
-        finishTask = Task { [weak self, speechService, insertionService] in
+        finishTask = Task { [weak self, speechService, insertionService, shapingService] in
             do {
-                let finalText = try await speechService.finish()
+                let spokenText = try await speechService.finish()
+                var finalText = spokenText
+                if shouldShape, let shapingPrompt, !spokenText.isEmpty {
+                    await MainActor.run { [weak self] in
+                        self?.updatePresentation(phase: .shaping)
+                    }
+                    finalText = await shapingService.shape(spokenText, with: shapingPrompt)
+                }
                 let outcome = await insertionService.insert(
                     finalText,
                     into: target,
@@ -305,6 +322,8 @@ final class TalkifyDirectDictationController {
         target = nil
         committedText = ""
         volatileText = ""
+        sessionShapingEnabled = false
+        sessionShapingPrompt = nil
         startTask = nil
         finishTask = nil
         cancellationTask = nil
