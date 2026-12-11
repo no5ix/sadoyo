@@ -227,7 +227,7 @@ enum TalkifyDictationSessionMachineTests {
     }
 
     private static func testSoundSets(_ suite: TestSuite) {
-        suite.expect(TalkifySoundSet.allCases.map(\\.rawValue) == ["Chime", "Synth3", "Synth7", "Synth8"],
+        suite.expect(TalkifySoundSet.allCases.map(\.rawValue) == ["Chime", "Synth3", "Synth7", "Synth8"],
                      "all original synthesized Talkify sound sets are selectable")
     }
 
