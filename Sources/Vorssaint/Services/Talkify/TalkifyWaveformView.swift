@@ -64,9 +64,10 @@ struct TalkifyWaveformView: View {
                             var path = Path()
                             for index in 0..<count {
                                 let x = CGFloat(index) / CGFloat(max(count - 1, 1)) * size.width
-                                let sample = liveSamples[index]
-                                let waveOffset = style == .siriWave ? sin(Double(index) * 0.22 + Double(wave) * 1.7) * 0.18 : 0
-                                let y = midY + (sample - size.height * 0.12) * CGFloat(waveOffset)
+                                let sampleIndex = (index + wave * 5) % count
+                                let sample = liveSamples[sampleIndex]
+                                let multiplier = style == .siriWave ? 0.38 : (style == .curve ? 0.30 : 0.22)
+                                let y = midY - sample * size.height * multiplier
                                 if index == 0 { path.move(to: CGPoint(x: x, y: y)) }
                                 else { path.addLine(to: CGPoint(x: x, y: y)) }
                             }
