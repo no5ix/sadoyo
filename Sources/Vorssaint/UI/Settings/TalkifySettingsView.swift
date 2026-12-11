@@ -3,34 +3,66 @@
 
 import SwiftUI
 
-/// The permanent Settings entry for Talkify. It remains discoverable on
-/// unsupported systems, but preferences cannot activate services unless the
-/// platform policy and the integrated runtime both report readiness.
+/// Talkify remains discoverable on every supported SADOYO system. On older
+/// systems its master switch is disabled and no persisted preference can start
+/// a service.
 struct TalkifySettingsView: View {
-    @AppStorage("talkify.enabled") private var isEnabled = false
+    @ObservedObject private var settings = TalkifySettings.shared
+    @ObservedObject private var coordinator = TalkifyCoordinator.shared
+    @State private var languages: [TalkifySpeechLanguage] = []
 
-    private var canEnable: Bool {
-        TalkifyRuntime.canEnable
+    private var languageSelection: Binding<String> {
+        Binding(
+            get: { settings.languageIdentifier ?? "" },
+            set: { settings.languageIdentifier = $0.isEmpty ? nil : $0 }
+        )
     }
 
     var body: some View {
         Form {
             Section {
-                Toggle("Enable Talkify", isOn: $isEnabled)
-                    .disabled(!canEnable)
-                    .onChange(of: isEnabled) { _, enabled in
-                        if enabled && !canEnable {
-                            isEnabled = false
-                        }
+                Toggle("Enable Talkify", isOn: Binding(
+                    get: { settings.isEnabled },
+                    set: { enabled in
+                        Task { await coordinator.setEnabled(enabled) }
                     }
+                ))
+                .disabled(!TalkifyAvailability.isSupported || coordinator.isPreparing)
+
+                if coordinator.isPreparing {
+                    ProgressView("Preparing speech recognition…")
+                }
+                if let status = coordinator.statusMessage {
+                    Text(status)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             } header: {
                 Text("General")
             } footer: {
-                Text("Talkify provides on-device dictation and related speech tools.")
+                Text("Talkify provides on-device dictation. Hold the Fn key to dictate and release it to insert the recognized text.")
+            }
+
+            Section("Dictation") {
+                Picker("Language", selection: languageSelection) {
+                    Text("System Default").tag("")
+                    ForEach(languages) { language in
+                        Text(language.name).tag(language.locale.identifier)
+                    }
+                }
+                .disabled(!TalkifyAvailability.isSupported || coordinator.isPreparing)
+
+                Picker("After dictation", selection: $settings.insertionDestination) {
+                    ForEach(TalkifyInsertionDestination.allCases, id: \.self) { destination in
+                        Text(destination.title).tag(destination)
+                    }
+                }
+                .disabled(!TalkifyAvailability.isSupported || coordinator.isPreparing)
             }
 
             if !TalkifyAvailability.isSupported {
-                Section {
+                Section("System Requirements") {
                     Label {
                         Text(TalkifyAvailability.requirementMessage)
                             .fixedSize(horizontal: false, vertical: true)
@@ -38,23 +70,23 @@ struct TalkifySettingsView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                     }
-                } header: {
-                    Text("System Requirements")
-                }
-            } else if !TalkifyRuntime.isReady {
-                Section {
-                    Label("Talkify's services are not connected yet.", systemImage: "hourglass")
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("Setup")
                 }
             }
         }
         .formStyle(.grouped)
         .padding(20)
-        .onAppear {
-            if !TalkifyAvailability.isSupported || !TalkifyRuntime.isReady {
-                isEnabled = false
+        .task {
+            guard TalkifyAvailability.isSupported else {
+                settings.setEnabled(false)
+                return
+            }
+            if #available(macOS 26.0, *) {
+                languages = await TalkifySpeechLanguageCatalog.available()
+            }
+        }
+        .onChange(of: settings.languageIdentifier) { _, _ in
+            if settings.isEnabled {
+                Task { await coordinator.reloadLanguage() }
             }
         }
     }

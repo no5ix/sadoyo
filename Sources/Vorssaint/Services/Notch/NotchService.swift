@@ -3622,6 +3622,15 @@ final class NotchService: ObservableObject {
         refreshPresentation()
     }
 
+    /// High-frequency audio levels update the published snapshot without
+    /// running the full Notch presentation recomputation on every audio frame.
+    func updateTalkifyAudioLevel(sessionID: UUID, level: Double) {
+        guard talkifyPresentationSessionID == sessionID,
+              var snapshot = talkifyPresentation else { return }
+        snapshot.audioLevel = min(max(level, 0), 1)
+        talkifyPresentation = snapshot
+    }
+
     /// Releases only the matching Talkify session. A stale completion cannot
     /// dismiss a newer session's HUD.
     func releaseTalkifyPresentation(sessionID: UUID) {

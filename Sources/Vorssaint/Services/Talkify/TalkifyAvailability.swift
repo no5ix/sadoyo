@@ -26,7 +26,7 @@ enum TalkifyAvailability {
 /// connected. The Settings switch must never advertise a working feature while
 /// only its presentation and availability foundation exists.
 enum TalkifyRuntime {
-    static let isReady = false
+    static let isReady = true
 
     static var canEnable: Bool {
         TalkifyAvailability.isSupported && isReady

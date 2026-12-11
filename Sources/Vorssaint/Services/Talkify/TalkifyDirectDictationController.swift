@@ -1,0 +1,306 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+import AppKit
+import Foundation
+
+/// Runs the pure Talkify reducer against SADOYO-owned speech, insertion, input,
+/// and Notch boundaries. Every asynchronous callback is correlated with the
+/// session that created it.
+@MainActor
+final class TalkifyDirectDictationController {
+    private static let noSpeechTimeout = Duration.seconds(15)
+
+    private let speechService: TalkifySpeechRecognitionService
+    private let insertionService: TalkifyTextInsertionService
+    private let locale: Locale
+    private let settings: TalkifySettings
+    private let inputMonitor = TalkifyInputMonitor()
+
+    private var machine = TalkifyDictationSessionMachine()
+    private var target: TalkifyTextInsertionService.Target?
+    private var activeSessionID: UUID?
+    private var committedText = ""
+    private var volatileText = ""
+    private var startTask: Task<Void, Never>?
+    private var finishTask: Task<Void, Never>?
+    private var cancellationTask: Task<Void, Never>?
+    private var noSpeechTask: Task<Void, Never>?
+
+    init(
+        speechService: TalkifySpeechRecognitionService,
+        insertionService: TalkifyTextInsertionService,
+        locale: Locale,
+        settings: TalkifySettings = .shared
+    ) {
+        self.speechService = speechService
+        self.insertionService = insertionService
+        self.locale = locale
+        self.settings = settings
+    }
+
+    func start() {
+        inputMonitor.onEvent = { [weak self] event in
+            self?.handle(event)
+        }
+        inputMonitor.start()
+    }
+
+    func stop() {
+        inputMonitor.stop()
+        startTask?.cancel()
+        finishTask?.cancel()
+        noSpeechTask?.cancel()
+        if let activeSessionID {
+            NotchService.shared.releaseTalkifyPresentation(sessionID: activeSessionID)
+        }
+        activeSessionID = nil
+        target = nil
+        Task { await speechService.shutDown() }
+    }
+
+    private func handle(_ event: TalkifyInputMonitor.Event) {
+        switch event {
+        case .triggerPressed:
+            send(.triggerPressed(now: .now))
+        case .triggerReleased:
+            send(.triggerReleased(now: .now))
+        case .escapePressed:
+            send(.escapePressed)
+        }
+    }
+
+    private func send(_ action: TalkifyDictationSessionMachine.Action) {
+        let effects = machine.reduce(action)
+        for effect in effects {
+            execute(effect)
+        }
+    }
+
+    private func execute(_ effect: TalkifyDictationSessionMachine.Effect) {
+        switch effect {
+        case .checkAndBegin:
+            checkAndBegin()
+        case .beginRecognition:
+            beginRecognition()
+        case let .finishRecognition(speakingDuration):
+            finishRecognition(speakingDuration: speakingDuration)
+        case .cancelRecognition:
+            cancelRecognition()
+        case .cancelStartTask:
+            startTask?.cancel()
+        case .setEscapeCapture:
+            // Escape is observed by the non-consuming input monitor for the
+            // controller's lifetime; the reducer decides whether it matters.
+            break
+        case .startNoSpeechTimer:
+            startNoSpeechTimer()
+        case .stopNoSpeechTimer:
+            stopNoSpeechTimer()
+        case let .showListening(latched):
+            showListening(latched: latched)
+        case .showLatched:
+            updatePresentation(phase: .latched)
+        case .showLiveText:
+            updatePresentation(phase: .transcribing)
+        case .showFinalizing:
+            updatePresentation(phase: .finalizing)
+        case .hideHUD:
+            releasePresentation()
+        case .notifyRecording:
+            break
+        case .triggerReadAloud:
+            // Read Aloud is wired as a separate feature in the next integration
+            // layer; it must not interrupt a dictation session.
+            break
+        }
+    }
+
+    /// All permission and focused-target checks happen synchronously before
+    /// the reducer approves a session. That preserves release events while
+    /// avoiding an async permission race during the hold gesture.
+    private func checkAndBegin() {
+        guard TalkifyAvailability.isSupported,
+              settings.isEnabled,
+              TalkifyPermissionService.hasAccessibilityAccess,
+              let capturedTarget = insertionService.captureFocusedTarget(),
+              !capturedTarget.isSecure else {
+            send(.beginRejected)
+            return
+        }
+
+        target = capturedTarget
+        activeSessionID = UUID()
+        committedText = ""
+        volatileText = ""
+        send(.beginApproved)
+    }
+
+    private func beginRecognition() {
+        guard let sessionID = activeSessionID else {
+            send(.recognitionFailed(wasCancelled: true))
+            return
+        }
+
+        startTask = Task { [weak self, speechService, locale] in
+            do {
+                try await speechService.start(
+                    locale: locale,
+                    updateHandler: { [weak self] update in
+                        Task { @MainActor [weak self] in
+                            self?.receive(update, for: sessionID)
+                        }
+                    },
+                    failureHandler: { [weak self] message in
+                        Task { @MainActor [weak self] in
+                            self?.recognitionFailed(message, for: sessionID)
+                        }
+                    },
+                    levelHandler: { [weak self] level in
+                        Task { @MainActor [weak self] in
+                            self?.receiveAudioLevel(level, for: sessionID)
+                        }
+                    }
+                )
+                await MainActor.run { [weak self] in
+                    guard let self, self.activeSessionID == sessionID else { return }
+                    self.startTask = nil
+                    self.send(.recognitionStarted(now: .now))
+                }
+            } catch {
+                let wasCancelled = Task.isCancelled
+                await MainActor.run { [weak self] in
+                    guard let self, self.activeSessionID == sessionID else { return }
+                    self.startTask = nil
+                    self.send(.recognitionFailed(wasCancelled: wasCancelled))
+                    if wasCancelled {
+                        self.clearSession(sessionID)
+                    }
+                }
+            }
+        }
+    }
+
+    private func receive(_ update: TalkifySpeechRecognitionService.Update, for sessionID: UUID) {
+        guard activeSessionID == sessionID else { return }
+        committedText = update.finalizedText
+        volatileText = update.volatileText
+        send(.updateReceived(hasVisibleText: !update.displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+    }
+
+    private func receiveAudioLevel(_ level: Float, for sessionID: UUID) {
+        guard activeSessionID == sessionID else { return }
+        NotchService.shared.updateTalkifyAudioLevel(sessionID: sessionID, level: Double(level))
+    }
+
+    private func recognitionFailed(_ message: String, for sessionID: UUID) {
+        guard activeSessionID == sessionID else { return }
+        TalkifyLog.session.error("dictation recognition failed: \(message, privacy: .public)")
+        send(.recognitionFailed(wasCancelled: false))
+    }
+
+    private func finishRecognition(speakingDuration: TimeInterval) {
+        guard let sessionID = activeSessionID else { return }
+        let destination = settings.insertionDestination
+        let target = self.target
+
+        finishTask = Task { [weak self, speechService, insertionService] in
+            do {
+                let finalText = try await speechService.finish()
+                let outcome = await insertionService.insert(
+                    finalText,
+                    into: target,
+                    destination: destination
+                )
+                await MainActor.run { [weak self] in
+                    guard let self, self.activeSessionID == sessionID else { return }
+                    self.finishTask = nil
+                    if outcome == .unavailable {
+                        TalkifyLog.delivery.error("dictation text could not be delivered")
+                    }
+                    self.endSession(sessionID)
+                }
+            } catch {
+                await MainActor.run { [weak self] in
+                    guard let self, self.activeSessionID == sessionID else { return }
+                    self.finishTask = nil
+                    TalkifyLog.session.error("dictation finalization failed: \(error.localizedDescription, privacy: .public)")
+                    self.send(.recognitionFailed(wasCancelled: false))
+                }
+            }
+        }
+    }
+
+    private func cancelRecognition() {
+        guard let sessionID = activeSessionID else { return }
+        cancellationTask?.cancel()
+        cancellationTask = Task { [weak self, speechService] in
+            await speechService.cancel()
+            await MainActor.run { [weak self] in
+                guard let self, self.activeSessionID == sessionID else { return }
+                self.cancellationTask = nil
+                self.endSession(sessionID)
+            }
+        }
+    }
+
+    private func endSession(_ sessionID: UUID) {
+        guard activeSessionID == sessionID else { return }
+        releasePresentation()
+        clearSession(sessionID)
+        send(.sessionEnded)
+    }
+
+    private func clearSession(_ sessionID: UUID) {
+        guard activeSessionID == sessionID else { return }
+        activeSessionID = nil
+        target = nil
+        committedText = ""
+        volatileText = ""
+        startTask = nil
+        finishTask = nil
+        stopNoSpeechTimer()
+    }
+
+    private func showListening(latched: Bool) {
+        guard let sessionID = activeSessionID else { return }
+        let snapshot = TalkifyHUDSnapshot(
+            sessionID: sessionID,
+            phase: latched ? .latched : .listening
+        )
+        guard NotchService.shared.acquireTalkifyPresentation(sessionID: sessionID) else {
+            send(.recognitionFailed(wasCancelled: false))
+            return
+        }
+        NotchService.shared.updateTalkifyPresentation(sessionID: sessionID, snapshot: snapshot)
+    }
+
+    private func updatePresentation(phase: TalkifyHUDPhase) {
+        guard let sessionID = activeSessionID else { return }
+        var snapshot = TalkifyHUDSnapshot(sessionID: sessionID, phase: phase)
+        snapshot.committedText = committedText
+        snapshot.volatileText = volatileText
+        NotchService.shared.updateTalkifyPresentation(sessionID: sessionID, snapshot: snapshot)
+    }
+
+    private func releasePresentation() {
+        guard let sessionID = activeSessionID else { return }
+        NotchService.shared.releaseTalkifyPresentation(sessionID: sessionID)
+    }
+
+    private func startNoSpeechTimer() {
+        stopNoSpeechTimer()
+        noSpeechTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.noSpeechTimeout)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                self?.send(.noSpeechTimedOut)
+            }
+        }
+    }
+
+    private func stopNoSpeechTimer() {
+        noSpeechTask?.cancel()
+        noSpeechTask = nil
+    }
+}
