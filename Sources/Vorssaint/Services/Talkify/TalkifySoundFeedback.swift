@@ -16,7 +16,11 @@ final class TalkifySoundFeedback {
     private var playingSound: NSSound?
 
     func play(_ moment: Moment, settings: TalkifySettings) {
-        guard settings.soundsEnabled else { return }
+        play(moment, enabled: settings.soundsEnabled, volume: settings.soundVolume)
+    }
+
+    func play(_ moment: Moment, enabled: Bool, volume: Double) {
+        guard enabled else { return }
         let name: NSSound.Name
         switch moment {
         case .begin: name = NSSound.Name("Tink")
@@ -28,7 +32,7 @@ final class TalkifySoundFeedback {
             return
         }
         playingSound?.stop()
-        sound.volume = Float(min(max(settings.soundVolume, 0), 1))
+        sound.volume = Float(min(max(volume, 0), 1))
         playingSound = sound
         sound.play()
     }
