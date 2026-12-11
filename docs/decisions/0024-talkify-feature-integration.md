@@ -80,9 +80,10 @@ mouse triggers cover auxiliary buttons 2 through 31 and are routed through
 SADOYO's existing mouse event-tap owner. The default action shortcuts are
 Control+Shift chords; the dictation trigger defaults to Fn. Option+Escape is
 available as an optional Read Aloud shortcut, but Control+Shift+R remains the
-default to avoid colliding with macOS Spoken Content. Sound feedback uses
-macOS system sounds rather than bundling Talkify audio assets with separate
-asset licenses.
+default to avoid colliding with macOS Spoken Content. Sound feedback includes the original synthesized Chime, Synth3, Synth7, and
+Synth8 begin/end/paste sets. Their WAV files are bundled under
+`Resources/TalkifySounds`; the non-commercial Pop recordings and third-party
+Click recording are excluded, and the upstream sound-asset notice is retained.
 
 Dictation captures the translation target, insertion destination, history
 choice and folder, Prompt Shaping choice, appearance, sound settings, and audio
