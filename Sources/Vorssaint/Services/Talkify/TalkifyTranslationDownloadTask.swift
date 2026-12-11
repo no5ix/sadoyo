@@ -21,7 +21,7 @@ struct TalkifyTranslationDownloadTask: View {
   /// The pair to install, or `nil` when nothing is downloading. Going from
   /// `nil` to a pair is what presents the sheet, so the same pair can be
   /// retried after a failure.
-  let pair: TranslationPair?
+  let pair: TalkifyTranslationPair?
 
   var body: some View {
     Color.clear

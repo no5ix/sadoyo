@@ -10,7 +10,7 @@ import Foundation
 /// a setting. Kept as a pair rather than two loose values because everything
 /// downstream — the prewarmed session, the HUD tag, the history line — is
 /// about the pair and not about either end alone.
-struct TranslationPair: Hashable, Sendable {
+struct TalkifyTranslationPair: Hashable, Sendable {
   let source: Locale.Language
   let target: Locale.Language
 
@@ -21,14 +21,14 @@ struct TranslationPair: Hashable, Sendable {
 
 /// What this Mac can do with a pair. Named here rather than exposing Apple's
 /// own status type, so `import Translation` stays in the two files that need it.
-enum TranslationAvailability: Sendable, Equatable {
+enum TalkifyTranslationAvailability: Sendable, Equatable {
   case installed
   /// Supported, but its model has to be fetched before it can translate.
   case downloadable
   case unsupported
 }
 
-enum TranslationFailure: Error, Equatable {
+enum TalkifyTranslationFailure: Error, Equatable {
   /// The translator did not answer inside the session's budget.
   case timedOut
   /// The pair cannot be translated on this Mac at all.
@@ -49,11 +49,11 @@ extension Locale.Language {
 
 /// One language the user could translate into, with what this Mac can do
 /// about it right now.
-struct TranslationTarget: Identifiable, Hashable, Sendable {
+struct TalkifyTranslationTarget: Identifiable, Hashable, Sendable {
   /// The language code, which is what the preference stores.
   let id: String
   let name: String
-  let availability: TranslationAvailability
+  let availability: TalkifyTranslationAvailability
 
   /// What the picker shows. A language needing a download says so, rather
   /// than looking identical to one that works and then not working. It cannot
@@ -68,7 +68,7 @@ struct TranslationTarget: Identifiable, Hashable, Sendable {
 }
 
 /// What a chosen target can do, for the row under the picker.
-enum TranslationModelState: Equatable, Sendable {
+enum TalkifyTranslationModelState: Equatable, Sendable {
   case none
   case ready
   case needsDownload

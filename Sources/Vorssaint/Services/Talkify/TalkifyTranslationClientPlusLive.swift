@@ -6,12 +6,12 @@ import Foundation
 import Translation
 
 /// One of the two files that import Translation. Everything above it works in
-/// `TranslationPair` and `TranslationAvailability`, so the framework can be
+/// `TalkifyTranslationPair` and `TalkifyTranslationAvailability`, so the framework can be
 /// faked at the seam and cannot leak into the rest of the app.
 @available(macOS 26.0, *)
 extension TalkifyTranslationService.Client {
   static var live: Self {
-    let translator = LiveTranslator()
+    let translator = TalkifyLiveTranslator()
     return Self(
       availability: { await translator.availability(of: $0) },
       prepare: { try await translator.prepare($0) },
@@ -37,7 +37,7 @@ private func supportedTargetLanguages() async -> [Locale.Language] {
 /// An actor because `TranslationSession` is not Sendable: it never leaves this
 /// actor's isolation, and the box below exists only so a `Task` can carry one
 /// between two points inside it.
-private actor LiveTranslator {
+private actor TalkifyLiveTranslator {
   /// `Task` requires a Sendable success value. The session inside never
   /// crosses an isolation boundary, so the box is a compiler formality rather
   /// than a claim about the session. Same box, same reason, as
@@ -46,16 +46,16 @@ private actor LiveTranslator {
     let session: TranslationSession
   }
 
-  private var sessions: [TranslationPair: Held] = [:]
+  private var sessions: [TalkifyTranslationPair: Held] = [:]
   /// The one pair worth holding on to. A session that finishes on a pair
   /// Settings has already moved past still needs its translation, but caching
   /// it would leave that model resident with no later retain to evict it.
-  private var retained: TranslationPair?
+  private var retained: TalkifyTranslationPair?
   /// In-flight builds, so pressing the translate key while a model downloads
   /// joins that download instead of starting a second install of the same pair.
-  private var buildTasks: [TranslationPair: Task<Held, any Error>] = [:]
+  private var buildTasks: [TalkifyTranslationPair: Task<Held, any Error>] = [:]
 
-  func availability(of pair: TranslationPair) async -> TranslationAvailability {
+  func availability(of pair: TalkifyTranslationPair) async -> TalkifyTranslationAvailability {
     switch await LanguageAvailability().status(from: pair.source, to: pair.target) {
     case .installed: .installed
     case .supported: .downloadable
@@ -64,11 +64,11 @@ private actor LiveTranslator {
     }
   }
 
-  func prepare(_ pair: TranslationPair) async throws {
+  func prepare(_ pair: TalkifyTranslationPair) async throws {
     _ = try await held(for: pair)
   }
 
-  func translate(_ text: String, with pair: TranslationPair) async throws -> String {
+  func translate(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
     let held = try await held(for: pair)
     return try await withTaskCancellationHandler {
       try await held.session.translate(text).targetText
@@ -93,7 +93,7 @@ private actor LiveTranslator {
   /// deallocate once the translation using it returns, and a build task that
   /// completes after being dropped no longer owns its slot, so it cannot
   /// reinstall itself.
-  func retain(_ pair: TranslationPair?) async {
+  func retain(_ pair: TalkifyTranslationPair?) async {
     retained = pair
     sessions = sessions.filter { $0.key == pair }
     buildTasks = buildTasks.filter { $0.key == pair }
@@ -113,7 +113,7 @@ private actor LiveTranslator {
   /// Nothing is done about builds in flight: a build for this pair started
   /// after this session was cancelled is newer work, and cancelling it would
   /// leave the current target with no model at all.
-  private func discard(_ session: TranslationSession, for pair: TranslationPair) {
+  private func discard(_ session: TranslationSession, for pair: TalkifyTranslationPair) {
     guard sessions[pair]?.session === session else { return }
     sessions[pair] = nil
   }
@@ -135,7 +135,7 @@ private actor LiveTranslator {
   /// One build per pair, however many callers arrive. `prepareTranslation()`
   /// suspends while a model downloads, and this actor is reentrant across that
   /// suspension, so without the task table two presses start two installs.
-  private func held(for pair: TranslationPair) async throws -> Held {
+  private func held(for pair: TalkifyTranslationPair) async throws -> Held {
     if let existing = sessions[pair] { return existing }
     if let building = buildTasks[pair] { return try await value(of: building) }
 

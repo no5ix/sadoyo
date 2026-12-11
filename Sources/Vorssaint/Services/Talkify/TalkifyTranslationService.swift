@@ -14,15 +14,15 @@ import Foundation
 @available(macOS 26.0, *)
 struct TalkifyTranslationService: Sendable {
   struct Client: Sendable {
-    var availability: @Sendable (TranslationPair) async -> TranslationAvailability
+    var availability: @Sendable (TalkifyTranslationPair) async -> TalkifyTranslationAvailability
     /// Loads the pair's model, downloading it if this Mac does not have it.
-    var prepare: @Sendable (TranslationPair) async throws -> Void
-    var translate: @Sendable (TranslationPair, String) async throws -> String
+    var prepare: @Sendable (TalkifyTranslationPair) async throws -> Void
+    var translate: @Sendable (TalkifyTranslationPair, String) async throws -> String
     /// Drops every held session except this pair, cancelling what it drops.
     /// Every language this Mac can translate into, before availability is
     /// known for any particular pair.
     var candidateTargets: @Sendable () async -> [Locale.Language]
-    var retain: @Sendable (TranslationPair?) async -> Void
+    var retain: @Sendable (TalkifyTranslationPair?) async -> Void
     var shutDown: @Sendable () async -> Void
   }
 
@@ -39,7 +39,7 @@ struct TalkifyTranslationService: Sendable {
   var installPollInterval = Duration.seconds(1)
   var installBudget = Duration.seconds(600)
 
-  func availability(of pair: TranslationPair) async -> TranslationAvailability {
+  func availability(of pair: TalkifyTranslationPair) async -> TalkifyTranslationAvailability {
     await client.availability(pair)
   }
 
@@ -55,7 +55,7 @@ struct TalkifyTranslationService: Sendable {
   /// preparation that plain dictation depends on: the user may never press the
   /// translate key at all, and refusing to dictate because of it would be the
   /// wrong trade.
-  func prewarm(_ pair: TranslationPair) async -> Bool {
+  func prewarm(_ pair: TalkifyTranslationPair) async -> Bool {
     guard await client.availability(pair) == .installed else { return false }
     do {
       try await client.prepare(pair)
@@ -70,7 +70,7 @@ struct TalkifyTranslationService: Sendable {
   /// Polled rather than awaited. The install call presents Apple's sheet and
   /// does not return when the download that sheet started finishes, so
   /// availability is the only truthful signal that the model is usable.
-  func awaitInstall(_ pair: TranslationPair) async -> Bool {
+  func awaitInstall(_ pair: TalkifyTranslationPair) async -> Bool {
     let deadline = ContinuousClock.now.advanced(by: installBudget)
     while true {
       if await client.availability(pair) == .installed { return true }
@@ -83,7 +83,7 @@ struct TalkifyTranslationService: Sendable {
     }
   }
 
-  func translate(_ text: String, with pair: TranslationPair) async throws -> String {
+  func translate(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
     // Nothing to translate is not a failure, and Apple's translator reports it
     // as one. A session that heard only silence must not show an error.
     guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -95,7 +95,7 @@ struct TalkifyTranslationService: Sendable {
   /// Every target worth offering for this source, named and sorted, with what
   /// this Mac can do about each. Unsupported pairs are dropped rather than
   /// listed and refused, and the source is never offered as its own target.
-  func targets(from source: Locale) async -> [TranslationTarget] {
+  func targets(from source: Locale) async -> [TalkifyTranslationTarget] {
     guard let sourceCode = source.language.languageCode?.identifier else { return [] }
 
     // One row per language, not per regional variant. Apple offers the
@@ -104,10 +104,10 @@ struct TalkifyTranslationService: Sendable {
     // Chineses with nothing to tell them apart, because the preference stores
     // a language code and drops the region anyway. Installed wins over
     // downloadable, so a language available either way is offered as ready.
-    var best: [String: (id: String, availability: TranslationAvailability)] = [:]
+    var best: [String: (id: String, availability: TalkifyTranslationAvailability)] = [:]
     for language in await client.candidateTargets() {
       guard let code = language.languageCode?.identifier, code != sourceCode else { continue }
-      let pair = TranslationPair(source: source.language, target: language)
+      let pair = TalkifyTranslationPair(source: source.language, target: language)
       let availability = await client.availability(pair)
       guard availability != .unsupported else { continue }
       let identifier = language.minimalIdentifier
@@ -125,7 +125,7 @@ struct TalkifyTranslationService: Sendable {
     }
 
     let targets = best.map { code, winner in
-      TranslationTarget(
+      TalkifyTranslationTarget(
         id: winner.id,
         name: SpeechLanguageCatalog.shortName(for: Locale(identifier: code)),
         availability: winner.availability
@@ -141,7 +141,7 @@ struct TalkifyTranslationService: Sendable {
     }
   }
 
-  func retain(_ pair: TranslationPair?) async {
+  func retain(_ pair: TalkifyTranslationPair?) async {
     await client.retain(pair)
   }
 
@@ -152,7 +152,7 @@ struct TalkifyTranslationService: Sendable {
   /// Races the translation against the budget. The loser is cancelled, which
   /// matters: a translator left running holds a session that can never be
   /// reused, so the live client discards it on cancellation.
-  private func withTimeout(_ text: String, _ pair: TranslationPair) async throws -> String {
+  private func withTimeout(_ text: String, _ pair: TalkifyTranslationPair) async throws -> String {
     try await withThrowingTaskGroup(of: String.self) { group in
       let client = client
       let timeout = timeout
@@ -161,17 +161,17 @@ struct TalkifyTranslationService: Sendable {
         // is a call that can stall too, and a stall there left the whole
         // finish unbounded: the budget only covered the translation itself.
         guard await client.availability(pair) != .unsupported else {
-          throw TranslationFailure.unsupported
+          throw TalkifyTranslationFailure.unsupported
         }
         return try await client.translate(pair, text)
       }
       group.addTask {
         try await Task.sleep(for: timeout)
-        throw TranslationFailure.timedOut
+        throw TalkifyTranslationFailure.timedOut
       }
       defer { group.cancelAll() }
       guard let first = try await group.next() else {
-        throw TranslationFailure.timedOut
+        throw TalkifyTranslationFailure.timedOut
       }
       return first
     }

@@ -24,11 +24,11 @@ final class TalkifyTranslationCoordinator {
   /// The list, and the language it was measured from. Both go empty while a
   /// new source is resolving, because a target chosen against the old list
   /// would install a model for a language that is no longer the source.
-  var onTargetsChange: (([TranslationTarget], Locale.Language?) -> Void)?
-  var onStateChange: ((TranslationModelState) -> Void)?
+  var onTargetsChange: (([TalkifyTranslationTarget], Locale.Language?) -> Void)?
+  var onStateChange: ((TalkifyTranslationModelState) -> Void)?
 
   /// The pair the translate key would run, or nil while no target is chosen.
-  private(set) var pair: TranslationPair?
+  private(set) var pair: TalkifyTranslationPair?
   /// Whether that pair can translate now. False while a model is missing,
   /// which refuses the translate key rather than letting someone speak into
   /// a rescue path.
@@ -52,7 +52,7 @@ final class TalkifyTranslationCoordinator {
   /// install and changes the setting that re-resolves the languages, so an
   /// `apply` runs alongside it: without this it reports the model as missing
   /// over the download already fetching it, and Settings offers a second one.
-  private var installing: TranslationPair?
+  private var installing: TalkifyTranslationPair?
   /// Which install the `installing` marker belongs to. Two installs of the
   /// same pair cannot be told apart by pair alone, and a cancelled one resumes
   /// after its replacement has already claimed the marker: it would then
@@ -102,7 +102,7 @@ final class TalkifyTranslationCoordinator {
   /// must not fail the preparation plain dictation depends on: the user may
   /// never press the translate key at all, and refusing to dictate because of
   /// it would be the wrong trade.
-  func apply(_ pair: TranslationPair?, from source: Locale, request: Int) async {
+  func apply(_ pair: TalkifyTranslationPair?, from source: Locale, request: Int) async {
     // Numbered by the invalidate that opened this reload, not here: two
     // reloads overlap whenever two settings change in quick succession, and
     // the older one finishing last would otherwise take the newer number and
@@ -154,7 +154,7 @@ final class TalkifyTranslationCoordinator {
   }
 
   /// Waits for a model Settings asked Apple to install, then readies it.
-  func install(_ pair: TranslationPair) async -> InstallOutcome {
+  func install(_ pair: TalkifyTranslationPair) async -> InstallOutcome {
     // One wait at a time. The handle below is the only way to reach a wait, so
     // replacing it without cancelling would leave the old one polling out its
     // whole budget with nothing able to stop it.
@@ -181,7 +181,7 @@ final class TalkifyTranslationCoordinator {
   }
 
   private func performInstall(
-    _ pair: TranslationPair,
+    _ pair: TalkifyTranslationPair,
     generation: Int
   ) async -> InstallOutcome {
     // Superseded before it even started, if its replacement got here first.
@@ -235,11 +235,11 @@ final class TalkifyTranslationCoordinator {
   /// to be selected, so it is only known when the key is pressed, and asking
   /// first is the difference between silence with a reason and a voice reading
   /// a language nobody can follow.
-  func canTranslate(_ pair: TranslationPair) async -> Bool {
+  func canTranslate(_ pair: TalkifyTranslationPair) async -> Bool {
     await service.availability(of: pair) == .installed
   }
 
-  func translate(_ text: String, with pair: TranslationPair) async throws -> String {
+  func translate(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
     try await service.translate(text, with: pair)
   }
 
