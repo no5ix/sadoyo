@@ -44,6 +44,7 @@ enum TalkifySpeechLanguageCatalog {
     return name.localizedCapitalized
   }
 
+#if canImport(FoundationModels)
   @available(macOS 26.0, *)
   static func available() async -> [TalkifySpeechLanguage] {
     let installed = Set(await SpeechTranscriber.installedLocales.map(\.identifier))
@@ -59,6 +60,9 @@ enum TalkifySpeechLanguageCatalog {
       }
       .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
   }
+#else
+  static func available() async -> [TalkifySpeechLanguage] { [] }
+#endif
 
   /// "German (Germany)" rather than "de_DE": the region matters, because
   /// Apple ships several variants of most of these languages.

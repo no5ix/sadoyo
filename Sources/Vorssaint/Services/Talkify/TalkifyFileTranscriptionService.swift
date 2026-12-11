@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Tornike Gomareli. Licensed under the MIT License.
 // See ThirdPartyNotices/Talkify-MIT-LICENSE.
 
+#if canImport(FoundationModels)
 import AVFoundation
 import Foundation
 import Speech
@@ -172,3 +173,5 @@ actor TalkifyFileTranscriptionService {
     self.temporaryFile = nil
   }
 }
+
+#endif

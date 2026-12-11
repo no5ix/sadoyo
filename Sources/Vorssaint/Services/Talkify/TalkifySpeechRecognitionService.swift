@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Tornike Gomareli. Licensed under the MIT License.
 // See ThirdPartyNotices/Talkify-MIT-LICENSE.
 
+#if canImport(FoundationModels)
 import AVFAudio
 import Foundation
 import Speech
@@ -467,3 +468,5 @@ actor TalkifySpeechRecognitionService {
     }
   }
 }
+
+#endif

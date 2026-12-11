@@ -10,7 +10,7 @@ import Foundation
 /// activation path must consult this single policy before touching a service.
 enum TalkifyAvailability {
     static var isSupported: Bool {
-        #if arch(arm64)
+        #if arch(arm64) && canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             return true
         }
@@ -26,7 +26,11 @@ enum TalkifyAvailability {
 /// connected. The Settings switch must never advertise a working feature while
 /// only its presentation and availability foundation exists.
 enum TalkifyRuntime {
+    #if canImport(FoundationModels)
     static let isReady = true
+    #else
+    static let isReady = false
+    #endif
 
     static var canEnable: Bool {
         TalkifyAvailability.isSupported && isReady
