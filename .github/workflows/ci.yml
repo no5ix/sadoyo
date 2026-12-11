@@ -30,13 +30,13 @@ jobs:
           test "$(xcrun --sdk macosx --show-sdk-version)" = "15.2"
 
       - name: Build
-        run: ./build.sh
+        run: bash ./build.sh
 
       - name: Selftest
         run: ./build/Sadoyo --selftest
 
       - name: Unit tests
-        run: ./build.sh --test
+        run: bash ./build.sh --test
 
   build:
     name: Build & selftest
@@ -48,7 +48,7 @@ jobs:
           persist-credentials: false
 
       - name: Build
-        run: ./build.sh
+        run: bash ./build.sh
 
       - name: Selftest
         run: ./build/Sadoyo --selftest
@@ -57,4 +57,4 @@ jobs:
         run: ./Tools/make-dmg.sh
 
       - name: Unit tests
-        run: ./build.sh --test
+        run: bash ./build.sh --test
