@@ -56,7 +56,7 @@ struct TalkifySettingsView: View {
             } header: {
                 Text("General")
             } footer: {
-                Text("Talkify provides on-device dictation. Hold the Fn key to dictate and release it to insert the recognized text.")
+                Text("Talkify provides on-device dictation. Hold the \(settings.triggerKey.title) key to dictate and release it to insert the recognized text.")
             }
 
             Section("Shortcuts") {

@@ -111,7 +111,11 @@ final class TalkifyDragWatcher {
 
     private static func screenFrame(containing point: CGPoint) -> CGRect {
         let probe = CGPoint(x: point.x, y: point.y - 1)
-        let screen = NSScreen.screens.first { $0.frame.contains(probe) } ?? NSScreen.main
-        return screen?.frame ?? .zero
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(probe) }),
+              let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+              NotchService.shared.hasIslandWindow(on: displayID) else {
+            return .zero
+        }
+        return screen.frame
     }
 }
