@@ -85,11 +85,16 @@ actor TalkifyFileTranscriptionService {
       onProgress: onProgress
     )
 
-    if let lastSample = try await analyzer.analyzeSequence(from: audioFile) {
-      try await analyzer.finalizeAndFinish(through: lastSample)
-    } else {
-      await analyzer.cancelAndFinishNow()
+    try await withTaskCancellationHandler {
+      if let lastSample = try await analyzer.analyzeSequence(from: audioFile) {
+        try await analyzer.finalizeAndFinish(through: lastSample)
+      } else {
+        await analyzer.cancelAndFinishNow()
+      }
+    } onCancel: {
+      Task { await analyzer.cancelAndFinishNow() }
     }
+    try Task.checkCancellation()
 
     let text = try await collected.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { throw Failure.emptyTranscript }

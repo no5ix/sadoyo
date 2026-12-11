@@ -15,7 +15,7 @@ final class TalkifyDropTranscriptionController: ObservableObject {
     @Published private(set) var statusMessage: String?
 
     private let service = TalkifyFileTranscriptionService()
-    private var task: Task<Void, Never>?
+    private var task: Task<Void, Never>?\n    private var generation = 0
     var onComplete: (@MainActor (URL) -> Void)?
 
     func transcribe(
@@ -33,6 +33,8 @@ final class TalkifyDropTranscriptionController: ObservableObject {
             return
         }
 
+        generation += 1
+        let requestID = generation
         isRunning = true
         progress = 0
         statusMessage = nil
@@ -46,10 +48,14 @@ final class TalkifyDropTranscriptionController: ObservableObject {
                     url: url,
                     localeIdentifier: localeIdentifier,
                     onProgress: { fraction in
-                        Task { @MainActor [weak self] in self?.progress = fraction }
+                        Task { @MainActor [weak self] in
+                            guard self?.generation == requestID else { return }
+                            self?.progress = fraction
+                        }
                     }
                 )
                 try Task.checkCancellation()
+                guard self?.generation == requestID else { throw CancellationError() }
                 let destination = TalkifyTranscriptDestination.resolve(
                     for: url,
                     preference: preference,
@@ -65,7 +71,9 @@ final class TalkifyDropTranscriptionController: ObservableObject {
             } catch is CancellationError {
                 self?.statusMessage = "Transcription cancelled."
             } catch {
-                self?.statusMessage = "Transcription failed: \(error.localizedDescription)"
+                if self?.generation == requestID {
+                    self?.statusMessage = "Transcription failed: \(error.localizedDescription)"
+                }
             }
             self?.isRunning = false
             self?.progress = nil
@@ -74,7 +82,9 @@ final class TalkifyDropTranscriptionController: ObservableObject {
     }
 
     func cancel() {
+        generation += 1
         task?.cancel()
+        if isRunning { statusMessage = "Cancelling transcription…" }
     }
 }
 #endif
