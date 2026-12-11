@@ -172,6 +172,12 @@ struct TalkifySettingsView: View {
                     .foregroundStyle(.secondary)
                 Toggle("Play dictation sounds", isOn: $settings.soundsEnabled)
                     .disabled(!TalkifyRuntime.canEnable)
+                Picker("Sound set", selection: $settings.soundSet) {
+                    ForEach(TalkifySoundSet.allCases) { sound in
+                        Text(sound.rawValue).tag(sound)
+                    }
+                }
+                .disabled(!TalkifyRuntime.canEnable || !settings.soundsEnabled)
                 HStack {
                     Text("Volume")
                     Slider(value: $settings.soundVolume, in: 0...1)
@@ -183,12 +189,11 @@ struct TalkifySettingsView: View {
                 }
                 Button("Preview sounds") {
                     soundPreviewTask?.cancel()
-                    let volume = settings.soundVolume
-                    soundPreview.play(.begin, enabled: settings.soundsEnabled, volume: volume)
+                    let duration = soundPreview.play(.begin, settings: settings)
                     soundPreviewTask = Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(450))
+                        try? await Task.sleep(for: .seconds(max(duration, 0.05)))
                         guard !Task.isCancelled else { return }
-                        soundPreview.play(.finish, enabled: settings.soundsEnabled, volume: volume)
+                        soundPreview.play(.finish, settings: settings)
                         soundPreviewTask = nil
                     }
                 }

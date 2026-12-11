@@ -1,0 +1,16 @@
+Talkify original synthesized sound assets
+==========================================
+
+Imported from tornikegomareli/Talkify:
+ChimeBegin.wav, ChimeEnd.wav, ChimePaste.wav
+Synth3Begin.wav, Synth3End.wav, Synth3Paste.wav
+Synth7Begin.wav, Synth7End.wav, Synth7Paste.wav
+Synth8Begin.wav, Synth8End.wav, Synth8Paste.wav
+
+The upstream Talkify sound asset notice identifies Chime and Synth3/Synth7/
+Synth8 as synthesized in-repository original assets with no external asset
+license. Pop (CC-BY-NC) and Click (CC0) recordings are intentionally excluded.
+
+Source: https://github.com/tornikegomareli/Talkify
+The Talkify source repository is distributed under the MIT License; its
+copyright and license notice is retained in ThirdPartyNotices/Talkify-MIT-LICENSE.
