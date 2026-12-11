@@ -413,9 +413,20 @@ def main():
           + "}\n")
     write("ScreenshotAttachedCapture.swift", "import AppKit\nimport ScreenCaptureKit\n"
           + "extension ScreenshotAttachedCaptureTests {\nenum Engine {\n"
+          # composeAttached names its engine's two capture helpers bare, so the
+          # harness needs them beside it; both are read verbatim, like the body.
+          + declaration("Sources/Vorssaint/Services/QuickTools/ScreenshotCaptureEngine.swift",
+                        "    static func shareableContent() async -> SCShareableContent? {")
+          + declaration("Sources/Vorssaint/Services/QuickTools/ScreenshotCaptureEngine.swift",
+                        "    static func captureImage(filter: SCContentFilter,")
           + declaration("Sources/Vorssaint/Services/QuickTools/ScreenshotCaptureEngine.swift",
                         "    private static func composeAttached(").replace("private static", "static", 1)
           + "}\n}\n")
+    # A card's middle-click rule is declared in a view file the test image does
+    # not compile, so the rule alone is read verbatim into its own harness.
+    write("SuxClipboardCardClick.swift", "import AppKit\n"
+          + declaration("Sources/Vorssaint/UI/Clipboard/SuxClipboardHistoryCardView.swift",
+                        "enum SuxClipboardCardClick"))
     write("ScratchpadExport.swift", "import AppKit\nimport Foundation\n"
           + "extension ScratchpadExportContract {\nfinal class Service: Fixture {\n"
           + declaration("Sources/Vorssaint/Services/QuickTools/ScratchpadService.swift",
