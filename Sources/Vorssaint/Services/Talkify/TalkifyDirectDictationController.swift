@@ -28,6 +28,7 @@ final class TalkifyDirectDictationController {
     private let inputMonitor = TalkifyInputMonitor()
     private let promptArrowHotkeys = TalkifyPromptArrowHotkeys()
     private let soundFeedback = TalkifySoundFeedback()
+    private let audioDuckingSession = TalkifyAudioDuckingSession()
 
     private var machine = TalkifyDictationSessionMachine()
     private var target: TalkifyTextInsertionService.Target?
@@ -40,6 +41,9 @@ final class TalkifyDirectDictationController {
     private var sessionHistoryEnabled = false
     private var sessionInsertionDestination: TalkifyInsertionDestination = .insert
     private var sessionHistoryFolderURL: URL?
+    private var sessionSoundsEnabled = true
+    private var sessionSoundVolume = 0.5
+    private var sessionDucksOtherAudio = false
     private var sessionShapingEnabled = false
     private var sessionShapingPrompt: TalkifyShapingPrompt?
     /// Translation settings are immutable for the lifetime of a dictation session.
@@ -157,6 +161,7 @@ final class TalkifyDirectDictationController {
         promptArrowHotkeys.stop()
         MouseButtonShortcutService.shared.setTalkifyEventHandler(nil)
         soundFeedback.stop()
+        audioDuckingSession.restore()
         startTask?.cancel()
         finishTask?.cancel()
         cancellationTask?.cancel()
@@ -271,7 +276,10 @@ final class TalkifyDirectDictationController {
             send(.beginRejected)
             return
         }
-        soundFeedback.play(.begin, settings: settings)
+        sessionSoundsEnabled = settings.soundsEnabled
+        sessionSoundVolume = settings.soundVolume
+        sessionDucksOtherAudio = settings.duckOtherAudioWhileDictating
+        soundFeedback.play(.begin, enabled: sessionSoundsEnabled, volume: sessionSoundVolume)
         sessionHistoryEnabled = settings.saveDictationHistory
         sessionInsertionDestination = settings.insertionDestination
         sessionHistoryFolderURL = settings.resolvedHistoryFolderURL
@@ -298,6 +306,7 @@ final class TalkifyDirectDictationController {
         }
 
         let recognitionLocale = sessionLocale ?? locale
+        if sessionDucksOtherAudio { audioDuckingSession.duck() }
         startTask = Task { [weak self, speechService] in
             do {
                 try await speechService.start(
@@ -442,7 +451,9 @@ final class TalkifyDirectDictationController {
                     if outcome == .unavailable {
                         TalkifyLog.delivery.error("dictation text could not be delivered")
                     }
-                    if outcome == .inserted { self.soundFeedback.play(.paste, settings: self.settings) }
+                    if outcome == .inserted {
+                        self.soundFeedback.play(.paste, enabled: self.sessionSoundsEnabled, volume: self.sessionSoundVolume)
+                    }
                     self.endSession(sessionID)
                 }
             } catch {
@@ -471,7 +482,8 @@ final class TalkifyDirectDictationController {
 
     private func endSession(_ sessionID: UUID) {
         guard activeSessionID == sessionID else { return }
-        soundFeedback.play(.finish, settings: settings)
+        audioDuckingSession.restore()
+        soundFeedback.play(.finish, enabled: sessionSoundsEnabled, volume: sessionSoundVolume)
         releasePresentation()
         clearSession(sessionID)
         send(.sessionEnded)
@@ -479,6 +491,7 @@ final class TalkifyDirectDictationController {
 
     private func clearSession(_ sessionID: UUID) {
         guard activeSessionID == sessionID else { return }
+        audioDuckingSession.restore()
         promptArrowHotkeys.stop()
         promptArrowHotkeys.onPrevious = nil
         promptArrowHotkeys.onNext = nil
@@ -492,6 +505,9 @@ final class TalkifyDirectDictationController {
         sessionHistoryEnabled = false
         sessionInsertionDestination = .insert
         sessionHistoryFolderURL = nil
+        sessionSoundsEnabled = true
+        sessionSoundVolume = 0.5
+        sessionDucksOtherAudio = false
         sessionShapingEnabled = false
         sessionShapingPrompt = nil
         sessionTranslationTargetLanguageIdentifier = nil
