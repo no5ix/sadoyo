@@ -9,11 +9,12 @@ import SwiftUI
 struct TalkifyMetalParticleCloud: View {
     let progress: Float
     let center: CGPoint
+    let palette: TalkifyHUDPalette
 
     static func warmUp() { TalkifyParticleRenderer.warmUp() }
 
     var body: some View {
-        ParticleCloudSurface(progress: progress, center: center)
+        ParticleCloudSurface(progress: progress, center: center, palette: palette)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -22,6 +23,7 @@ struct TalkifyMetalParticleCloud: View {
 private struct ParticleCloudSurface: NSViewRepresentable {
     let progress: Float
     let center: CGPoint
+    let palette: TalkifyHUDPalette
 
     func makeCoordinator() -> TalkifyParticleRenderer {
         TalkifyParticleRenderer()
@@ -47,6 +49,7 @@ private struct ParticleCloudSurface: NSViewRepresentable {
     private func update(_ view: MTKView, renderer: TalkifyParticleRenderer) {
         renderer.progress = progress
         renderer.center = center
+        renderer.applyPalette(palette)
         if progress <= 0 {
             if !view.isPaused {
                 view.isPaused = true
@@ -76,6 +79,7 @@ private final class TalkifyParticleRenderer: NSObject, MTKViewDelegate {
     private static let particleCount = 32
     private static let sharedDevice = MTLCreateSystemDefaultDevice()
     private static let sharedPipeline: Pipeline? = sharedDevice.flatMap(makePipeline)
+    private var appliedPalette = TalkifyHUDPalette.spectrum
 
     private struct Pipeline {
         let queue: MTLCommandQueue
@@ -107,14 +111,10 @@ private final class TalkifyParticleRenderer: NSObject, MTKViewDelegate {
             let draw = try? device.makeComputePipelineState(function: drawFunction)
         else { return nil }
 
-        let palette: [SIMD4<Float>] = [
-            SIMD4(0.78, 0.86, 1.0, 0.72),
-            SIMD4(0.94, 0.96, 1.0, 0.9),
-            SIMD4(0.68, 0.74, 1.0, 0.65)
-        ]
+        let colors = TalkifyHUDPalette.spectrum.particleColors
         let values = (0..<particleCount).map { index in
             Particle(
-                color: palette[index % palette.count],
+                color: colors[index % colors.count],
                 radius: Float.random(in: 1.5..<3.8),
                 lifespan: 0,
                 position: .zero,
@@ -126,6 +126,16 @@ private final class TalkifyParticleRenderer: NSObject, MTKViewDelegate {
             length: MemoryLayout<Particle>.stride * particleCount
         ) else { return nil }
         return Pipeline(queue: queue, clear: clear, draw: draw, particles: buffer)
+    }
+
+    func applyPalette(_ palette: TalkifyHUDPalette) {
+        guard palette != appliedPalette, let pipeline else { return }
+        appliedPalette = palette
+        let colors = palette.particleColors
+        let particles = pipeline.particles.contents().bindMemory(to: Particle.self, capacity: Self.particleCount)
+        for index in 0..<Self.particleCount {
+            particles[index].color = colors[index % colors.count]
+        }
     }
 
     func draw(in view: MTKView) {
