@@ -65,6 +65,18 @@ struct TalkifySettingsView: View {
                 ))
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
 
+                if !TalkifyAvailability.isSupported {
+                    Label(TalkifyAvailability.requirementMessage, systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if !TalkifyRuntime.isReady {
+                    Label(TalkifyAvailability.buildRequirementMessage, systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 if let progress = coordinator.modelDownloadProgress {
                     ProgressView(
                         "Downloading \(coordinator.modelDownloadLanguage ?? "speech model")…",
