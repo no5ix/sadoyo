@@ -7,7 +7,7 @@ import SwiftUI
 /// The presentation phases shared by the Talkify controller and SADOYO's
 /// existing Notch. This is a value snapshot: the Notch does not own speech
 /// recognition, microphone capture, or dictation tasks.
-enum TalkifyHUDPalette: String, CaseIterable, Identifiable {
+enum TalkifyHUDPalette: String, CaseIterable, Identifiable, Equatable {
     case graphite
     case violet
     case blue
@@ -30,7 +30,7 @@ enum TalkifyHUDPalette: String, CaseIterable, Identifiable {
     }
 }
 
-enum TalkifyVoiceVisualStyle: String, CaseIterable, Identifiable {
+enum TalkifyVoiceVisualStyle: String, CaseIterable, Identifiable, Equatable {
     case waveform = "Waveform"
     case edgeGlow = "Edge Glow"
     case edgeGlowDraft = "Edge Glow + Draft"
@@ -42,7 +42,7 @@ enum TalkifyVoiceVisualStyle: String, CaseIterable, Identifiable {
     var showsDraftWhileListening: Bool { self == .edgeGlowDraft || self == .compact || self == .flyingGhost }
 }
 
-enum TalkifyWaveformStyle: String, CaseIterable, Identifiable {
+enum TalkifyWaveformStyle: String, CaseIterable, Identifiable, Equatable {
     case article = "Article"
     case silver = "Silver"
     case capsules = "Capsules"
@@ -56,7 +56,7 @@ enum TalkifyWaveformStyle: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-enum TalkifyLongDraftStyle: String, CaseIterable, Identifiable {
+enum TalkifyLongDraftStyle: String, CaseIterable, Identifiable, Equatable {
     case tailOnly = "Tail Only"
     case growDown = "Grow Down"
     case shrinkToFit = "Shrink to Fit"
@@ -90,6 +90,14 @@ struct TalkifyHUDSnapshot: Equatable {
     var transcriptDuration: TimeInterval = 0
     var transcriptRemaining: Double = 1
     var transcriptHovered = false
+    /// Appearance is captured when dictation starts; Settings edits affect the next session.
+    var voiceVisual: TalkifyVoiceVisualStyle?
+    var waveformStyle: TalkifyWaveformStyle?
+    var longDraftStyle: TalkifyLongDraftStyle?
+    var hudPalette: TalkifyHUDPalette?
+    var hudShowsTranscript: Bool?
+    var hudScale: Double?
+    var flyingGhostShowsDraft: Bool?
 
     var title: String {
         switch phase {
@@ -115,13 +123,18 @@ struct TalkifyHUDView: View {
 
     @ObservedObject private var settings = TalkifySettings.shared
 
-    private var scale: CGFloat { CGFloat(settings.hudScale) }
-
     private var level: CGFloat {
         CGFloat(min(max(snapshot.audioLevel, 0), 1))
     }
 
     var body: some View {
+        let visual = snapshot.voiceVisual ?? settings.voiceVisual
+        let waveformStyle = snapshot.waveformStyle ?? settings.waveformStyle
+        let longDraftStyle = snapshot.longDraftStyle ?? settings.longDraftStyle
+        let palette = snapshot.hudPalette ?? settings.hudPalette
+        let showsTranscript = snapshot.hudShowsTranscript ?? settings.hudShowsTranscript
+        let scale = CGFloat(snapshot.hudScale ?? settings.hudScale)
+        let showsGhostDraft = snapshot.flyingGhostShowsDraft ?? settings.flyingGhostShowsDraft
         Group {
             if snapshot.phase == .transcriptReady,
                let url = snapshot.transcriptURL,
@@ -137,14 +150,13 @@ struct TalkifyHUDView: View {
                     onEvent: { TalkifyTranscriptOffer.shared.handle($0) }
                 )
             } else {
-                let visual = settings.voiceVisual
-                let showsDraft = settings.hudShowsTranscript && visual.showsDraftWhileListening
-                    && (visual != .flyingGhost || settings.flyingGhostShowsDraft)
+                let showsDraft = showsTranscript && visual.showsDraftWhileListening
+                    && (visual != .flyingGhost || showsGhostDraft)
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Circle()
-                                .fill(snapshot.phase == .message ? settings.hudPalette.accentColor : settings.hudPalette.accentColor)
+                                .fill(snapshot.phase == .message ? palette.accentColor : palette.accentColor)
                                 .frame(width: 6, height: 6)
                             Text(snapshot.title)
                                 .font(.system(size: 11 * scale, weight: .semibold))
@@ -152,7 +164,7 @@ struct TalkifyHUDView: View {
                             if let caption = snapshot.caption, !caption.isEmpty {
                                 Text(caption)
                                     .font(.system(size: 9 * scale, weight: .medium))
-                                    .foregroundStyle(settings.hudPalette.accentColor.opacity(0.78))
+                                    .foregroundStyle(palette.accentColor.opacity(0.78))
                                     .lineLimit(1)
                             }
                         }
@@ -160,36 +172,36 @@ struct TalkifyHUDView: View {
                             Text(snapshot.transcript)
                                 .font(.system(size: 10 * scale))
                                 .foregroundStyle(.white.opacity(0.9))
-                                .lineLimit(settings.longDraftStyle.lineLimit)
-                                .minimumScaleFactor(settings.longDraftStyle == .shrinkToFit ? 0.72 : 1)
+                                .lineLimit(longDraftStyle.lineLimit)
+                                .minimumScaleFactor(longDraftStyle == .shrinkToFit ? 0.72 : 1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .shadow(color: visual == .flyingGhost ? settings.hudPalette.accentColor.opacity(0.35) : .clear, radius: 5)
+                                .shadow(color: visual == .flyingGhost ? palette.accentColor.opacity(0.35) : .clear, radius: 5)
                         }
                     }
                     Spacer(minLength: 4)
                     if visual.usesEdgeGlow {
                         Capsule()
                             .fill(LinearGradient(
-                                colors: [settings.hudPalette.accentColor.opacity(0.25), settings.hudPalette.accentColor, .white.opacity(0.9), settings.hudPalette.accentColor.opacity(0.25)],
+                                colors: [palette.accentColor.opacity(0.25), palette.accentColor, .white.opacity(0.9), palette.accentColor.opacity(0.25)],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             ))
                             .frame(width: 42 * scale, height: max(3 * scale, 3 * scale + level * 7 * scale))
-                            .shadow(color: settings.hudPalette.accentColor.opacity(0.75), radius: 7 * scale)
+                            .shadow(color: palette.accentColor.opacity(0.75), radius: 7 * scale)
                     } else {
-                        let barCount = visual == .compact ? 5 : (settings.waveformStyle == .siriWave ? 13 : (settings.waveformStyle == .dots ? 11 : 9))
+                        let barCount = visual == .compact ? 5 : (waveformStyle == .siriWave ? 13 : (waveformStyle == .dots ? 11 : 9))
                         HStack(alignment: .center, spacing: 3) {
                             ForEach(0..<barCount, id: \.self) { index in
                                 let distance = abs(CGFloat(index) - CGFloat(barCount - 1) / 2) / max(CGFloat(barCount - 1) / 2, 1)
                                 let height = max(3 * scale, 5 * scale + level * (17 * scale * (1 - distance * 0.55)))
-                                if settings.waveformStyle == .dots {
+                                if waveformStyle == .dots {
                                     Circle()
-                                        .fill(settings.hudPalette.accentColor.opacity(0.95))
+                                        .fill(palette.accentColor.opacity(0.95))
                                         .frame(width: max(3 * scale, height * 0.42), height: max(3 * scale, height * 0.42))
                                 } else {
                                     Capsule()
-                                        .fill(settings.hudPalette.accentColor.opacity(settings.waveformStyle == .silver ? 0.72 : 0.95))
-                                        .frame(width: settings.waveformStyle == .filled ? 4 * scale : 3 * scale, height: height)
+                                        .fill(palette.accentColor.opacity(waveformStyle == .silver ? 0.72 : 0.95))
+                                        .frame(width: waveformStyle == .filled ? 4 * scale : 3 * scale, height: height)
                                 }
                             }
                         }
