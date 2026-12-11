@@ -52,6 +52,7 @@ actor TalkifyFileTranscriptionService {
     localeIdentifier: String,
     onProgress: @escaping @Sendable (Double) -> Void
   ) async throws -> Transcript {
+    guard TalkifyRuntime.canEnable else { throw Failure.unavailable }
     guard SpeechTranscriber.isAvailable else { throw Failure.unavailable }
     guard let locale = await Self.resolveLocale(identifier: localeIdentifier) else {
       throw Failure.unsupportedLocale
