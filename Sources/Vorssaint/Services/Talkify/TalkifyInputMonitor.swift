@@ -91,14 +91,14 @@ final class TalkifyInputMonitor {
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var triggerKey: TalkifyTriggerKey = .fn
-    private var readAloudKey: TalkifyActionShortcut = .f8
-    private var translateKey: TalkifyActionShortcut = .f9
+    private var readAloudKey: TalkifyActionShortcut = .readAloudR
+    private var translateKey: TalkifyActionShortcut = .translateT
     private var triggerIsDown = false
 
     func start(
         triggerKey: TalkifyTriggerKey = .fn,
-        readAloudKey: TalkifyActionShortcut = .f8,
-        translateKey: TalkifyActionShortcut = .f9
+        readAloudKey: TalkifyActionShortcut = .readAloudR,
+        translateKey: TalkifyActionShortcut = .translateT
     ) {
         guard globalMonitor == nil, localMonitor == nil else { return }
         self.triggerKey = triggerKey
@@ -162,10 +162,12 @@ final class TalkifyInputMonitor {
                !event.isARepeat {
                 updateTrigger(true)
             }
-            if !event.isARepeat, event.keyCode == readAloudKey.keyCode,\n               event.modifierFlags.intersection(readAloudKey.requiredModifiers) == readAloudKey.requiredModifiers {
+            if !event.isARepeat, event.keyCode == readAloudKey.keyCode,
+               event.modifierFlags.intersection(readAloudKey.requiredModifiers) == readAloudKey.requiredModifiers {
                 onEvent?(.readAloudPressed)
             }
-            if !event.isARepeat, event.keyCode == translateKey.keyCode,\n               event.modifierFlags.intersection(translateKey.requiredModifiers) == translateKey.requiredModifiers {
+            if !event.isARepeat, event.keyCode == translateKey.keyCode,
+               event.modifierFlags.intersection(translateKey.requiredModifiers) == translateKey.requiredModifiers {
                 onEvent?(.translatePressed)
             }
         case .keyUp:
