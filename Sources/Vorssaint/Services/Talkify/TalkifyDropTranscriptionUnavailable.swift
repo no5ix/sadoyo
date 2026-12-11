@@ -12,7 +12,7 @@ final class TalkifyDropTranscriptionController: ObservableObject {
     @Published private(set) var isRunning = false
     @Published private(set) var progress: Double?
     @Published private(set) var statusMessage: String?
-    var onComplete: (@MainActor (URL) -> Void)?
+    var onComplete: (@MainActor (TalkifyStagedTranscript, String, Int, TimeInterval) -> Void)?
 
     func transcribe(
         _ url: URL,

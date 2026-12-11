@@ -14,6 +14,7 @@ enum TalkifyHUDPhase: Equatable {
     case finalizing
     case shaping
     case message
+    case transcriptReady
 }
 
 /// Immutable, session-scoped data for the existing Notch surface.
@@ -25,6 +26,12 @@ struct TalkifyHUDSnapshot: Equatable {
     var audioLevel: Double = 0
     var caption: String?
     var message: String?
+    var transcriptURL: URL?
+    var transcriptText: String?
+    var transcriptWordCount: Int = 0
+    var transcriptDuration: TimeInterval = 0
+    var transcriptRemaining: Double = 1
+    var transcriptHovered = false
 
     var title: String {
         switch phase {
@@ -34,6 +41,7 @@ struct TalkifyHUDSnapshot: Equatable {
         case .finalizing: "Finalizing…"
         case .shaping: "Shaping text…"
         case .message: message ?? "Talkify"
+        case .transcriptReady: "Transcript ready"
         }
     }
 
@@ -56,47 +64,62 @@ struct TalkifyHUDView: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(snapshot.phase == .message ? Color.orange : Color.red)
-                        .frame(width: 6, height: 6)
-                    Text(snapshot.title)
-                        .font(.system(size: 11 * scale, weight: .semibold))
-                        .lineLimit(1)
-                    if let caption = snapshot.caption, !caption.isEmpty {
-                        Text(caption)
-                            .font(.system(size: 9 * scale, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.62))
-                            .lineLimit(1)
+        Group {
+            if snapshot.phase == .transcriptReady,
+               let url = snapshot.transcriptURL,
+               let transcript = snapshot.transcriptText {
+                TalkifyTranscriptCardView(
+                    url: url,
+                    text: transcript,
+                    wordCount: snapshot.transcriptWordCount,
+                    duration: snapshot.transcriptDuration,
+                    remaining: snapshot.transcriptRemaining,
+                    isHovered: snapshot.transcriptHovered
+                )
+            } else {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(snapshot.phase == .message ? Color.orange : Color.red)
+                                .frame(width: 6, height: 6)
+                            Text(snapshot.title)
+                                .font(.system(size: 11 * scale, weight: .semibold))
+                                .lineLimit(1)
+                            if let caption = snapshot.caption, !caption.isEmpty {
+                                Text(caption)
+                                    .font(.system(size: 9 * scale, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.62))
+                                    .lineLimit(1)
+                            }
+                        }
+                        if settings.hudShowsTranscript, !snapshot.transcript.isEmpty {
+                            Text(snapshot.transcript)
+                                .font(.system(size: 10 * scale))
+                                .foregroundStyle(.white.opacity(0.78))
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
+                    Spacer(minLength: 4)
+                    HStack(alignment: .center, spacing: 3) {
+                        ForEach(0..<9, id: \\.self) { index in
+                            let distance = abs(CGFloat(index) - 4) / 4
+                            Capsule()
+                                .fill(.white.opacity(0.9))
+                                .frame(width: 3 * scale, height: max(3 * scale, 5 * scale + level * (17 * scale * (1 - distance * 0.55))))
+                        }
+                    }
+                    .frame(height: 22)
+                    .accessibilityHidden(true)
                 }
-                if settings.hudShowsTranscript, !snapshot.transcript.isEmpty {
-                    Text(snapshot.transcript)
-                        .font(.system(size: 10 * scale))
-                        .foregroundStyle(.white.opacity(0.78))
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                .padding(.horizontal, 18)
+                .frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
+                .foregroundStyle(.white)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel([snapshot.title, snapshot.caption, snapshot.transcript]
+                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". "))
             }
-            Spacer(minLength: 4)
-            HStack(alignment: .center, spacing: 3) {
-                ForEach(0..<9, id: \.self) { index in
-                    let distance = abs(CGFloat(index) - 4) / 4
-                    Capsule()
-                        .fill(.white.opacity(0.9))
-                        .frame(width: 3 * scale, height: max(3 * scale, 5 * scale + level * (17 * scale * (1 - distance * 0.55))))
-                }
-            }
-            .frame(height: 22)
-            .accessibilityHidden(true)
         }
-        .padding(.horizontal, 18)
-        .frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
-        .foregroundStyle(.white)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel([snapshot.title, snapshot.caption, snapshot.transcript]
-            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". "))
     }
 }

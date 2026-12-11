@@ -17,7 +17,7 @@ final class TalkifyDropTranscriptionController: ObservableObject {
     private let service = TalkifyFileTranscriptionService()
     private var task: Task<Void, Never>?
     private var generation = 0
-    var onComplete: (@MainActor (URL) -> Void)?
+    var onComplete: (@MainActor (TalkifyStagedTranscript, String, Int, TimeInterval) -> Void)?
 
     func transcribe(
         _ url: URL,
@@ -57,18 +57,9 @@ final class TalkifyDropTranscriptionController: ObservableObject {
                 )
                 try Task.checkCancellation()
                 guard self?.generation == requestID else { throw CancellationError() }
-                let destination = TalkifyTranscriptDestination.resolve(
-                    for: url,
-                    preference: preference,
-                    chosenFolder: chosenFolder
-                )
-                try FileManager.default.createDirectory(
-                    at: destination.deletingLastPathComponent(),
-                    withIntermediateDirectories: true
-                )
-                try Data(transcript.text.utf8).write(to: destination, options: .atomic)
-                self?.statusMessage = "Transcript saved as \(destination.lastPathComponent)."
-                self?.onComplete?(destination)
+                let staged = try TalkifyStagedTranscript.stage(text: transcript.text, source: url)
+                self?.statusMessage = "Transcript ready."
+                self?.onComplete?(staged, transcript.text, transcript.wordCount, transcript.duration)
             } catch is CancellationError {
                 self?.statusMessage = "Transcription cancelled."
             } catch {

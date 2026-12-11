@@ -23,6 +23,8 @@ final class TalkifyCoordinator: ObservableObject {
     @available(macOS 26.0, *)
     private var dropTranscriptionController: TalkifyDropTranscriptionController?
     @available(macOS 26.0, *)
+    private var transcriptOffer: TalkifyTranscriptOffer?
+    @available(macOS 26.0, *)
     private var dragWatcher: TalkifyDragWatcher?
     private var translationRequestID = 0
     private var lifecycleGeneration = 0
@@ -42,7 +44,7 @@ final class TalkifyCoordinator: ObservableObject {
     @available(macOS 26.0, *)
     private var hudPresenter: TalkifyHUDPresenter?
 
-    private init() {}
+    private init() { TalkifyStagedTranscript.sweep() }
 
     func setEnabled(_ enabled: Bool) async {
         if enabled && isPreparing { return }
@@ -140,6 +142,11 @@ final class TalkifyCoordinator: ObservableObject {
             let hud = TalkifyHUDPresenter()
             let dropTranscription = TalkifyDropTranscriptionController()
             dropTranscriptionController = dropTranscription
+            let transcriptOffer = TalkifyTranscriptOffer(settings: settings)
+            self.transcriptOffer = transcriptOffer
+            dropTranscription.onComplete = { [weak transcriptOffer] staged, text, wordCount, duration in
+                transcriptOffer?.present(staged, text: text, wordCount: wordCount, duration: duration)
+            }
             let dragWatcher = TalkifyDragWatcher()
             dragWatcher.onDrop = { [weak self] url in self?.transcribeFile(url) }
             self.dragWatcher = dragWatcher
@@ -388,6 +395,8 @@ final class TalkifyCoordinator: ObservableObject {
             readAloudController?.stop()
             hudPresenter?.dismissMessage()
             controller?.terminate()
+            transcriptOffer?.commit()
+            transcriptOffer = nil
             dictationController = nil
             readAloudController = nil
             dragWatcher?.stop()
@@ -431,6 +440,8 @@ final class TalkifyCoordinator: ObservableObject {
             guard generation == lifecycleGeneration else { return }
             dictationController = nil
             readAloudController = nil
+            transcriptOffer?.commit()
+            transcriptOffer = nil
             dropTranscriptionController?.cancel()
             dropTranscriptionController = nil
             isTranscribingFile = false
