@@ -25,7 +25,7 @@ final class TalkifyPromptArrowHotkeys {
         }
         if previous != nil, next != nil { return true }
         stop()
-        installHandler()
+        guard installHandler() else { return false }
 
         let previousID = EventHotKeyID(signature: Self.signature, id: 1)
         let nextID = EventHotKeyID(signature: Self.signature, id: 2)
@@ -60,13 +60,14 @@ final class TalkifyPromptArrowHotkeys {
         eventHandler = nil
     }
 
-    private func installHandler() {
-        guard eventHandler == nil else { return }
+    @discardableResult
+    private func installHandler() -> Bool {
+        guard eventHandler == nil else { return true }
         var spec = EventTypeSpec(
             eventClass: OSType(kEventClassKeyboard),
             eventKind: UInt32(kEventHotKeyPressed)
         )
-        InstallEventHandler(
+        let status = InstallEventHandler(
             GetEventDispatcherTarget(),
             { _, event, userData -> OSStatus in
                 guard let event, let userData else { return OSStatus(eventNotHandledErr) }
@@ -95,5 +96,6 @@ final class TalkifyPromptArrowHotkeys {
             Unmanaged.passUnretained(self).toOpaque(),
             &eventHandler
         )
+        return status == noErr && eventHandler != nil
     }
 }
