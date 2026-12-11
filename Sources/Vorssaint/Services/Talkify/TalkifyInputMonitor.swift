@@ -8,47 +8,103 @@ import AppKit
 /// held still ends a right-Option session.
 enum TalkifyTriggerKey: String, CaseIterable, Identifiable {
     case fn
+    case leftOption
     case rightOption
+    case leftCommand
     case rightCommand
+    case leftControl
+    case rightControl
+    case leftShift
+    case rightShift
+    case f1
+    case f2
+    case f3
+    case f4
+    case f5
     case f6
     case f7
+    case f8
+    case f9
+    case f10
+    case f11
+    case f12
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .fn: "Fn"
+        case .leftOption: "Left Option"
         case .rightOption: "Right Option"
+        case .leftCommand: "Left Command"
         case .rightCommand: "Right Command"
+        case .leftControl: "Left Control"
+        case .rightControl: "Right Control"
+        case .leftShift: "Left Shift"
+        case .rightShift: "Right Shift"
+        case .f1: "F1"
+        case .f2: "F2"
+        case .f3: "F3"
+        case .f4: "F4"
+        case .f5: "F5"
         case .f6: "F6"
         case .f7: "F7"
+        case .f8: "F8"
+        case .f9: "F9"
+        case .f10: "F10"
+        case .f11: "F11"
+        case .f12: "F12"
         }
     }
 
     var keyCode: UInt16 {
         switch self {
         case .fn: 63
+        case .leftOption: 58
         case .rightOption: 61
+        case .leftCommand: 55
         case .rightCommand: 54
+        case .leftControl: 59
+        case .rightControl: 62
+        case .leftShift: 56
+        case .rightShift: 60
+        case .f1: 122
+        case .f2: 120
+        case .f3: 99
+        case .f4: 118
+        case .f5: 96
         case .f6: 97
         case .f7: 98
+        case .f8: 100
+        case .f9: 101
+        case .f10: 109
+        case .f11: 103
+        case .f12: 111
         }
     }
 
     var modifier: NSEvent.ModifierFlags? {
         switch self {
         case .fn: .function
-        case .rightOption: .option
-        case .rightCommand: .command
-        case .f6, .f7: nil
+        case .leftOption, .rightOption: .option
+        case .leftCommand, .rightCommand: .command
+        case .leftControl, .rightControl: .control
+        case .leftShift, .rightShift: .shift
+        case .f1, .f2, .f3, .f4, .f5, .f6, .f7, .f8, .f9, .f10, .f11, .f12: nil
         }
     }
 
     fileprivate var deviceMasks: (own: UInt64, pair: UInt64)? {
         switch self {
+        case .leftCommand: (own: 0x08, pair: 0x18)
         case .rightCommand: (own: 0x10, pair: 0x18)
+        case .leftOption: (own: 0x20, pair: 0x60)
         case .rightOption: (own: 0x40, pair: 0x60)
-        case .fn, .f6, .f7: nil
+        case .leftControl: (own: 0x01, pair: 0x2001)
+        case .rightControl: (own: 0x2000, pair: 0x2001)
+        case .leftShift: (own: 0x02, pair: 0x0006)
+        case .rightShift: (own: 0x04, pair: 0x0006)
+        case .fn, .f1, .f2, .f3, .f4, .f5, .f6, .f7, .f8, .f9, .f10, .f11, .f12: nil
         }
     }
 
@@ -67,6 +123,35 @@ enum TalkifyMouseTrigger: String, CaseIterable, Identifiable {
     case middleClick
     case button4
     case button5
+    case button6
+    case button7
+    case button8
+    case button9
+    case button10
+    case button11
+    case button12
+    case button13
+    case button14
+    case button15
+    case button16
+    case button17
+    case button18
+    case button19
+    case button20
+    case button21
+    case button22
+    case button23
+    case button24
+    case button25
+    case button26
+    case button27
+    case button28
+    case button29
+    case button30
+    case button31
+    case button32
+    case button33
+    case button34
 
     var id: String { rawValue }
     var title: String {
@@ -75,6 +160,35 @@ enum TalkifyMouseTrigger: String, CaseIterable, Identifiable {
         case .middleClick: "Middle Click"
         case .button4: "Mouse Button 4"
         case .button5: "Mouse Button 5"
+        case .button6: "Mouse Button 6"
+        case .button7: "Mouse Button 7"
+        case .button8: "Mouse Button 8"
+        case .button9: "Mouse Button 9"
+        case .button10: "Mouse Button 10"
+        case .button11: "Mouse Button 11"
+        case .button12: "Mouse Button 12"
+        case .button13: "Mouse Button 13"
+        case .button14: "Mouse Button 14"
+        case .button15: "Mouse Button 15"
+        case .button16: "Mouse Button 16"
+        case .button17: "Mouse Button 17"
+        case .button18: "Mouse Button 18"
+        case .button19: "Mouse Button 19"
+        case .button20: "Mouse Button 20"
+        case .button21: "Mouse Button 21"
+        case .button22: "Mouse Button 22"
+        case .button23: "Mouse Button 23"
+        case .button24: "Mouse Button 24"
+        case .button25: "Mouse Button 25"
+        case .button26: "Mouse Button 26"
+        case .button27: "Mouse Button 27"
+        case .button28: "Mouse Button 28"
+        case .button29: "Mouse Button 29"
+        case .button30: "Mouse Button 30"
+        case .button31: "Mouse Button 31"
+        case .button32: "Mouse Button 32"
+        case .button33: "Mouse Button 33"
+        case .button34: "Mouse Button 34"
         }
     }
     var buttonNumber: Int64? {
@@ -83,6 +197,35 @@ enum TalkifyMouseTrigger: String, CaseIterable, Identifiable {
         case .middleClick: 2
         case .button4: 3
         case .button5: 4
+        case .button6: 5
+        case .button7: 6
+        case .button8: 7
+        case .button9: 8
+        case .button10: 9
+        case .button11: 10
+        case .button12: 11
+        case .button13: 12
+        case .button14: 13
+        case .button15: 14
+        case .button16: 15
+        case .button17: 16
+        case .button18: 17
+        case .button19: 18
+        case .button20: 19
+        case .button21: 20
+        case .button22: 21
+        case .button23: 22
+        case .button24: 23
+        case .button25: 24
+        case .button26: 25
+        case .button27: 26
+        case .button28: 27
+        case .button29: 28
+        case .button30: 29
+        case .button31: 30
+        case .button32: 31
+        case .button33: 32
+        case .button34: 33
         }
     }
 }
