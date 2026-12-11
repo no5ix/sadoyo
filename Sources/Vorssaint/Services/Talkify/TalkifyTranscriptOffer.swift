@@ -30,11 +30,15 @@ final class TalkifyTranscriptOffer {
         self.staged = staged
         let sessionID = UUID()
         guard NotchService.shared.acquireTalkifyPresentation(sessionID: sessionID) else {
-            _ = try? staged.commit(
-                preference: settings.transcriptDestination,
-                chosenFolder: settings.transcriptFolderURL
-            )
-            self.staged = nil
+            do {
+                _ = try staged.commit(
+                    preference: settings.transcriptDestination,
+                    chosenFolder: settings.transcriptFolderURL
+                )
+                self.staged = nil
+            } catch {
+                TalkifyLog.delivery.error("could not save transcript while Notch was occupied: \(error.localizedDescription, privacy: .public)")
+            }
             return
         }
         self.sessionID = sessionID
@@ -141,16 +145,19 @@ final class TalkifyTranscriptOffer {
             release()
             return
         }
-        self.staged = nil
         do {
             let destination = try staged.commit(
                 preference: settings.transcriptDestination,
                 chosenFolder: settings.transcriptFolderURL
             )
+            self.staged = nil
             showMessage("Saved \(destination.lastPathComponent)")
         } catch {
             TalkifyLog.delivery.error("could not save offered transcript: \(error.localizedDescription, privacy: .public)")
-            showMessage("Could not save transcript")
+            // Keep the staged file available for copy/drag and retry the save
+            // rather than dropping the only remaining copy of the transcript.
+            update(remaining: 1, hovered: false)
+            startTimer()
         }
     }
 

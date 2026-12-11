@@ -25,7 +25,7 @@ final class TalkifyPromptArrowHotkeys {
         }
         if previous != nil, next != nil { return true }
         stop()
-        guard installHandler() else { return false }
+        guard installHandler() else { stop(); return false }
 
         let previousID = EventHotKeyID(signature: Self.signature, id: 1)
         let nextID = EventHotKeyID(signature: Self.signature, id: 2)
