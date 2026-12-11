@@ -222,7 +222,7 @@ struct TalkifyHUDView: View {
                                 .font(.system(size: 11 * scale, weight: .semibold))
                                 .lineLimit(1)
                             if let caption = snapshot.caption, !caption.isEmpty {
-                                TalkifyShapingSheenText(text: caption, level: Double(level))
+                                TalkifyShapingSheenText(text: caption, level: Double(level), palette: palette)
                                     .font(.system(size: 9 * scale, weight: .medium))
                                     .foregroundStyle(palette.accentColor.opacity(0.78))
                                     .lineLimit(1)
@@ -241,7 +241,7 @@ struct TalkifyHUDView: View {
                     Spacer(minLength: 4)
                     if visual.usesEdgeGlow {
                         if visual == .flyingGhost {
-                            TalkifyGhostIndicator(color: palette.accentColor, level: Double(level))
+                            TalkifyGhostIndicator(palette: palette, level: Double(level))
                                 .frame(width: 42 * scale, height: 24 * scale)
                         } else {
                             Color.clear.frame(width: 42 * scale, height: 24 * scale)
@@ -270,7 +270,7 @@ struct TalkifyHUDView: View {
             if visual == .edgeGlow || visual == .edgeGlowDraft,
                snapshot.phase == .listening || snapshot.phase == .latched {
                 TalkifyNotchEdgeGlowOverlay(
-                    color: palette.accentColor,
+                    palette: palette,
                     level: Double(level),
                     sessionID: snapshot.sessionID
                 )
