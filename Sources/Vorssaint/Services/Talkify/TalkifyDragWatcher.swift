@@ -64,7 +64,11 @@ final class TalkifyDragWatcher {
         }
 
         let point = NSEvent.mouseLocation
-        let frame = Self.screenFrame(containing: point)
+        guard let frame = Self.screenFrame(containing: point) else {
+            zone = .outside
+            hideTarget()
+            return
+        }
         let next = TalkifyDropZone.next(after: zone, at: point, in: frame)
         guard next != zone else { return }
         zone = next
@@ -109,12 +113,12 @@ final class TalkifyDragWatcher {
         return url
     }
 
-    private static func screenFrame(containing point: CGPoint) -> CGRect {
+    private static func screenFrame(containing point: CGPoint) -> CGRect? {
         let probe = CGPoint(x: point.x, y: point.y - 1)
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(probe) }),
               let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
               NotchService.shared.hasIslandWindow(on: displayID) else {
-            return .zero
+            return nil
         }
         return screen.frame
     }
