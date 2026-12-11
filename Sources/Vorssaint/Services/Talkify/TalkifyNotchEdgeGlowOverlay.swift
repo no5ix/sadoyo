@@ -50,6 +50,18 @@ struct TalkifyNotchEdgeGlowOverlay: View {
                             ),
                             isEnabled: progress > 0
                         )
+                        .layerEffect(
+                            ShaderLibrary.ripple(
+                                .float2(CGPoint(x: size.width * 0.5, y: size.height)),
+                                .float(Float(elapsed)),
+                                .float(3),
+                                .float(6),
+                                .float(6),
+                                .float(1200)
+                            ),
+                            maxSampleOffset: CGSize(width: 4, height: 4),
+                            isEnabled: elapsed > 0 && elapsed < 1.2
+                        )
                     TalkifyMetalParticleCloud(
                         progress: Float(progress),
                         center: CGPoint(
@@ -59,18 +71,6 @@ struct TalkifyNotchEdgeGlowOverlay: View {
                         palette: palette
                     )
                 }
-                .layerEffect(
-                    ShaderLibrary.ripple(
-                        .float2(CGPoint(x: size.width * 0.5, y: size.height)),
-                        .float(Float(elapsed)),
-                        .float(3),
-                        .float(6),
-                        .float(6),
-                        .float(1200)
-                    ),
-                    maxSampleOffset: CGSize(width: 4, height: 4),
-                    isEnabled: elapsed > 0 && elapsed < 1.2
-                )
             }
         }
         .onChange(of: sessionID) { _, _ in sessionStartedAt = .now }
