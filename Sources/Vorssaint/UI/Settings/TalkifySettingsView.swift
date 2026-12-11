@@ -189,15 +189,21 @@ struct TalkifySettingsView: View {
                 }
                 Button("Preview sounds") {
                     soundPreviewTask?.cancel()
-                    let duration = soundPreview.play(.begin, settings: settings)
+                    let selectedSet = settings.soundSet
+                    let volume = settings.soundVolume
+                    let enabled = settings.soundsEnabled
+                    let duration = soundPreview.play(.begin, enabled: enabled, volume: volume, soundSet: selectedSet)
                     soundPreviewTask = Task { @MainActor in
                         try? await Task.sleep(for: .seconds(max(duration, 0.05)))
                         guard !Task.isCancelled else { return }
-                        soundPreview.play(.finish, settings: settings)
+                        soundPreview.play(.finish, enabled: enabled, volume: volume, soundSet: selectedSet)
                         soundPreviewTask = nil
                     }
                 }
                 .disabled(!TalkifyRuntime.canEnable || !settings.soundsEnabled)
+                .onChange(of: settings.soundSet) { soundPreviewTask?.cancel(); soundPreview.stop() }
+                .onChange(of: settings.soundVolume) { soundPreviewTask?.cancel(); soundPreview.stop() }
+                .onChange(of: settings.soundsEnabled) { soundPreviewTask?.cancel(); soundPreview.stop() }
             }
 
             Section("Dictation") {
