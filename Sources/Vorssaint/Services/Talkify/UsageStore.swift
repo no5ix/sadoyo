@@ -4,7 +4,7 @@
 
 import Foundation
 
-enum TalkifyTalkifyUsageStoreError: LocalizedError {
+enum TalkifyUsageStoreError: LocalizedError {
   case unsupportedVersion(Int)
 
   var errorDescription: String? {
@@ -46,7 +46,7 @@ actor TalkifyUsageStore {
     let data = try Data(contentsOf: fileURL)
     let document = try JSONDecoder().decode(TalkifyUsageDocument.self, from: data)
     guard document.version == TalkifyUsageDocument.currentVersion else {
-      throw TalkifyTalkifyUsageStoreError.unsupportedVersion(document.version)
+      throw TalkifyUsageStoreError.unsupportedVersion(document.version)
     }
     cachedDocument = document
     return document
