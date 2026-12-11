@@ -177,7 +177,7 @@ struct TalkifyHUDView: View {
                             .frame(width: 42 * scale, height: max(3 * scale, 3 * scale + level * 7 * scale))
                             .shadow(color: settings.hudPalette.accentColor.opacity(0.75), radius: 7 * scale)
                     } else {
-                        let barCount = settings.waveformStyle == .siriWave ? 13 : (settings.waveformStyle == .dots ? 11 : 9)
+                        let barCount = visual == .compact ? 5 : (settings.waveformStyle == .siriWave ? 13 : (settings.waveformStyle == .dots ? 11 : 9))
                         HStack(alignment: .center, spacing: 3) {
                             ForEach(0..<barCount, id: \.self) { index in
                                 let distance = abs(CGFloat(index) - CGFloat(barCount - 1) / 2) / max(CGFloat(barCount - 1) / 2, 1)
