@@ -224,6 +224,7 @@ struct MetricsTests {
             ("trackpad-gestures", {
                 TrackpadGestureFeatureTests.run(suite)
             }),
+            ("talkify", { TalkifyDictationSessionMachineTests.run(suite) }),
             ("vim-keyboard", {
                 VimKeyboardFeatureTests.run(suite)
             }),

@@ -597,6 +597,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Notch/NotchMetricHealth.swift
         Sources/Vorssaint/Services/Metrics/TemperatureSensorSelector.swift
         Sources/Vorssaint/Services/Metrics/SustainedAlertGate.swift
+        Sources/Vorssaint/Services/Talkify/DictationSessionMachine.swift
         Sources/Vorssaint/Services/WindowLayout/WindowLayoutSupport.swift
         Sources/Vorssaint/Services/WindowLayout/WindowStageManagerSupport.swift
         Sources/Vorssaint/Core/WindowStageManagerStrings.swift
