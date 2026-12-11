@@ -34,7 +34,7 @@ final class TalkifyDirectDictationController {
     private var finishTask: Task<Void, Never>?
     private var cancellationTask: Task<Void, Never>?
     private var noSpeechTask: Task<Void, Never>?
-    private let usageTracker = TalkifyUsageTracker()
+    private let usageTracker = TalkifyUsageTracker.shared
     private let historyStore = TalkifyDictationHistoryStore()
 
     init(
@@ -94,6 +94,7 @@ final class TalkifyDirectDictationController {
     func terminate() {
         inputMonitor.onEvent = nil
         inputMonitor.stop()
+        soundFeedback.stop()
         startTask?.cancel()
         noSpeechTask?.cancel()
         if let activeSessionID {
@@ -295,7 +296,7 @@ final class TalkifyDirectDictationController {
                 )
                 if !finalText.isEmpty && outcome != .unavailable {
                     await self?.usageTracker.recordSession(
-                        wordCount: finalText.split(whereSeparator: { $0.isWhitespace }).count,
+                        wordCount: TalkifyUsageMetrics.wordCount(in: finalText),
                         speakingDuration: speakingDuration
                     )
                 }

@@ -8,6 +8,7 @@ import Observation
 @MainActor
 @Observable
 final class TalkifyUsageTracker {
+  static let shared = TalkifyUsageTracker()
   private let store: TalkifyUsageStore
 
   private(set) var document = TalkifyUsageDocument()
