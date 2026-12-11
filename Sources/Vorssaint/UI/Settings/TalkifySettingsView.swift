@@ -16,6 +16,7 @@ struct TalkifySettingsView: View {
     @State private var editingPromptID: String?
     @State private var isPromptEditorPresented = false
     @State private var isDropTargeted = false
+    @State private var previewSessionID = UUID()
     @State private var personalVoiceStatus: String?
     @State private var isConfirmingHistoryClear = false
     @State private var historyActionError: String?
@@ -117,6 +118,16 @@ struct TalkifySettingsView: View {
             }
 
             Section("Appearance") {
+                GroupBox("Live preview") {
+                    TalkifyHUDView(snapshot: TalkifyHUDSnapshot(
+                        sessionID: previewSessionID,
+                        phase: .listening,
+                        committedText: "Your words appear here as you speak."
+                    ))
+                    .frame(height: 64)
+                    .background(Color.black, in: RoundedRectangle(cornerRadius: 14))
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
                 Picker("Voice visual", selection: $settings.voiceVisual) {
                     ForEach(TalkifyVoiceVisualStyle.allCases) { visual in Text(visual.rawValue).tag(visual) }
                 }
@@ -139,7 +150,7 @@ struct TalkifySettingsView: View {
                     }
                 }
                 Toggle("Show live transcript in the Notch", isOn: $settings.hudShowsTranscript)
-                    .disabled(!TalkifyRuntime.canEnable)
+                    .disabled(!TalkifyRuntime.canEnable || !settings.voiceVisual.showsDraftWhileListening)
                 HStack {
                     Text("HUD scale")
                     Slider(value: $settings.hudScale, in: 0.8...1.2, step: 0.05)
