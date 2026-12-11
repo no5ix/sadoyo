@@ -96,6 +96,6 @@ final class TalkifyAudioDuckingSession {
         self.ducked = nil
         guard let current = readVolume(ducked.device),
               abs(current - ducked.applied) < 0.001 else { return }
-        _ = writeVolume(ducked.original, of: ducked.device)
+        _ = writeVolume(ducked.device, ducked.original)
     }
 }
