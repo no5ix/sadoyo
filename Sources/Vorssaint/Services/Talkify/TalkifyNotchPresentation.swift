@@ -47,7 +47,7 @@ struct TalkifyHUDSnapshot: Equatable {
 struct TalkifyHUDView: View {
     let snapshot: TalkifyHUDSnapshot
 
-    private var settings: TalkifySettings { TalkifySettings.shared }
+    @ObservedObject private var settings = TalkifySettings.shared
 
     private var scale: CGFloat { CGFloat(settings.hudScale) }
 
