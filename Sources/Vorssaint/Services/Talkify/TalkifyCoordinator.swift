@@ -12,6 +12,8 @@ final class TalkifyCoordinator: ObservableObject {
     static let shared = TalkifyCoordinator()
 
     @Published private(set) var isPreparing = false
+    @Published private(set) var modelDownloadProgress: Double?
+    @Published private(set) var modelDownloadLanguage: String?
     @Published private(set) var statusMessage: String?
     @Published private(set) var isReadAloudSpeaking = false
     @Published private(set) var translationTargets: [TalkifyTranslationTarget] = []
@@ -102,6 +104,16 @@ final class TalkifyCoordinator: ObservableObject {
         guard generation == lifecycleGeneration else { return }
 
         let service = TalkifySpeechRecognitionService()
+        await service.setDownloadHandler { [weak self] download in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.modelDownloadProgress = download.fraction
+                self.modelDownloadLanguage = download.fraction == nil
+                    ? nil
+                    : (Locale.current.localizedString(forIdentifier: download.locale.identifier)
+                        ?? download.locale.identifier)
+            }
+        }
         do {
             let locale = try await service.resolveLocale(identifier: settings.languageIdentifier)
             let secondaryLocale: Locale?
@@ -415,6 +427,8 @@ final class TalkifyCoordinator: ObservableObject {
             translationCoordinator = nil
             translationTargets = []
             translationState = .none
+            modelDownloadProgress = nil
+            modelDownloadLanguage = nil
             insertionService = nil
             dictationLocale = nil
             secondaryDictationLocale = nil
@@ -460,6 +474,8 @@ final class TalkifyCoordinator: ObservableObject {
             translationCoordinator = nil
             translationTargets = []
             translationState = .none
+            modelDownloadProgress = nil
+            modelDownloadLanguage = nil
             insertionService = nil
             dictationLocale = nil
             secondaryDictationLocale = nil
