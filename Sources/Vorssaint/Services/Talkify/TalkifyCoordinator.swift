@@ -49,6 +49,7 @@ final class TalkifyCoordinator: ObservableObject {
         }
         guard !isPreparing else { return }
 
+        settings.setEnabled(true)
         isPreparing = true
         statusMessage = nil
         defer { isPreparing = false }

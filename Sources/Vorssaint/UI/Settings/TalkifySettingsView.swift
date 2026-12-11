@@ -48,7 +48,7 @@ struct TalkifySettingsView: View {
                 Picker("Language", selection: languageSelection) {
                     Text("System Default").tag("")
                     ForEach(languages) { language in
-                        Text(language.name).tag(language.locale.identifier)
+                        Text(language.isInstalled ? language.name : "\(language.name) · Download required").tag(language.locale.identifier)
                     }
                 }
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
@@ -58,7 +58,7 @@ struct TalkifySettingsView: View {
                         Text(destination.title).tag(destination)
                     }
                 }
-                .disabled(!TalkifyAvailability.isSupported || coordinator.isPreparing)
+                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
             }
 
             if !TalkifyAvailability.isSupported || !TalkifyRuntime.isReady {
