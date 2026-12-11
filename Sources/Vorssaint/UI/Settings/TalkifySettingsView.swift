@@ -3,6 +3,7 @@
 
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Talkify remains discoverable on every supported SADOYO system. On older
 /// systems its master switch is disabled and no persisted preference can start
@@ -12,6 +13,9 @@ struct TalkifySettingsView: View {
     @ObservedObject private var coordinator = TalkifyCoordinator.shared
     @State private var languages: [TalkifySpeechLanguage] = []
     @State private var voiceCatalog: TalkifyVoiceCatalog?
+    @State private var editingPromptID: String?
+    @State private var isPromptEditorPresented = false
+    @State private var isDropTargeted = false
 
     private var translationTargetSelection: Binding<String> {
         Binding(
@@ -53,6 +57,46 @@ struct TalkifySettingsView: View {
                 Text("General")
             } footer: {
                 Text("Talkify provides on-device dictation. Hold the Fn key to dictate and release it to insert the recognized text.")
+            }
+
+            Section("Shortcuts") {
+                Picker("Hold-to-dictate trigger", selection: $settings.triggerKey) {
+                    ForEach(TalkifyTriggerKey.allCases) { key in
+                        Text(key.title).tag(key)
+                    }
+                }
+                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+                Text("Hold the selected key to dictate. Release to finish; tap it quickly to latch dictation.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Appearance") {
+                Toggle("Show live transcript in the Notch", isOn: $settings.hudShowsTranscript)
+                    .disabled(!TalkifyRuntime.canEnable)
+                HStack {
+                    Text("HUD scale")
+                    Slider(value: $settings.hudScale, in: 0.8...1.2, step: 0.05)
+                        .disabled(!TalkifyRuntime.canEnable)
+                    Text("\(Int(settings.hudScale * 100))%")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 42, alignment: .trailing)
+                }
+            }
+
+            Section("Sounds") {
+                Toggle("Play dictation sounds", isOn: $settings.soundsEnabled)
+                    .disabled(!TalkifyRuntime.canEnable)
+                HStack {
+                    Text("Volume")
+                    Slider(value: $settings.soundVolume, in: 0...1)
+                        .disabled(!TalkifyRuntime.canEnable || !settings.soundsEnabled)
+                    Text("\(Int(settings.soundVolume * 100))%")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 42, alignment: .trailing)
+                }
             }
 
             Section("Dictation") {
@@ -108,11 +152,77 @@ struct TalkifySettingsView: View {
                     || coordinator.translationState != .ready || coordinator.isTranslating)
             }
 
+            Section("Drop Transcription") {
+                Toggle("Enable audio and video transcription", isOn: $settings.dropTranscriptionEnabled)
+                    .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+
+                Picker("Save transcripts to", selection: $settings.transcriptDestination) {
+                    ForEach(TalkifyTranscriptDestination.Preference.allCases, id: \.self) { preference in
+                        Text(preference.rawValue).tag(preference)
+                    }
+                }
+                .disabled(!TalkifyRuntime.canEnable || !settings.dropTranscriptionEnabled || coordinator.isTranscribingFile)
+
+                if settings.transcriptDestination == .chosenFolder {
+                    HStack {
+                        Text(settings.transcriptFolderPath ?? "No folder chosen; Desktop will be used.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                        Spacer()
+                        Button("Choose Folder…") { chooseTranscriptFolder() }
+                            .disabled(!TalkifyRuntime.canEnable || !settings.dropTranscriptionEnabled)
+                    }
+                }
+
+                Button("Choose Audio or Video…") { chooseTranscriptionFile() }
+                    .disabled(!TalkifyRuntime.canEnable || !settings.isEnabled
+                        || !settings.dropTranscriptionEnabled || coordinator.isTranscribingFile)
+
+                if coordinator.isTranscribingFile {
+                    ProgressView(value: coordinator.fileTranscriptionProgress ?? 0)
+                }
+
+                Text("Drop one audio or video file here, or choose it above. Transcription runs separately from live dictation and saves a .txt file without overwriting an earlier result.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(isDropTargeted ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.08),
+                                in: RoundedRectangle(cornerRadius: 8))
+                    .onDrop(of: [UTType.fileURL], isTargeted: $isDropTargeted) { providers in
+                        guard settings.dropTranscriptionEnabled, settings.isEnabled,
+                              let provider = providers.first else { return false }
+                        _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                            guard let url else { return }
+                            Task { @MainActor in coordinator.transcribeFile(url) }
+                        }
+                        return true
+                    }
+                    .disabled(!TalkifyRuntime.canEnable || !settings.isEnabled || !settings.dropTranscriptionEnabled)
+
+                if let status = coordinator.fileTranscriptionStatus {
+                    Text(status)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+            }
+
             Section("History") {
                 Toggle("Save dictation history", isOn: $settings.saveDictationHistory)
                     .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+                HStack {
+                    Text(settings.historyFolderPath ?? "Documents/Talkify")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    Spacer()
+                    Button("Choose Folder…") { chooseHistoryFolder() }
+                }
                 Button("Open History Folder") {
-                    let folder = TalkifyDictationHistoryStore.defaultFolderURL
+                    let folder = settings.resolvedHistoryFolderURL
                     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                     NSWorkspace.shared.open(folder)
                 }
@@ -132,10 +242,39 @@ struct TalkifySettingsView: View {
                     }
                 }
                 .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing || !settings.promptShapingEnabled)
+                HStack {
+                    Button("Edit Selected Prompt…") {
+                        editingPromptID = settings.selectedShapingPromptID
+                        isPromptEditorPresented = true
+                    }
+                    .disabled(settings.shapingPrompts.first { $0.id == settings.selectedShapingPromptID } == nil)
+                    Button("Add Prompt") {
+                        let prompt = TalkifyShapingPrompt(
+                            id: UUID().uuidString,
+                            name: "New Prompt",
+                            preInstruction: "",
+                            postInstruction: "",
+                            exampleInput: "",
+                            exampleOutput: ""
+                        )
+                        settings.shapingPrompts.append(prompt)
+                        settings.selectedShapingPromptID = prompt.id
+                        editingPromptID = prompt.id
+                        isPromptEditorPresented = true
+                    }
+                    Button("Restore Defaults") {
+                        settings.shapingPrompts = TalkifyShapingPrompt.defaults
+                        settings.selectedShapingPromptID = TalkifyShapingPrompt.defaults.first?.id ?? ""
+                    }
+                }
                 Text("Prompt Shaping uses Apple's on-device model. If the model is unavailable or a request times out, Talkify inserts the original transcript unchanged.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Section("Insights") {
+                TalkifyInsightsSettingsView()
             }
 
             Section("Read Aloud") {
@@ -177,6 +316,20 @@ struct TalkifySettingsView: View {
         }
         .formStyle(.grouped)
         .padding(20)
+        .sheet(isPresented: $isPromptEditorPresented) {
+            if let id = editingPromptID,
+               let index = settings.shapingPrompts.firstIndex(where: { $0.id == id }) {
+                TalkifyShapingPromptEditorView(
+                    prompt: $settings.shapingPrompts[index],
+                    onDelete: {
+                        settings.shapingPrompts.removeAll { $0.id == id }
+                        if settings.selectedShapingPromptID == id {
+                            settings.selectedShapingPromptID = settings.shapingPrompts.first?.id ?? ""
+                        }
+                    }
+                )
+            }
+        }
         .task {
             guard TalkifyRuntime.canEnable else {
                 settings.setEnabled(false)
@@ -187,10 +340,48 @@ struct TalkifySettingsView: View {
                 languages = await TalkifySpeechLanguageCatalog.available()
             }
         }
+        .onChange(of: settings.triggerKey) { _, key in
+            coordinator.updateTriggerKey(key)
+        }
         .onChange(of: settings.languageIdentifier) { _, _ in
             if settings.isEnabled {
                 Task { await coordinator.reloadLanguage() }
             }
         }
+
+    }
+
+    private func chooseHistoryFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        settings.historyFolderPath = url.path(percentEncoded: false)
+    }
+
+    private func chooseTranscriptFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        settings.transcriptFolderPath = url.path(percentEncoded: false)
+    }
+
+    private func chooseTranscriptionFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = TalkifyMediaFileTypes.openPanelTypes
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.prompt = "Transcribe"
+        panel.message = "Choose an audio or video file."
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        coordinator.transcribeFile(url)
     }
 }
