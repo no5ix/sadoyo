@@ -4,7 +4,7 @@
 import MetalKit
 import SwiftUI
 
-/// The animated silver motes that orbit the Edge Glow origin. This stays
+/// The animated palette-colored motes that orbit the Edge Glow origin. This stays
 /// inside the existing Notch view; it never creates or owns a window.
 struct TalkifyMetalParticleCloud: View {
     let progress: Float
