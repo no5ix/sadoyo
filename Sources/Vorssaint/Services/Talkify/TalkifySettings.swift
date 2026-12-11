@@ -29,6 +29,7 @@ final class TalkifySettings: ObservableObject {
         static let fileTranscriptionLanguageIdentifier = "talkify.fileTranscriptionLanguageIdentifier"
         static let soundsEnabled = "talkify.soundsEnabled"
         static let soundVolume = "talkify.soundVolume"
+        static let duckOtherAudio = "talkify.duckOtherAudioWhileDictating"
         static let hudShowsTranscript = "talkify.hudShowsTranscript"
         static let hudScale = "talkify.hudScale"
         static let hudPalette = "talkify.hudPalette"
@@ -164,6 +165,10 @@ final class TalkifySettings: ObservableObject {
         didSet { defaults.set(soundsEnabled, forKey: Key.soundsEnabled) }
     }
 
+    @Published var duckOtherAudioWhileDictating: Bool {
+        didSet { defaults.set(duckOtherAudioWhileDictating, forKey: Key.duckOtherAudio) }
+    }
+
     @Published var soundVolume: Double {
         didSet {
             let normalized = min(max(soundVolume, 0), 1)
@@ -265,8 +270,9 @@ final class TalkifySettings: ObservableObject {
         ) ?? .besideSource
         transcriptFolderPath = defaults.string(forKey: Key.transcriptFolderPath)
         fileTranscriptionLanguageIdentifier = defaults.string(forKey: Key.fileTranscriptionLanguageIdentifier)
-        soundsEnabled = defaults.bool(forKey: Key.soundsEnabled)
-        soundVolume = defaults.object(forKey: Key.soundVolume) as? Double ?? 0.7
+        soundsEnabled = defaults.object(forKey: Key.soundsEnabled) as? Bool ?? true
+        soundVolume = defaults.object(forKey: Key.soundVolume) as? Double ?? 0.5
+        duckOtherAudioWhileDictating = defaults.bool(forKey: Key.duckOtherAudio)
         hudShowsTranscript = defaults.object(forKey: Key.hudShowsTranscript) as? Bool ?? true
         hudScale = defaults.object(forKey: Key.hudScale) as? Double ?? 1.0
         hudPalette = TalkifyHUDPalette(rawValue: defaults.string(forKey: Key.hudPalette) ?? "") ?? .graphite
