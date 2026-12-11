@@ -82,6 +82,8 @@ struct TalkifyHUDSnapshot: Equatable {
     var committedText = ""
     var volatileText = ""
     var audioLevel: Double = 0
+    /// Rolling microphone envelope samples, newest at the right edge.
+    var audioHistory: [Double] = Array(repeating: 0, count: 56)
     var caption: String?
     var message: String?
     var transcriptURL: URL?
@@ -191,6 +193,7 @@ struct TalkifyHUDView: View {
                         TalkifyWaveformView(
                             style: waveformStyle,
                             level: Double(level),
+                            samples: snapshot.audioHistory,
                             color: palette.accentColor,
                             compact: visual == .compact
                         )
