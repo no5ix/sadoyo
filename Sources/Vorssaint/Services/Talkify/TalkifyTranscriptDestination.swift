@@ -14,8 +14,15 @@ enum TalkifyTranscriptDestination {
   /// The Settings pick. Its rawValue is stored in UserDefaults, so renaming a
   /// case silently resets the preference.
   enum Preference: String, CaseIterable {
-    case besideSource = "Beside the file"
-    case chosenFolder = "Chosen folder"
+    case besideSource
+    case chosenFolder
+
+    var title: String {
+      switch self {
+      case .besideSource: "Beside the file"
+      case .chosenFolder: "Chosen folder"
+      }
+    }
   }
 
   /// The filesystem questions this needs answered, injected so the resolution

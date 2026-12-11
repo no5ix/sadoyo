@@ -167,7 +167,7 @@ struct TalkifySettingsView: View {
 
                 Picker("Save transcripts to", selection: $settings.transcriptDestination) {
                     ForEach(TalkifyTranscriptDestination.Preference.allCases, id: \.self) { preference in
-                        Text(preference.rawValue).tag(preference)
+                        Text(preference.title).tag(preference)
                     }
                 }
                 .disabled(!TalkifyRuntime.canEnable || !settings.dropTranscriptionEnabled || coordinator.isTranscribingFile)
