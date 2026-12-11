@@ -167,7 +167,7 @@ final class TalkifyCoordinator: ObservableObject {
                 settings: settings,
                 isReadAloudSpeaking: { [weak readAloud] in readAloud?.isSpeaking ?? false },
                 stopReadAloud: { [weak readAloud] in readAloud?.stop() },
-                canBeginSession: { [weak self] in self?.isTranslating != true && self?.isTranscribingFile != true },
+                canBeginSession: { [weak self] in self?.isTranslating != true },
                 triggerReadAloud: { [weak self] in self?.toggleReadAloud() },
                 triggerTranslate: { [weak self] in
                     Task { @MainActor [weak self] in await self?.translateSelection() }
@@ -222,8 +222,8 @@ final class TalkifyCoordinator: ObservableObject {
             fileTranscriptionStatus = TalkifyAvailability.unavailableMessage
             return
         }
-        guard dictationController?.isDictating != true, !isTranslating, !isReadAloudSpeaking, !isTranscribingFile else {
-            fileTranscriptionStatus = "Finish the current Talkify operation before transcribing a file."
+        guard !isTranscribingFile else {
+            fileTranscriptionStatus = "A file is already being transcribed."
             return
         }
         hudPresenter?.showPersistentMessage("Transcribing \(url.lastPathComponent)")

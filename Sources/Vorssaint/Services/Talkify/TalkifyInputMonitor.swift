@@ -118,6 +118,7 @@ final class TalkifyInputMonitor {
     private var localMonitor: Any?
     private var bindings: [Binding] = []
     private var activeTrigger: TriggerSlot?
+    private var activeBinding: Binding?
     private var readAloudKey: TalkifyActionShortcut = .readAloudR
     private var translateKey: TalkifyActionShortcut = .translateT
 
@@ -128,18 +129,12 @@ final class TalkifyInputMonitor {
         readAloudKey: TalkifyActionShortcut = .readAloudR,
         translateKey: TalkifyActionShortcut = .translateT
     ) {
+        configureBindings(
+            triggerKey: triggerKey,
+            secondaryTriggerKey: secondaryTriggerKey,
+            translateTriggerKey: translateTriggerKey
+        )
         guard globalMonitor == nil, localMonitor == nil else { return }
-        var configured = [Binding(slot: .primary, key: triggerKey)]
-        if let secondaryTriggerKey {
-            configured.append(Binding(slot: .secondary, key: secondaryTriggerKey))
-        }
-        if let translateTriggerKey {
-            configured.append(Binding(slot: .translate, key: translateTriggerKey))
-        }
-        // Duplicate physical triggers are resolved deterministically: primary,
-        // then secondary, then translate. A disabled slot is never installed.
-        var seen = Set<TalkifyTriggerKey>()
-        bindings = configured.filter { seen.insert($0.key).inserted }
         self.readAloudKey = readAloudKey
         self.translateKey = translateKey
         let mask: NSEvent.EventTypeMask = [.flagsChanged, .keyDown, .keyUp]
@@ -160,14 +155,29 @@ final class TalkifyInputMonitor {
         readAloudKey: TalkifyActionShortcut,
         translateKey: TalkifyActionShortcut
     ) {
-        stop()
-        start(
+        configureBindings(
             triggerKey: triggerKey,
             secondaryTriggerKey: secondaryTriggerKey,
-            translateTriggerKey: translateTriggerKey,
-            readAloudKey: readAloudKey,
-            translateKey: translateKey
+            translateTriggerKey: translateTriggerKey
         )
+        self.readAloudKey = readAloudKey
+        self.translateKey = translateKey
+    }
+
+    private func configureBindings(
+        triggerKey: TalkifyTriggerKey,
+        secondaryTriggerKey: TalkifyTriggerKey?,
+        translateTriggerKey: TalkifyTriggerKey?
+    ) {
+        var configured = [Binding(slot: .primary, key: triggerKey)]
+        if let secondaryTriggerKey {
+            configured.append(Binding(slot: .secondary, key: secondaryTriggerKey))
+        }
+        if let translateTriggerKey {
+            configured.append(Binding(slot: .translate, key: translateTriggerKey))
+        }
+        var seen = Set<TalkifyTriggerKey>()
+        bindings = configured.filter { seen.insert($0.key).inserted }
     }
 
     func stop() {
@@ -177,6 +187,7 @@ final class TalkifyInputMonitor {
         localMonitor = nil
         if let activeTrigger {
             self.activeTrigger = nil
+            activeBinding = nil
             onEvent?(.triggerReleased(activeTrigger))
         }
         bindings = []
@@ -185,12 +196,14 @@ final class TalkifyInputMonitor {
     private func press(_ slot: TriggerSlot) {
         guard activeTrigger == nil else { return }
         activeTrigger = slot
+        activeBinding = binding(for: slot)
         onEvent?(.triggerPressed(slot))
     }
 
     private func release(_ slot: TriggerSlot) {
         guard activeTrigger == slot else { return }
         activeTrigger = nil
+        activeBinding = nil
         onEvent?(.triggerReleased(slot))
     }
 
@@ -202,7 +215,7 @@ final class TalkifyInputMonitor {
         switch event.type {
         case .flagsChanged:
             if let activeTrigger,
-               let active = binding(for: activeTrigger),
+               let active = activeBinding,
                active.key.modifier != nil,
                event.keyCode == active.key.keyCode,
                !active.key.isDown(event) {
@@ -240,7 +253,7 @@ final class TalkifyInputMonitor {
 
         case .keyUp:
             if let activeTrigger,
-               let active = binding(for: activeTrigger),
+               let active = activeBinding,
                active.key.modifier == nil,
                active.key.keyCode == event.keyCode {
                 release(activeTrigger)

@@ -343,7 +343,7 @@ final class TalkifyDirectDictationController {
                     let pair = TalkifyTranslationPair(source: sourceLocale.language, target: targetLanguage)
                     do {
                         guard await translationCoordinator.canTranslate(pair) else {
-                            throw TalkifyTranslationCoordinator.TranslationError.unavailable
+                            throw NSError(domain: "TalkifyTranslation", code: 1, userInfo: [NSLocalizedDescriptionKey: "The selected translation model is not ready."])
                         }
                         let translated = try await translationCoordinator.translate(spokenText, with: pair)
                         translatedText = translated
