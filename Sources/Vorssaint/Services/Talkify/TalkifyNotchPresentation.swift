@@ -30,6 +30,41 @@ enum TalkifyHUDPalette: String, CaseIterable, Identifiable {
     }
 }
 
+enum TalkifyVoiceVisualStyle: String, CaseIterable, Identifiable {
+    case waveform = "Waveform"
+    case edgeGlow = "Edge Glow"
+    case edgeGlowDraft = "Edge Glow + Draft"
+    case compact = "Compact"
+    case flyingGhost = "Flying Ghost"
+
+    var id: String { rawValue }
+    var usesEdgeGlow: Bool { self == .edgeGlow || self == .edgeGlowDraft || self == .flyingGhost }
+    var showsDraftWhileListening: Bool { self == .edgeGlowDraft || self == .compact || self == .flyingGhost }
+}
+
+enum TalkifyWaveformStyle: String, CaseIterable, Identifiable {
+    case article = "Article"
+    case silver = "Silver"
+    case capsules = "Capsules"
+    case chartLine = "Chart Line"
+    case chartArea = "Chart Area"
+    case dots = "Dots"
+    case curve = "Curve"
+    case filled = "Filled"
+    case siriWave = "Siri Wave"
+
+    var id: String { rawValue }
+}
+
+enum TalkifyLongDraftStyle: String, CaseIterable, Identifiable {
+    case tailOnly = "Tail Only"
+    case growDown = "Grow Down"
+    case shrinkToFit = "Shrink to Fit"
+
+    var id: String { rawValue }
+    var lineLimit: Int { self == .growDown ? 3 : 1 }
+}
+
 enum TalkifyHUDPhase: Equatable {
     case listening
     case latched
@@ -102,6 +137,9 @@ struct TalkifyHUDView: View {
                     onEvent: { TalkifyTranscriptOffer.shared.handle($0) }
                 )
             } else {
+                let visual = settings.voiceVisual
+                let showsDraft = settings.hudShowsTranscript && visual.showsDraftWhileListening
+                    && (visual != .flyingGhost || settings.flyingGhostShowsDraft)
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
@@ -118,24 +156,44 @@ struct TalkifyHUDView: View {
                                     .lineLimit(1)
                             }
                         }
-                        if settings.hudShowsTranscript, !snapshot.transcript.isEmpty {
+                        if showsDraft, !snapshot.transcript.isEmpty {
                             Text(snapshot.transcript)
                                 .font(.system(size: 10 * scale))
-                                .foregroundStyle(.white.opacity(0.88))
-                                .lineLimit(2)
+                                .foregroundStyle(.white.opacity(0.9))
+                                .lineLimit(settings.longDraftStyle.lineLimit)
+                                .minimumScaleFactor(settings.longDraftStyle == .shrinkToFit ? 0.72 : 1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .shadow(color: visual == .flyingGhost ? settings.hudPalette.accentColor.opacity(0.35) : .clear, radius: 5)
                         }
                     }
                     Spacer(minLength: 4)
-                    HStack(alignment: .center, spacing: 3) {
-                        ForEach(0..<9, id: \.self) { index in
-                            let distance = abs(CGFloat(index) - 4) / 4
-                            Capsule()
-                                .fill(settings.hudPalette.accentColor.opacity(0.95))
-                                .frame(width: 3 * scale, height: max(3 * scale, 5 * scale + level * (17 * scale * (1 - distance * 0.55))))
+                    if visual.usesEdgeGlow {
+                        Capsule()
+                            .fill(LinearGradient(
+                                colors: [settings.hudPalette.accentColor.opacity(0.25), settings.hudPalette.accentColor, .white.opacity(0.9), settings.hudPalette.accentColor.opacity(0.25)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ))
+                            .frame(width: 42 * scale, height: max(3 * scale, 3 * scale + level * 7 * scale))
+                            .shadow(color: settings.hudPalette.accentColor.opacity(0.75), radius: 7 * scale)
+                    } else {
+                        let barCount = settings.waveformStyle == .siriWave ? 13 : (settings.waveformStyle == .dots ? 11 : 9)
+                        HStack(alignment: .center, spacing: 3) {
+                            ForEach(0..<barCount, id: \.self) { index in
+                                let distance = abs(CGFloat(index) - CGFloat(barCount - 1) / 2) / max(CGFloat(barCount - 1) / 2, 1)
+                                let height = max(3 * scale, 5 * scale + level * (17 * scale * (1 - distance * 0.55)))
+                                if settings.waveformStyle == .dots {
+                                    Circle()
+                                        .fill(settings.hudPalette.accentColor.opacity(0.95))
+                                        .frame(width: max(3 * scale, height * 0.42), height: max(3 * scale, height * 0.42))
+                                } else {
+                                    Capsule()
+                                        .fill(settings.hudPalette.accentColor.opacity(settings.waveformStyle == .silver ? 0.72 : 0.95))
+                                        .frame(width: settings.waveformStyle == .filled ? 4 * scale : 3 * scale, height: height)
+                                }
+                            }
                         }
-                    }
-                    .frame(height: 22)
+                        .frame(height: 22)
                     .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 18)
