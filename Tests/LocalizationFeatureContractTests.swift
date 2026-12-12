@@ -426,6 +426,18 @@ enum LocalizationFeatureContractTests {
                                      encoding: .utf8)) ?? ""
             return organizerFolderPromptKeys.allSatisfy(value.contains)
         }, "every localization explains custom organizer folder access")
+        // Dictation and dropped-file transcription ask for speech recognition;
+        // macOS terminates the app at that request unless the usage string
+        // ships, so the key belongs in the plist and in every localization.
+        let speechPrompt = infoPlist?["NSSpeechRecognitionUsageDescription"] as? String ?? ""
+        suite.expect(!speechPrompt.isEmpty
+                         && !speechPrompt.contains("Vorssaint"),
+                     "Info.plist ships a speech recognition usage description")
+        suite.expect(localizedInfoPlists.allSatisfy { folder in
+            let value = (try? String(contentsOfFile: "Resources/\(folder)/InfoPlist.strings",
+                                     encoding: .utf8)) ?? ""
+            return value.contains("NSSpeechRecognitionUsageDescription")
+        }, "every localization translates the speech recognition prompt")
         // What the bundle says it speaks and what it ships have to be the same
         // list: a language declared without its folder makes the system offer
         // the app in it and then show every permission prompt in English.

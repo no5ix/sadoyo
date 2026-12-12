@@ -10,6 +10,9 @@
 /* macOS Microphone permission prompt. */
 "NSMicrophoneUsageDescription" = "Sadoyo nahráva váš mikrofón len vtedy, keď ho zapnete pre nahrávanie obrazovky. Zvuk ostáva na vašom Macu, pokiaľ sa nerozhodnete vytvoriť dočasný odkaz.";
 
+/* macOS Speech Recognition permission prompt. */
+"NSSpeechRecognitionUsageDescription" = "Sadoyo používa rozpoznávanie reči na prepisovanie nazdikovanej reči a media súborov, ktoré pustíš, aby diktovanie a preklad premienia reč na text.";
+
 /* macOS Camera permission prompt. */
 "NSCameraUsageDescription" = "Sadoyo zobrazuje vašu kameru len v okne náhľadu, ktoré otvoríte, aby ste pred hovorom videli, ako vyzeráte. Nič sa nenahráva a nič neopustí váš Mac.";
 

@@ -10,6 +10,9 @@
 /* macOS Microphone permission prompt. */
 "NSMicrophoneUsageDescription" = "Sadoyo, mikrofonunuzu yalnızca ekran kaydı için açtığınızda kaydeder. Geçici bir bağlantı oluşturmadığınız sürece ses Mac'inizde kalır.";
 
+/* macOS Speech Recognition permission prompt. */
+"NSSpeechRecognitionUsageDescription" = "Sadoyo, dikte ve çevirinin konuşmayı metne dönüştürebilmesi için diktirdiğin konuşmayı ve bıraktığın medya dosyalarını yazıya çevirmek için ses tanıma kullanır.";
+
 /* macOS Camera permission prompt. */
 "NSCameraUsageDescription" = "Sadoyo, kameranızı yalnızca açtığınız önizleme penceresinde gösterir; böylece aramadan önce nasıl göründüğünüzü kontrol edebilirsiniz. Hiçbir şey kaydedilmez veya Mac'inizden çıkmaz.";
 
