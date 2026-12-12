@@ -533,7 +533,7 @@ final class TalkifyDirectDictationController {
         snapshot.flyingGhostShowsDraft = settings.flyingGhostShowsDraft
         snapshot.hudClearsMenuBar = settings.hudClearsMenuBar
         snapshot.revealStyle = settings.revealStyle
-        guard NotchService.shared.acquireTalkifyPresentation(sessionID: sessionID) else {
+        guard NotchService.shared.acquireTalkifyPresentation(sessionID: sessionID, on: target?.displayID) else {
             send(.recognitionFailed(wasCancelled: false))
             return
         }
