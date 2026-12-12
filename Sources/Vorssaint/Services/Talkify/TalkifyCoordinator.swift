@@ -161,14 +161,9 @@ final class TalkifyCoordinator: ObservableObject {
                 await service.shutDown()
                 return
             }
-            try await service.prewarm(locale: locale)
-            if let secondaryLocale {
-                try await service.prewarm(locale: secondaryLocale)
-            }
-            guard generation == lifecycleGeneration else {
-                await service.shutDown()
-                return
-            }
+            // Keep the selected locales eligible for reservation, but do not
+            // prepare analyzers while Talkify is idle. Speech models are loaded
+            // on the first dictation and released with that analyzer afterward.
             await service.retainOnly(locales: [locale] + (secondaryLocale.map { [$0] } ?? []))
             guard generation == lifecycleGeneration else {
                 await service.shutDown()
