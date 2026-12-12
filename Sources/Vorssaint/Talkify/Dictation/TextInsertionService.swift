@@ -27,7 +27,7 @@ final class TalkifyTextInsertionService {
   /// use is accepted only to keep promised-data resolution from blocking the
   /// main actor. The serial queue and read lease prevent same-instance overlap.
   let clipboardReaderQueue = DispatchQueue(
-    label: "com.tgomareli.Talkify.clipboard-snapshot",
+    label: "com.vorssaint.utils.talkify.clipboard-snapshot",
     qos: .userInitiated
   )
 

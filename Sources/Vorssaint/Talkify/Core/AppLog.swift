@@ -5,6 +5,7 @@
 // Copyright (c) 2026 Tornike Gomareli, MIT-licensed. Types are prefixed
 // with "Talkify" and adapted to Sadoyo's lifecycle; see
 // docs/talkify-attribution.md for the license text and the adaptations.
+import Foundation
 import os
 
 /// Where the app says what it is doing.
@@ -26,7 +27,10 @@ import os
 /// public, and anything derived from what was said is left redacted or simply
 /// not logged. A length is fine; the text of that length is not.
 enum TalkifyLog {
-  private static let subsystem = "com.tgomareli.Talkify"
+  /// The bundle the app is running as: Sadoyo owns its log domain, and the
+  /// Developer variant is answered in the Developer domain. The categories are
+  /// the feature's own, so a query for this feature's rows is unchanged.
+  private static let subsystem = Bundle.main.bundleIdentifier ?? "com.sadoyo.app"
 
   /// Sessions beginning and ending, and how they ended.
   static let session = Logger(subsystem: subsystem, category: "session")

@@ -16,8 +16,8 @@ import Foundation
 /// a record. The folder is user-visible on purpose — history the user asked
 /// for belongs where the user can read, search, and delete it in Finder.
 actor TalkifyDictationHistoryStore {
-  /// `~/Documents/Talkify/`: user-visible and user-related, unlike the
-  /// Application Support folder Insights uses for data only Talkify reads.
+  /// `~/Documents/Sadoyo/Dictation/`: user-visible and user-related, unlike
+  /// the Application Support folder Insights uses for data only the feature reads.
   static var defaultFolderURL: URL {
     // Sadoyo writes into a folder of its own. The path is user-visible, and a
     // folder named for a different app in the user's Documents is not

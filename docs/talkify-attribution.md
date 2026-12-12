@@ -52,6 +52,20 @@ Sadoyo is the sole owner of:
   itself remains a macOS 14 app: the macOS 26 APIs live behind one gated runtime type
   and availability checks, never in Sadoyo's own code paths.
 
+## Identifiers
+
+The feature's preference keys keep Talkify's names, so a setup built upstream is
+the setup Sadoyo reads. Its process-wide identifiers are Sadoyo's, because those
+are visible in the running system and belong to the app that owns it:
+
+- OS Log: the subsystem is the bundle the app is running as
+  (`Bundle.main.bundleIdentifier`), with the feature's own categories.
+- Dispatch queue labels: `com.vorssaint.utils.talkify.*`, the prefix every other
+  Sadoyo queue uses.
+- On-disk folders: `~/Documents/Sadoyo/Dictation` for the history, and `Sadoyo/
+  Dictation` under the temporary directory for staged transcripts. No folder named
+  for the upstream app is created in the user's home.
+
 ## Behaviour deliberately not ported
 
 - Talkify's status item and menu bar extra: Sadoyo has one menu bar presence.
