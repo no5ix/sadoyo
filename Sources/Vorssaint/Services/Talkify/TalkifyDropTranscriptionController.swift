@@ -66,8 +66,8 @@ final class TalkifyDropTranscriptionController: ObservableObject {
             } catch is CancellationError {
                 controller.statusMessage = "Transcription cancelled."
             } catch {
-                if self?.generation == requestID {
-                    self?.statusMessage = "Transcription failed: \(error.localizedDescription)"
+                if controller.generation == requestID {
+                    controller.statusMessage = "Transcription failed: \(error.localizedDescription)"
                 }
             }
             controller.isRunning = false
