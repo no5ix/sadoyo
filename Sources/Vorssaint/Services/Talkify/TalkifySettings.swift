@@ -307,10 +307,12 @@ final class TalkifySettings: ObservableObject {
         // This SADOYO integration intentionally ships only the appearance
         // variant used by this setup: Edge Glow + Draft with Intelligence.
         // Normalize older or unsupported appearance preferences on load.
-        hudPalette = .intelligence
-        voiceVisual = .edgeGlowDraft
-        defaults.set(hudPalette.rawValue, forKey: Key.hudPalette)
-        defaults.set(voiceVisual.rawValue, forKey: Key.voiceVisual)
+        let selectedHUDPalette: TalkifyHUDPalette = .intelligence
+        let selectedVoiceVisual: TalkifyVoiceVisualStyle = .edgeGlowDraft
+        hudPalette = selectedHUDPalette
+        voiceVisual = selectedVoiceVisual
+        defaults.set(selectedHUDPalette.rawValue, forKey: Key.hudPalette)
+        defaults.set(selectedVoiceVisual.rawValue, forKey: Key.voiceVisual)
         waveformStyle = TalkifyWaveformStyle(rawValue: defaults.string(forKey: Key.waveformStyle) ?? "") ?? .chartLine
         longDraftStyle = TalkifyLongDraftStyle(rawValue: defaults.string(forKey: Key.longDraftStyle) ?? "") ?? .growDown
         flyingGhostShowsDraft = defaults.object(forKey: Key.flyingGhostShowsDraft) as? Bool ?? true
