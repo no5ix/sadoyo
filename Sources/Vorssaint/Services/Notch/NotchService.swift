@@ -4945,6 +4945,12 @@ final class NotchService: ObservableObject {
         NSScreen.screensHaveSeparateSpaces || NSScreen.withMenuBar?.frame == geometry.screen
     }
 
+    /// Re-evaluates menu-bar clearance when Talkify's appearance preference changes.
+    func refreshTalkifyMenuBarAppearance() {
+        syncMenuSpaceMonitoring()
+        refreshPresentation(animated: false)
+    }
+
     private func syncMenuSpaceMonitoring() {
         guard !hiddenInFullscreen else { stopMenuSpaceMonitoring(); return }
         // The explicit cover-menus choice also keeps a simulated island at
