@@ -183,6 +183,8 @@ enum TalkifyIslandStringsTests {
                                     name: "talkify-island/\(language.rawValue)", suite: suite)
             LocalizationTests.check(TalkifyPermissionStrings.text(language), against: TalkifyPermissionStrings.enUS,
                                     name: "talkify-permissions/\(language.rawValue)", suite: suite)
+            LocalizationTests.check(TalkifySettingsStrings.text(language), against: TalkifySettingsStrings.enUS,
+                                    name: "talkify-settings/\(language.rawValue)", suite: suite)
         }
         // The shaping caption's slot is the whole caption's point: the app's
         // contract compares argument identities, so a translation that dropped
