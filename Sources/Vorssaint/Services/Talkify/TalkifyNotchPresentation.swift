@@ -220,7 +220,11 @@ struct TalkifyHUDView: View {
             || snapshot.phase == .transcribing
             || snapshot.phase == .finalizing
             || snapshot.phase == .shaping
-        let keepsDraftStage = isLivePhase && voiceVisual.showsDraftWhileListening
+        let flyingGhostShowsDraft = snapshot.flyingGhostShowsDraft ?? settings.flyingGhostShowsDraft
+        let showsDraftStage = voiceVisual == .flyingGhost
+            ? flyingGhostShowsDraft
+            : voiceVisual.showsDraftWhileListening
+        let keepsDraftStage = isLivePhase && showsDraftStage
 
         Group {
             if snapshot.phase == .transcriptReady,
@@ -292,10 +296,51 @@ struct TalkifyHUDView: View {
                     level: level,
                     sessionID: snapshot.sessionID
                 )
-                // Edge Glow + Draft wraps the complete expanded island,
-                // including the live-word stage below the physical housing.
                 .frame(height: keepsDraftStage ? housingHeight + 40 : housingHeight)
             }
         }
+        .overlay(alignment: .topLeading) {
+            if usesLiveEffects && isLivePhase && voiceVisual == .flyingGhost {
+                TalkifyFlyingGhostVisual(
+                    palette: palette,
+                    level: level,
+                    showsDraft: flyingGhostShowsDraft
+                )
+                .frame(width: 38, height: 38)
+                .padding(.leading, 18)
+                .padding(.top, max(4, housingHeight - 38))
+            }
+        }
+    }
+}
+
+
+/// Lightweight SwiftUI adaptation of Talkify's Flying Ghost. It deliberately
+/// uses a small symbol and a single breathing animation rather than the
+/// original multi-pass Metal particle mesh, keeping the shared Notch surface
+/// inexpensive while preserving the ghost's recognizable behavior.
+private struct TalkifyFlyingGhostVisual: View {
+    let palette: TalkifyHUDPalette
+    let level: Double
+    let showsDraft: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
+            let phase = timeline.date.timeIntervalSinceReferenceDate * 2.2
+            let bob = sin(phase) * 2.2
+            Image(systemName: "ghost.fill")
+                .font(.system(size: 23, weight: .medium))
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(
+                    palette.ghostColors.first ?? .white,
+                    (palette.ghostColors.dropFirst().first ?? .purple).opacity(0.72)
+                )
+                .shadow(color: (palette.ghostColors.first ?? .white).opacity(0.55 + level * 0.25), radius: 7 + level * 3)
+                .offset(y: bob)
+                .scaleEffect(1 + min(max(level, 0), 1) * 0.08)
+                .opacity(showsDraft ? 1 : 0.9)
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 }
