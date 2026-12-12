@@ -17,6 +17,7 @@ struct TalkifySettingsView: View {
     @State private var isPromptEditorPresented = false
     @State private var isDropTargeted = false
     @State private var previewSessionID = UUID()
+    @StateObject private var previewLiveState = TalkifyHUDLiveState(audioLevel: 0.42)
     @State private var personalVoiceStatus: String?
     @State private var isConfirmingHistoryClear = false
     @State private var historyActionError: String?
@@ -137,7 +138,7 @@ struct TalkifySettingsView: View {
 
             Section("Appearance") {
                 GroupBox("Live preview") {
-                    TalkifyHUDView(snapshot: previewSnapshot, housingHeight: 52)
+                    TalkifyHUDView(snapshot: previewSnapshot, liveState: previewLiveState, housingHeight: 52)
                         .frame(height: 92)
                         .background(Color.black, in: RoundedRectangle(cornerRadius: 14))
                         .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -556,7 +557,6 @@ struct TalkifySettingsView: View {
             phase: .listening,
             committedText: "Your words appear here as you speak."
         )
-        snapshot.audioLevel = 0.42
         return snapshot
     }
 
