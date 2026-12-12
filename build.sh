@@ -449,6 +449,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Clipboard/ClipboardHistoryWrite.swift
         Sources/Vorssaint/Services/Clipboard/SuxClipboardHistoryModel.swift
         Sources/Vorssaint/Services/Clipboard/SuxClipboardHistoryViewModel.swift
+        Sources/Vorssaint/Services/Clipboard/SuxClipboardPanelReveal.swift
         Sources/Vorssaint/Services/Clipboard/SuxClipboardKeyboardRouter.swift
         Sources/Vorssaint/Services/Audio/AirPlayRouteManager.swift
         Sources/Vorssaint/Services/Audio/MixerRoutingSupport.swift

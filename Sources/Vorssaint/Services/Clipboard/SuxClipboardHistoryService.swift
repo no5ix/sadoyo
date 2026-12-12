@@ -57,6 +57,13 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
     private var localClickMonitor: Any?
     private var keyMonitor: Any?
     private var closeWorkItem: DispatchWorkItem?
+    /// The reveal order of the panel's window, and the opening it belongs to.
+    private var panelReveal = SuxClipboardPanelReveal()
+    /// How long a committed surface may stay unacknowledged before the window is
+    /// raised anyway, so a panel whose commit never answers is never invisible.
+    private static let panelSurfaceFallbackDelay: TimeInterval = 0.2
+    /// The window's own raise, kept shorter than the shell's enter fade.
+    private static let panelSurfaceRaiseDuration: TimeInterval = 0.12
     private var panelDragOffset: NSPoint?
     private var pasteGeneration = 0
     private var captureInFlight = false
@@ -112,11 +119,12 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         startCapture()
         createPanelIfNeeded()
         guard let panel, let hostingController else { return }
-        // Keep the first backing-store frame out of sight. On the first
-        // opening, AppKit can briefly expose the hosting view's initial,
-        // partially laid-out surface while the pointer is already inside the
-        // panel's eventual frame. Prepare the SwiftUI hierarchy before the
-        // window server is allowed to show it.
+        // Order the window in hidden, not half drawn. The window is clear and
+        // carries its own shadow, so every frame the window server commits
+        // before the SwiftUI shell has drawn is a small transparent window with
+        // a shadow - the flash of the first opening, worst when the pointer is
+        // already inside the frame the panel is about to take.
+        // `commitPanelSurface` raises the window once its surface is committed.
         panel.alphaValue = 0
         positionPanel(panel)
         // Every opening is a fresh look at the whole list: no filter, no
@@ -124,14 +132,60 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         // top. The view model owns that reset, so no stale state survives a
         // window that is ordered out rather than destroyed.
         model.present(entries: entries, pins: pins)
+        let revealToken = panelReveal.begin()
         hostingController.view.layoutSubtreeIfNeeded()
         panel.contentView?.layoutSubtreeIfNeeded()
-        panel.displayIfNeeded()
         panel.orderFrontRegardless()
         panel.makeKey()
-        panel.alphaValue = 1
         installDismissMonitors(for: panel)
         focusSearchField()
+        commitPanelSurface(panel, token: revealToken)
+    }
+
+    /// Lay the panel out, then raise its window once the hosting view has
+    /// committed a drawn surface.
+    ///
+    /// The `alphaValue = 0` / `alphaValue = 1` pair used to sit on both sides of
+    /// `orderFrontRegardless` in this one turn of the run loop. AppKit coalesces
+    /// them into a single transaction, the window server only ever sees alpha 1,
+    /// and the frames the shell has not drawn yet go out anyway: a clear window
+    /// with its shadow, for as long as the shell takes to fade in. The
+    /// transaction's completion block runs after the commit that draws the
+    /// hosting view has reached the window server, so the raise starts behind
+    /// the first complete frame. The fallback covers a commit that never
+    /// answers - a display going away, a Space that stays hidden - because a
+    /// panel nobody raises is a panel that never appears.
+    private func commitPanelSurface(_ panel: NSPanel, token: SuxClipboardPanelReveal.Token) {
+        hostingController?.view.layoutSubtreeIfNeeded()
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self, weak panel] in
+            // The commit's own turn draws the shell's first frame; the raise
+            // belongs to the turn after it.
+            DispatchQueue.main.async { self?.raisePanel(panel, token: token) }
+        }
+        panel.displayIfNeeded()
+        CATransaction.commit()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.panelSurfaceFallbackDelay) { [weak self, weak panel] in
+            self?.raisePanel(panel, token: token)
+        }
+    }
+
+    /// Raise one opening's window, once, and only while that opening is the
+    /// current one. A commit or a fallback answering an opening that has closed
+    /// or been replaced by a newer opening does nothing.
+    private func raisePanel(_ panel: NSPanel?, token: SuxClipboardPanelReveal.Token) {
+        guard panelReveal.claim(token), let panel, panel.isVisible else { return }
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            panel.alphaValue = 1
+            return
+        }
+        // A fade is not motion, and Reduce Motion is already served by the
+        // direct path above: this only hides the frames the shell has not drawn.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Self.panelSurfaceRaiseDuration
+            context.allowsImplicitAnimation = true
+            panel.animator().alphaValue = 1
+        }
     }
 
     func hidePanel() { closePanel() }
@@ -313,6 +367,13 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
     }
 
     private func closePanel(animated: Bool = true) {
+        // A surface commit or a fallback scheduled for the opening that is
+        // closing must not raise a panel on its way out.
+        panelReveal.cancel()
+        // A raise that is still in flight is not part of a leave: bring the
+        // window back to full alpha so leaving is the shell's own fade, not a
+        // second fade of a half-raised window.
+        if let panel, panel.alphaValue < 1 { panel.alphaValue = 1 }
         removeDismissMonitors()
         targetApplication = nil
         model.resetForClose()
