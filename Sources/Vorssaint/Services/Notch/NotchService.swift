@@ -143,6 +143,7 @@ final class NotchService: ObservableObject {
     /// Session identity prevents delayed work from an older dictation from
     /// replacing or dismissing a newer session.
     @Published private(set) var talkifyPresentation: TalkifyHUDSnapshot?
+    let talkifyLiveState = TalkifyHUDLiveState()
     private var talkifyPresentationSessionID: UUID?
 
     @Published private(set) var geometry = NotchGeometry(
@@ -3626,6 +3627,7 @@ final class NotchService: ObservableObject {
             return false
         }
         talkifyPresentationSessionID = sessionID
+        talkifyLiveState.audioLevel = 0
         talkifyPresentation = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
         refreshPresentation()
         return true
@@ -3645,9 +3647,7 @@ final class NotchService: ObservableObject {
     func updateTalkifyAudioLevel(sessionID: UUID, level: Double) {
         guard talkifyPresentationSessionID == sessionID,
               var snapshot = talkifyPresentation else { return }
-        let normalized = min(max(level, 0), 1)
-        snapshot.audioLevel = normalized
-        talkifyPresentation = snapshot
+        talkifyLiveState.audioLevel = min(max(level, 0), 1)
     }
 
     /// Releases only the matching Talkify session. A stale completion cannot
@@ -3655,6 +3655,7 @@ final class NotchService: ObservableObject {
     func releaseTalkifyPresentation(sessionID: UUID) {
         guard talkifyPresentationSessionID == sessionID else { return }
         talkifyPresentationSessionID = nil
+        talkifyLiveState.audioLevel = 0
         talkifyPresentation = nil
         refreshPresentation()
     }
