@@ -299,15 +299,84 @@ struct TalkifyHUDView: View {
             }
         }
         .overlay(alignment: .top) {
-            if usesLiveEffects && isLivePhase && voiceVisual.usesEdgeGlow {
-                TalkifyNotchEdgeGlowOverlay(
-                    palette: palette,
-                    level: level,
-                    sessionID: snapshot.sessionID
-                )
-                .frame(height: keepsDraftStage ? housingHeight + 40 : housingHeight)
+            if isLivePhase {
+                if usesLiveEffects && voiceVisual.usesEdgeGlow {
+                    TalkifyNotchEdgeGlowOverlay(
+                        palette: palette,
+                        level: level,
+                        sessionID: snapshot.sessionID
+                    )
+                    .frame(height: keepsDraftStage ? housingHeight + 40 : housingHeight)
+                } else if !usesLiveEffects {
+                    TalkifyHUDPreviewVisual(
+                        voiceVisual: voiceVisual,
+                        waveformStyle: snapshot.waveformStyle ?? settings.waveformStyle,
+                        palette: palette,
+                        level: level
+                    )
+                    .frame(height: keepsDraftStage ? housingHeight + 40 : housingHeight)
+                }
             }
         }
         .transition((snapshot.revealStyle ?? settings.revealStyle).transition)
+    }
+}
+
+/// A lightweight, shader-free rendering of the selected listening visual for
+/// Settings. It updates with the same palette and style as the live HUD without
+/// warming Metal shaders or starting the live animation timeline.
+private struct TalkifyHUDPreviewVisual: View {
+    let voiceVisual: TalkifyVoiceVisualStyle
+    let waveformStyle: TalkifyWaveformStyle
+    let palette: TalkifyHUDPalette
+    let level: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            switch voiceVisual {
+            case .waveform:
+                Canvas { context, size in
+                    let count = 42
+                    let step = size.width / CGFloat(count)
+                    let amplitude = CGFloat(min(max(level, 0.12), 1))
+                    for index in 0..<count {
+                        let phase = CGFloat(index) * 0.63
+                        let variation = 0.22 + 0.78 * abs(sin(phase))
+                        let height = max(3, size.height * 0.38 * amplitude * variation)
+                        let rect = CGRect(
+                            x: CGFloat(index) * step + step * 0.34,
+                            y: size.midY - height / 2,
+                            width: max(1.5, step * 0.32),
+                            height: height
+                        )
+                        context.fill(
+                            Path(roundedRect: rect, cornerRadius: step * 0.16),
+                            with: .color(palette.glowColors[index % palette.glowColors.count])
+                        )
+                    }
+                }
+            case .compact:
+                HStack(spacing: 3) {
+                    ForEach(0..<7, id: \\.self) { index in
+                        Capsule()
+                            .fill(palette.accentColor.opacity(0.9))
+                            .frame(width: 3, height: 5 + CGFloat((index * 7) % 5) * 3)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .edgeGlow, .edgeGlowDraft, .flyingGhost:
+                let gradient = AngularGradient(colors: palette.glowColors, center: .center)
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(gradient, lineWidth: 3)
+                    .shadow(color: palette.accentColor.opacity(0.85), radius: 7)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(gradient, lineWidth: 1)
+                            .blur(radius: 5)
+                    }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
