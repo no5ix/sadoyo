@@ -15,8 +15,8 @@ final class TalkifyTranscriptOffer {
     private var timer: Task<Void, Never>?
     private var isDragging = false
 
-    init(settings: TalkifySettings = .shared) {
-        self.settings = settings
+    init(settings: TalkifySettings? = nil) {
+        self.settings = settings ?? .shared
     }
 
     func present(_ staged: TalkifyStagedTranscript, text: String, wordCount: Int, duration: TimeInterval) {
