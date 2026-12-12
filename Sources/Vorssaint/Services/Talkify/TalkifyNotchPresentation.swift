@@ -249,22 +249,22 @@ struct TalkifyHUDView: View {
                     }
 
                     if keepsDraftStage {
-                        Group {
-                            if showsTranscript {
-                                TalkifyRecentDraftText(
-                                    committed: snapshot.committedText,
-                                    volatile: snapshot.volatileText,
-                                    scale: scale
-                                )
-                                .frame(maxWidth: .infinity)
-                            } else {
-                                Color.clear
-                            }
-                        }
-                        .frame(height: 40)
+                        // The recent words overlay the combined housing and
+                        // draft stage, as they do in Talkify's original HUD.
+                        Color.clear.frame(height: 40)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .overlay {
+                    if keepsDraftStage && showsTranscript {
+                        TalkifyRecentDraftText(
+                            committed: snapshot.committedText,
+                            volatile: snapshot.volatileText,
+                            scale: scale
+                        )
+                        .padding(.horizontal, 24 * scale)
+                    }
+                }
                 .foregroundStyle(.white)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel([snapshot.title, snapshot.caption, snapshot.transcript]
