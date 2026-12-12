@@ -335,6 +335,9 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
             // screen in the resting shape, flushed ahead of the resize, or
             // ahead of the surface drawn beneath it. A fade is not motion.
             canvas.transitionContent(.reveal, shapeSnaps: true)
+        } else if transitionContent == .none && canvas.departsContent {
+            // An unrelated, non-animated refresh must not restore content
+            // halfway through a coordinated departure.
         } else { canvas.restoreContent() }
         guard changesFrame else { configureQuickAccess(); return }
         // An ordered-out panel still has its last expanded shape. Start the
