@@ -149,13 +149,11 @@ final class TalkifyCoordinator: ObservableObject {
             }
         }
         do {
-            let locale = try await service.resolveLocale(identifier: settings.languageIdentifier)
-            let secondaryLocale: Locale?
-            if let secondaryIdentifier = settings.secondaryLanguageIdentifier {
-                secondaryLocale = try await service.resolveLocale(identifier: secondaryIdentifier)
-            } else {
-                secondaryLocale = nil
-            }
+            // Keep startup independent of Speech framework model discovery.
+            // The selected identifiers are validated/resolved by the recognition
+            // service when the first dictation actually begins.
+            let locale = Locale(identifier: settings.languageIdentifier ?? Locale.current.identifier)
+            let secondaryLocale = settings.secondaryLanguageIdentifier.map(Locale.init(identifier:))
             guard generation == lifecycleGeneration else {
                 await service.shutDown()
                 return
