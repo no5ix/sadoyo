@@ -47,20 +47,14 @@ struct TalkifyRecentDraftWindow: Equatable {
             visibleTokens = [VisibleToken(id: 0, text: joined)]
         } else {
             visibleTokens = (firstVisible..<tokens.count).map { index in
+                let sliceStart = index == firstVisible ? start : tokens[index].lowerBound
                 let sliceEnd = index + 1 < tokens.count ? tokens[index + 1].lowerBound : joined.endIndex
-                return VisibleToken(id: index, text: String(joined[startForToken(index, tokens: tokens, fallback: start)..<sliceEnd]))
+                return VisibleToken(id: index, text: String(joined[sliceStart..<sliceEnd]))
             }
         }
         evictionOffset = joined.distance(from: joined.startIndex, to: start)
     }
 
-    private func startForToken(
-        _ index: Int,
-        tokens: [Range<String.Index>],
-        fallback: String.Index
-    ) -> String.Index {
-        index == max(0, tokens.count - Self.wordLimit) ? fallback : tokens[index].lowerBound
-    }
 }
 
 /// Places words at their ideal widths. Overflow clips the oldest words as one
