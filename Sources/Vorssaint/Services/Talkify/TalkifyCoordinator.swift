@@ -163,9 +163,9 @@ final class TalkifyCoordinator: ObservableObject {
                 await service.shutDown()
                 return
             }
-            // Resolve and reserve the selected locales only. Building a
-            // SpeechTranscriber/Analyzer can load substantial system resources,
-            // so the recognition service creates them on the first key press.
+            // Keep the selected locales bound without reserving speech assets.
+            // Building a SpeechTranscriber/Analyzer can load substantial system
+            // resources, so the recognition service creates them on first use.
             await service.retainOnly(locales: [locale] + (secondaryLocale.map { [$0] } ?? []))
             guard generation == lifecycleGeneration else {
                 await service.shutDown()
