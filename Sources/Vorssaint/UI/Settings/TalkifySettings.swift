@@ -109,7 +109,7 @@ struct TalkifySettingsView: View {
                                   title: text.keyDictation,
                                   caption: text.keyDictationCaption,
                                   holdTrigger: true,
-                                  defaultBinding: .fnTrigger)
+                                  defaultBinding: .rightCommandTrigger)
             if settings.isSecondLanguageEnabled {
                 TalkifyKeyRecorderRow(role: .secondLanguage,
                                       title: text.secondLanguage,
@@ -128,7 +128,7 @@ struct TalkifySettingsView: View {
                                   title: text.keyReadAloud,
                                   caption: text.readAloudCaption,
                                   holdTrigger: false,
-                                  defaultBinding: .optionEscape)
+                                  defaultBinding: nil)
             if !permissions.accessibility {
                 Text(text.permissionSection)
                     .font(.caption)
@@ -582,13 +582,16 @@ private struct TalkifyKeyRecorderRow: View {
     /// A held trigger (fn, right ⌥) may be recorded as modifiers alone; Read
     /// Aloud fires from a key press and needs a combination.
     let holdTrigger: Bool
-    let defaultBinding: TalkifyKeyBinding
+    /// The binding the Reset button restores. Nil means the role has no
+    /// default — Read Aloud ships without a key, and resetting it removes the
+    /// recorded one.
+    let defaultBinding: TalkifyKeyBinding?
     @State private var note: String?
     @State private var isRecording = false
 
     private var settings: TalkifySettings { TalkifyCoordinator.shared.settings }
     private var text: TalkifySettingsStrings { TalkifySettingsStrings.text(l10n.language) }
-    private var binding: TalkifyKeyBinding { settings.binding(for: role) }
+    private var binding: TalkifyKeyBinding? { settings.binding(for: role) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -604,7 +607,7 @@ private struct TalkifyKeyRecorderRow: View {
                                            isEnabled: true,
                                            waitingTitle: l10n.s.shortcutPressKeys,
                                            requiresModifier: !holdTrigger,
-                                           emptyTitle: binding.label,
+                                           emptyTitle: binding?.label ?? text.keyNone,
                                            recordingChanged: { recording in
                                                isRecording = recording
                                                // The feature's own trigger has to
@@ -617,11 +620,19 @@ private struct TalkifyKeyRecorderRow: View {
                                            invalidAction: { note = text.keyHeldNote },
                                            captureAction: { commit(binding(forKey: $0)) })
                         .frame(width: 108)
-                    Button(String(format: text.keyResetFormat, defaultBinding.label)) {
-                        note = nil
-                        settings.setBinding(defaultBinding, for: role)
+                    if let defaultBinding {
+                        Button(String(format: text.keyResetFormat, defaultBinding.label)) {
+                            note = nil
+                            settings.setBinding(defaultBinding, for: role)
+                        }
+                        .disabled(binding?.hasSameInputAndModifiers(as: defaultBinding) ?? false)
+                    } else if let binding {
+                        Button(text.keyNone) {
+                            note = nil
+                            settings.setBinding(nil, for: role)
+                        }
+                        .disabled(false)
                     }
-                    .disabled(binding.hasSameInputAndModifiers(as: defaultBinding))
                 }
             }
             if let note {
@@ -632,11 +643,11 @@ private struct TalkifyKeyRecorderRow: View {
                 Text(ShortcutRecordingCaption.text(l10n.s, canClear: false))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else if binding.isMouseButton {
+            } else if binding?.isMouseButton == true {
                 Text(text.keyMouseNote)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else if let other = settings.roleUsing(binding, excluding: role) {
+            } else if let binding, let other = settings.roleUsing(binding, excluding: role) {
                 Text(String(format: text.keyAlsoUsedByFormat, roleName(other)))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -657,8 +668,8 @@ private struct TalkifyKeyRecorderRow: View {
     /// thing that can name "fn", "right ⌥" or a mouse button. The `GlobalShortcut`
     /// passed to the field is what a new press replaces.
     private var displayShortcut: GlobalShortcut {
-        GlobalShortcut(keyCode: binding.keyCode ?? Self.unrepresentableKeyCode,
-                       modifiers: GlobalShortcutModifiers(cgFlags: binding.modifiers))
+        GlobalShortcut(keyCode: binding?.keyCode ?? Self.unrepresentableKeyCode,
+                       modifiers: GlobalShortcutModifiers(cgFlags: binding?.modifiers ?? []))
     }
 
     private static let unrepresentableKeyCode: Int64 = 0xFFFF

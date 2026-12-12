@@ -96,7 +96,7 @@ final class TalkifyNotchStage: TalkifyHUDStageCore {
     ) -> some View {
         switch kind {
         case .dictation:
-            TalkifyDictationIslandView(settings: settings, content: dictationContent)
+            TalkifyDictationIslandView(settings: settings, content: dictationContent, screen: screen)
         case .drop:
             TalkifyDropIslandView(
                 settings: settings,

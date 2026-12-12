@@ -8,9 +8,9 @@ import Foundation
 ///
 /// This is the state the controllers rely on, so the rules a regression breaks
 /// are the gesture and race rules: the machine starts nothing before the
-/// controller's begin guards approve it, a quick tap latches and a long hold
-/// finalizes, a release that lands before recognition answers is *queued*
-/// rather than lost, a press inside a live session never restarts it, Escape
+/// controller's begin guards approve it, a press opens the session latched and
+/// the next press finalizes it — the trigger is a toggle, and a release never
+/// ends anything — a press inside a live session never restarts it, Escape
 /// while the recognizer is still spinning up is answered by the start task
 /// tearing itself down, Escape after the words are being finalized does not
 /// take them away, an empty transcript keeps the no-speech policy armed, and the
@@ -58,25 +58,18 @@ enum TalkifyDictationMachineTests {
         _ = machine.reduce(.beginApproved)
     }
 
-    /// A session recognized and recording, on a held key.
-    private static func heldSession(_ machine: inout Machine) {
+    /// A session recognized and recording. Every session opens latched now,
+    /// so there is one shape: the press, the approval, and recognition
+    /// answering.
+    private static func recordingSession(_ machine: inout Machine) {
         approvedPress(&machine)
-        _ = machine.reduce(.recognitionStarted(now: at(200)))
-    }
-
-    /// A session recognized and recording, latched by a quick tap: the press
-    /// and the release both land before the guards answer.
-    private static func latchedSession(_ machine: inout Machine) {
-        approvedPress(&machine)
-        _ = machine.reduce(.triggerReleased(now: at(50)))
         _ = machine.reduce(.recognitionStarted(now: at(200)))
     }
 
     static func run(_ suite: TestSuite) {
         beginsOnlyWhenTheGuardsApprove(suite)
-        quickTapLatches(suite)
-        longHoldFinishes(suite)
-        tapThresholdBoundary(suite)
+        pressStartsAndPressStops(suite)
+        releasesNeverEndTheSession(suite)
         menuKeyLatchesAndFinishes(suite)
         escapeWhileStarting(suite)
         escapeWhileRecording(suite)
@@ -102,11 +95,11 @@ enum TalkifyDictationMachineTests {
         suite.expect(machine.reduce(.triggerPressed(now: at(60))) == [.checkAndBegin],
                      "pressing again while waiting on the guards re-runs the guards, and nothing else")
         suite.expect(machine.state == .idle, "waiting on the guards is still not a session")
-        // The newest press is the gesture the session opens on: a latch that
-        // has been released and pressed again must not open the old gesture.
-        suite.expect(machine.reduce(.beginApproved).contains(.showListening(latched: false))
-                         && machine.state == .starting(.held(startedAt: at(60))),
-                     "the session opens on the newest press, got \(machine.state)")
+        // Every press asks for a latched session now; the newest press is the
+        // one the guards answer.
+        suite.expect(machine.reduce(.beginApproved).contains(.showListening(latched: true))
+                         && machine.state == .starting(.latched),
+                     "the session opens latched on the newest press, got \(machine.state)")
         suite.expect(machine.reduce(.sessionEnded).contains(.notifyRecording(false)),
                      "the reset releases the session that opened on that press")
         suite.expect(machine.state == .idle, "the reset leaves the machine idle")
@@ -115,19 +108,18 @@ enum TalkifyDictationMachineTests {
         var session = Machine()
         _ = session.reduce(.triggerPressed(now: t0))
         suite.expect(session.reduce(.beginApproved) == [
-            .setEscapeCapture(true), .showListening(latched: false),
+            .setEscapeCapture(true), .showListening(latched: true),
             .notifyRecording(true), .beginRecognition,
         ], "an approved begin shows listening, marks recording, and starts recognition")
-        suite.expect(session.state == .starting(.held(startedAt: t0)) && session.isSessionActive,
-                     "the session exists from the approval, on the gesture that asked for it")
+        suite.expect(session.state == .starting(.latched) && session.isSessionActive,
+                     "the session exists from the approval, latched on the press that asked for it")
         suite.expect(session.reduce(.triggerPressed(now: at(300))) == [],
-                     "a press inside a session that is starting begins no second session")
-        suite.expect(session.state == .starting(.held(startedAt: t0)),
-                     "the extra press leaves the starting session untouched")
-        suite.expect(session.reduce(.recognitionStarted(now: at(200))) == [.startNoSpeechTimer],
-                     "recognition starting moves to recording and arms the no-speech policy")
-        suite.expect(session.state == .recording(.held(startedAt: t0)),
-                     "the held gesture survives into the recording state")
+                     "a press inside a session that is starting queues its finish, and begins no second session")
+        suite.expect(session.reduce(.recognitionStarted(now: at(200))) == [.startNoSpeechTimer, .stopNoSpeechTimer,
+                                                                         .setEscapeCapture(false), .showFinalizing,
+                                                                         .finishRecognition(speakingDuration: 0)],
+                     "recognition starting answers the queued finish at once")
+        suite.expect(session.state == .finishing, "the queued press finalizes the session that was starting")
 
         // The guards' own rejection: nothing starts, and a late approval for a
         // begin that was rejected cannot open a session behind the rejection.
@@ -150,19 +142,15 @@ enum TalkifyDictationMachineTests {
 
     // MARK: - The gesture
 
-    private static func quickTapLatches(_ suite: TestSuite) {
+    private static func pressStartsAndPressStops(_ suite: TestSuite) {
         var machine = Machine()
         approvedPress(&machine)
-        suite.expect(machine.reduce(.triggerReleased(now: at(120))) == [.showLatched],
-                     "releasing inside the tap threshold latches")
+        suite.expect(machine.reduce(.triggerReleased(now: at(120))) == [],
+                     "releasing never ends a session: the trigger is a toggle now")
         suite.expect(machine.state == .starting(.latched), "the latch is kept through starting")
-        // The latch is a gesture change, not a new session: the start task is
-        // already running and Escape is already captured.
-        suite.expect(machine.state != .starting(.held(startedAt: t0)),
-                     "a latched session is not the held form any more")
         _ = machine.reduce(.recognitionStarted(now: at(200)))
         suite.expect(machine.state == .recording(.latched),
-                     "a latched session is latched once recognition starts")
+                     "recognition starting keeps the session latched")
         // A latched session ends on the next press of the same key, not on a
         // release: the key is already up.
         let effects = machine.reduce(.triggerPressed(now: at(1_200)))
@@ -174,80 +162,46 @@ enum TalkifyDictationMachineTests {
         suite.expectClose(speakingDuration(effects) ?? -1, seconds(at(200), to: at(1_200)),
                           "the speaking duration is measured from recognition start")
 
-        // A quick release mid-session latches too, and does not finalize: the
-        // tap is the latch, not the send.
+        // A release mid-session does nothing at any moment: the key being up
+        // is not a stop, the next press is.
         var recording = Machine()
-        heldSession(&recording)
-        suite.expect(recording.state == .recording(.held(startedAt: t0)), "recording on a held key")
-        // The threshold is measured from the press, not from recognition: a
-        // release under it, once the session is live, is the tap that latches.
-        suite.expect(recording.reduce(.triggerReleased(now: at(240))) == [.showLatched],
-                     "a release under the threshold mid-session latches rather than finalizing")
+        recordingSession(&recording)
+        suite.expect(recording.reduce(.triggerReleased(now: at(240))) == []
+                     && recording.reduce(.triggerReleased(now: at(2_000))) == [],
+                     "releases mid-session never touch the live session")
         suite.expect(recording.state == .recording(.latched), "the live session keeps running latched")
         suite.expect(has(.showFinalizing, in: recording.reduce(.triggerPressed(now: at(900)))),
-                     "the latched live session then finalizes on the next press")
+                     "the live session finalizes on the next press")
     }
 
-    private static func longHoldFinishes(_ suite: TestSuite) {
-        // Released after the threshold while the start task is still running:
-        // the finish is queued, because there is nothing to finish yet, and
-        // runs the moment recognition answers.
-        var machine = Machine()
-        approvedPress(&machine)
-        suite.expect(machine.state == .starting(.held(startedAt: t0)), "the session is starting")
-        suite.expect(machine.reduce(.triggerReleased(now: at(600))) == [],
-                     "a long release while starting queues the finish")
-        suite.expect(machine.state == .starting(.held(startedAt: t0)),
-                     "queueing the finish leaves the session starting")
-        let effects = machine.reduce(.recognitionStarted(now: at(700)))
-        suite.expect(effects == [.startNoSpeechTimer, .stopNoSpeechTimer, .setEscapeCapture(false),
-                                 .showFinalizing, .finishRecognition(speakingDuration: 0)],
-                     "recognition starting runs the queued finish at once: \(effects)")
-        suite.expect(machine.state == .finishing, "the queued finish lands in the finishing state")
-        // The queued finish is spent: recognition answering twice does not
-        // finalize twice.
-        suite.expect(machine.reduce(.recognitionStarted(now: at(800))) == [],
-                     "a second start reply finalizes nothing a second time")
+    private static func releasesNeverEndTheSession(_ suite: TestSuite) {
+        // The released-key paths of the old push-to-talk gesture: a release
+        // while starting, while recording, and while finishing. None of them
+        // ends anything now; the toggle's stop is the next press.
+        var starting = Machine()
+        approvedPress(&starting)
+        suite.expect(starting.reduce(.triggerReleased(now: at(600))) == []
+                     && starting.state == .starting(.latched),
+                     "a release while starting changes nothing")
+        let effects = starting.reduce(.recognitionStarted(now: at(700)))
+        suite.expect(effects == [.startNoSpeechTimer],
+                     "recognition answering runs no queued finish: \(effects)")
+        suite.expect(starting.state == .recording(.latched), "the session records on")
 
-        // Released after the threshold while recording: finish immediately.
         var recording = Machine()
-        heldSession(&recording)
-        let done = recording.reduce(.triggerReleased(now: at(2_000)))
-        suite.expect(done == [.stopNoSpeechTimer, .setEscapeCapture(false), .showFinalizing,
-                              .finishRecognition(speakingDuration: seconds(at(200), to: at(2_000)))],
-                     "a long release finalizes with the words spoken so far: \(done)")
-        suite.expect(recording.state == .finishing, "the released session is finalizing")
-        suite.expect(recording.reduce(.triggerReleased(now: at(2_500))) == [],
-                     "a second release in the finishing state does nothing")
-        suite.expect(recording.reduce(.triggerPressed(now: at(2_600))) == [],
-                     "pressing while finalizing starts nothing")
-    }
+        recordingSession(&recording)
+        suite.expect(recording.reduce(.triggerReleased(now: at(2_000))) == [],
+                     "a release while recording finalizes nothing")
+        suite.expect(recording.state == .recording(.latched), "the recording session is untouched")
 
-    private static func tapThresholdBoundary(_ suite: TestSuite) {
-        suite.expect(Machine.tapThreshold == .milliseconds(250),
-                     "the tap threshold is the documented 250 ms, got \(Machine.tapThreshold)")
-        var quick = Machine()
-        approvedPress(&quick)
-        suite.expect(quick.reduce(.triggerReleased(now: at(249))) == [.showLatched],
-                     "a release just inside the threshold latches")
-        suite.expect(quick.state == .starting(.latched), "the tap's latch is the session's gesture now")
-        var exact = Machine()
-        approvedPress(&exact)
-        suite.expect(exact.reduce(.triggerReleased(now: at(250))) == [],
-                     "a release exactly at the threshold is a long hold, not a tap")
-        suite.expect(exact.state == .starting(.held(startedAt: t0)),
-                     "the long hold keeps the held gesture, so the finish is queued")
-        suite.expect(has(.showFinalizing, in: exact.reduce(.recognitionStarted(now: at(300)))),
-                     "the queued long-hold finish runs when recognition answers")
-        // A release before the guards answer is a tap on the way in: the
-        // gesture latches as soon as the session exists.
-        var beforeGuards = Machine()
-        _ = beforeGuards.reduce(.triggerPressed(now: t0))
-        _ = beforeGuards.reduce(.triggerReleased(now: at(60)))
-        suite.expect(beforeGuards.reduce(.beginApproved).contains(.showListening(latched: false)),
-                     "a release that lands while the guards run is not a gesture yet: the session opens on the held key")
-        suite.expect(beforeGuards.state == .starting(.held(startedAt: t0)),
-                     "the machine keeps the press's own gesture, since the release preceded the approval")
+        var finishing = Machine()
+        recordingSession(&finishing)
+        _ = finishing.reduce(.triggerPressed(now: at(1_000)))
+        suite.expect(finishing.state == .finishing, "the press put the session into finishing")
+        suite.expect(finishing.reduce(.triggerReleased(now: at(2_500))) == [],
+                     "a release in the finishing state does nothing")
+        suite.expect(finishing.reduce(.triggerPressed(now: at(2_600))) == [],
+                     "pressing while finalizing starts nothing")
     }
 
     private static func menuKeyLatchesAndFinishes(_ suite: TestSuite) {
@@ -279,13 +233,13 @@ enum TalkifyDictationMachineTests {
         suite.expect(starting.state == .finishing, "the queued menu finish finalized the session")
 
         var finishing = Machine()
-        heldSession(&finishing)
-        _ = finishing.reduce(.triggerReleased(now: at(2_000)))
+        recordingSession(&finishing)
+        _ = finishing.reduce(.triggerPressed(now: at(2_000)))
         suite.expect(finishing.state == .finishing, "fixture reaches finishing")
         suite.expect(finishing.reduce(.menuToggled(now: at(3_000))) == [],
                      "the menu key does nothing while finishing")
         var cancelling = Machine()
-        heldSession(&cancelling)
+        recordingSession(&cancelling)
         _ = cancelling.reduce(.escapePressed)
         suite.expect(cancelling.state == .cancelling, "fixture reaches cancelling")
         suite.expect(cancelling.reduce(.menuToggled(now: at(3_000))) == [],
@@ -322,7 +276,7 @@ enum TalkifyDictationMachineTests {
 
     private static func escapeWhileRecording(_ suite: TestSuite) {
         var machine = Machine()
-        heldSession(&machine)
+        recordingSession(&machine)
         suite.expect(machine.reduce(.escapePressed) == [
             .stopNoSpeechTimer, .setEscapeCapture(false), .hideHUD, .cancelRecognition,
         ], "Escape while recording cancels recognition and hides the HUD")
@@ -341,9 +295,9 @@ enum TalkifyDictationMachineTests {
         // The words are already being finalized: Escape must not take them
         // away, and it must not cancel the finish that is running.
         var machine = Machine()
-        heldSession(&machine)
-        _ = machine.reduce(.triggerReleased(now: at(2_000)))
-        suite.expect(machine.state == .finishing, "the long release finalized")
+        recordingSession(&machine)
+        _ = machine.reduce(.triggerPressed(now: at(2_000)))
+        suite.expect(machine.state == .finishing, "the second press finalized")
         suite.expect(machine.reduce(.escapePressed) == [],
                      "Escape while finalizing does nothing: the words are on their way out")
         suite.expect(machine.state == .finishing, "the session stays finalizing")
@@ -357,27 +311,21 @@ enum TalkifyDictationMachineTests {
 
     private static func restartWhileActive(_ suite: TestSuite) {
         // A press inside a live recording session is the trigger of that
-        // session: on a held key it means nothing, and it must never open a
+        // session: it queues that session's finish, and it must never open a
         // second one on top of the first.
         var machine = Machine()
-        heldSession(&machine)
-        suite.expect(machine.reduce(.triggerPressed(now: at(400))) == [],
-                     "a press inside a held recording session is ignored")
-        suite.expect(machine.state == .recording(.held(startedAt: t0)),
-                     "the live session is untouched by the extra press")
+        recordingSession(&machine)
+        let stopped = machine.reduce(.triggerPressed(now: at(400)))
+        suite.expect(has(.showFinalizing, in: stopped) && machine.state == .finishing,
+                     "the press inside a live session is that session's stop, not a new one: \(stopped)")
         suite.expect(machine.reduce(.beginApproved) == [],
-                     "a stray approval during a live session starts no second session")
-        // The menu key is a toggle: inside a live session it closes that
-        // session, and it can never open a second one beside it.
-        let closed = machine.reduce(.menuToggled(now: at(500)))
-        suite.expect(has(.showFinalizing, in: closed) && machine.state == .finishing,
-                     "the menu key inside a held session closes it, as the same session: \(closed)")
+                     "a stray approval during the closing session starts no second session")
         suite.expect(machine.reduce(.menuToggled(now: at(600))) == [],
                      "the menu key does not touch a session that is already closing")
 
         // The same press on a latched session is the gesture that ends it.
         var latched = Machine()
-        latchedSession(&latched)
+        recordingSession(&latched)
         suite.expect(latched.state == .recording(.latched), "a latched session is recording")
         suite.expect(has(.showFinalizing, in: latched.reduce(.triggerPressed(now: at(600)))),
                      "the press that ends a latched session finalizes it")
@@ -389,7 +337,7 @@ enum TalkifyDictationMachineTests {
 
     private static func emptyTranscriptKeepsNoSpeechPolicy(_ suite: TestSuite) {
         var machine = Machine()
-        heldSession(&machine)
+        recordingSession(&machine)
         suite.expect(machine.reduce(.updateReceived(hasVisibleText: false)) == [.showLiveText],
                      "an empty transcript shows the draft and leaves the no-speech timer armed")
         suite.expect(machine.reduce(.noSpeechTimedOut) == [
@@ -398,7 +346,7 @@ enum TalkifyDictationMachineTests {
         suite.expect(machine.state == .cancelling, "the silent session is cancelling")
 
         var spoke = Machine()
-        heldSession(&spoke)
+        recordingSession(&spoke)
         suite.expect(spoke.reduce(.updateReceived(hasVisibleText: true)) == [.stopNoSpeechTimer, .showLiveText],
                      "the first visible word stops the no-speech timer")
         suite.expect(spoke.reduce(.noSpeechTimedOut) == [],
@@ -410,20 +358,20 @@ enum TalkifyDictationMachineTests {
 
         // An empty session still finalizes: the machine never decides the
         // transcript is too short to insert, and never drops words on its own.
-        let spoken = spoke.reduce(.triggerReleased(now: at(3_000)))
+        let spoken = spoke.reduce(.triggerPressed(now: at(3_000)))
         suite.expect(has(.finishRecognition(speakingDuration: seconds(at(200), to: at(3_000))), in: spoken),
-                     "a session that spoke finalizes normally")
+                     "a session that spoke finalizes on the next press")
         var quiet = Machine()
-        heldSession(&quiet)
-        let silent = quiet.reduce(.triggerReleased(now: at(3_000)))
+        recordingSession(&quiet)
+        let silent = quiet.reduce(.triggerPressed(now: at(3_000)))
         suite.expect(has(.finishRecognition(speakingDuration: seconds(at(200), to: at(3_000))), in: silent),
-                     "a session that said nothing finalizes the same way, on the same clock")
+                     "a session that said nothing finalizes the same way, on the next press")
     }
 
     private static func finalizingDoesNotFlashTheDraft(_ suite: TestSuite) {
         var machine = Machine()
-        heldSession(&machine)
-        _ = machine.reduce(.triggerReleased(now: at(2_000)))
+        recordingSession(&machine)
+        _ = machine.reduce(.triggerPressed(now: at(2_000)))
         suite.expect(machine.reduce(.updateReceived(hasVisibleText: false)) == [],
                      "no draft is shown while the band says Finalizing")
         suite.expect(machine.reduce(.updateReceived(hasVisibleText: true)) == [.stopNoSpeechTimer],
@@ -442,14 +390,14 @@ enum TalkifyDictationMachineTests {
 
     private static func recognitionFailures(_ suite: TestSuite) {
         var recording = Machine()
-        heldSession(&recording)
+        recordingSession(&recording)
         suite.expect(recording.reduce(.recognitionFailed(wasCancelled: false)) == [
             .stopNoSpeechTimer, .setEscapeCapture(false), .cancelRecognition,
         ], "a recognition failure mid-session releases the session's holds")
         suite.expect(recording.state == .cancelling, "the failed session is cancelling")
 
         var cancelled = Machine()
-        heldSession(&cancelled)
+        recordingSession(&cancelled)
         _ = cancelled.reduce(.escapePressed)
         suite.expect(cancelled.reduce(.recognitionFailed(wasCancelled: true)) == [
             .stopNoSpeechTimer, .setEscapeCapture(false), .notifyRecording(false),
@@ -476,7 +424,7 @@ enum TalkifyDictationMachineTests {
         var machine = Machine()
         suite.expect(machine.reduce(.readAloudPressed) == [.triggerReadAloud],
                      "with no session, the read-aloud key is answered")
-        heldSession(&machine)
+        recordingSession(&machine)
         suite.expect(machine.reduce(.readAloudPressed) == [],
                      "a live dictation session keeps the key: no read-aloud on top of it")
         _ = machine.reduce(.triggerReleased(now: at(2_000)))
@@ -491,7 +439,7 @@ enum TalkifyDictationMachineTests {
 
     private static func sessionEndedIsTheReset(_ suite: TestSuite) {
         var machine = Machine()
-        heldSession(&machine)
+        recordingSession(&machine)
         _ = machine.reduce(.escapePressed)
         suite.expect(machine.reduce(.sessionEnded) == [
             .stopNoSpeechTimer, .setEscapeCapture(false), .notifyRecording(false),
@@ -504,10 +452,10 @@ enum TalkifyDictationMachineTests {
         suite.expect(machine.reduce(.triggerPressed(now: at(5_000))) == [.checkAndBegin],
                      "a new press after the reset runs the guards for a new session")
         suite.expect(machine.state == .idle, "the new session is not open before the guards answer")
-        suite.expect(machine.reduce(.beginApproved).contains(.showListening(latched: false)),
-                     "the new session opens with a fresh listening state")
-        suite.expect(machine.state == .starting(.held(startedAt: at(5_000))),
-                     "the new session carries its own gesture, not the old one's")
+        suite.expect(machine.reduce(.beginApproved).contains(.showListening(latched: true)),
+                     "the new session opens latched, with a fresh listening state")
+        suite.expect(machine.state == .starting(.latched),
+                     "the new session is its own, not the old one's")
 
         // The reset is also what ends a finished session, and it clears the
         // queued gestures: a finish queued for a start that never answered is
@@ -515,7 +463,7 @@ enum TalkifyDictationMachineTests {
         // already over.
         var queued = Machine()
         approvedPress(&queued)
-        _ = queued.reduce(.triggerReleased(now: at(600)))
+        _ = queued.reduce(.triggerPressed(now: at(600)))
         _ = queued.reduce(.sessionEnded)
         suite.expect(queued.state == .idle, "the reset clears a session that was still starting")
         suite.expect(queued.reduce(.recognitionStarted(now: at(900))) == [],

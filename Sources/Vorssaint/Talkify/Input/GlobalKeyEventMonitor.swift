@@ -77,7 +77,7 @@ final class TalkifyGlobalKeyEventMonitor: @unchecked Sendable {
   private var slotBindings: [(slot: TriggerSlot, binding: TalkifyKeyBinding)] = [
     (.primary, .fnTrigger),
   ]
-  private var readAloudBinding = TalkifyKeyBinding.optionEscape
+  private var readAloudBinding: TalkifyKeyBinding?
 
   init(handler: @escaping @Sendable (Event) -> Void) {
     self.handler = handler
@@ -170,7 +170,7 @@ final class TalkifyGlobalKeyEventMonitor: @unchecked Sendable {
   func setBindings(
     trigger: TalkifyKeyBinding,
     secondaryTrigger: TalkifyKeyBinding?,
-    readAloud: TalkifyKeyBinding,
+    readAloud: TalkifyKeyBinding?,
     translateTrigger: TalkifyKeyBinding? = nil
   ) {
     stateLock.withLock {
@@ -379,7 +379,7 @@ final class TalkifyGlobalKeyEventMonitor: @unchecked Sendable {
 
       // The Read Aloud shortcut is always swallowed, so the system
       // Spoken Content shortcut never double-fires on the same combo.
-      if keyCode == readAloud.keyCode,
+      if let readAloud, keyCode == readAloud.keyCode,
        Self.flagsMatch(event.flags, mask: readAloud.modifiers) {
         handler(.readAloudPressed)
         return nil

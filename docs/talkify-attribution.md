@@ -47,6 +47,7 @@ Sadoyo is the sole owner of:
   preferences keep Talkify's own key strings, so a setup built in Talkify is the
   user's setup here, and they are listed in `SettingsBackupSupport` so Sadoyo's
   export and import cover them.
+- The trigger's gesture: a press starts a latched session and the next press ends it. Talkify shipped push-to-talk with a quick-tap latch; the held gesture is gone, because a held key cuts a session short when its modifier is released. The dictation key defaults to right command and Read Aloud ships with no key at all until one is recorded.
 - the platform gate: `TalkifySupport` states the rule (macOS 26, Apple Silicon, the
   island enabled, the switch enabled), and every activation path asks it. Sadoyo
   itself remains a macOS 14 app: the macOS 26 APIs live behind one gated runtime type

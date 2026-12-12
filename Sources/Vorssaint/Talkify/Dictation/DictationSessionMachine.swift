@@ -77,8 +77,9 @@ struct TalkifyDictationSessionMachine {
     case triggerReadAloud
   }
 
-  /// Releasing the trigger before this counts as a quick tap and latches
-  /// the session (CONTEXT.md).
+  /// Held only for the ports of Talkify's push-to-talk gesture, which the
+  /// toggle trigger no longer produces; kept because the machine's state
+  /// cases still name the gesture.
   static let tapThreshold = Duration.milliseconds(250)
 
   private(set) var state = State.idle
@@ -126,7 +127,10 @@ struct TalkifyDictationSessionMachine {
   private mutating func triggerPressed(now: ContinuousClock.Instant) -> [Effect] {
     switch state {
     case .idle:
-      pendingGesture = .held(startedAt: now)
+      // The trigger is a toggle now: a press starts a latched session and a
+      // press again ends it. Nothing is held, so a modifier trigger — fn, a
+      // chord — cannot cut a session short when its key is released.
+      pendingGesture = .latched
       return [.checkAndBegin]
     case .starting(.latched):
       finishWhenStarted = true

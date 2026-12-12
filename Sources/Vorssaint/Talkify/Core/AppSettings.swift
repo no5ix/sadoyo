@@ -221,7 +221,9 @@ final class TalkifySettings {
     didSet { Self.store(dictationTriggerBinding, in: defaults, key: Keys.dictationTriggerBinding) }
   }
 
-  var readAloudBinding: TalkifyKeyBinding {
+  /// Nil is a state the feature lives in: no Read Aloud key, so the key the
+  /// system itself owns keeps working.
+  var readAloudBinding: TalkifyKeyBinding? {
     didSet { Self.store(readAloudBinding, in: defaults, key: Keys.readAloudBinding) }
   }
 
@@ -363,12 +365,15 @@ final class TalkifySettings {
       in: defaults,
       key: Keys.dictationTriggerBinding,
       allowsMouseButton: true
-    ) ?? .fnTrigger
+    ) ?? .rightCommandTrigger
+    // Read Aloud has no key until the person records one: the ported default
+    // was option-escape, the macOS Spoken Content combo, and a system combo
+    // the feature swallows is a worse answer than no answer.
     readAloudBinding = Self.storedBinding(
       in: defaults,
       key: Keys.readAloudBinding,
       allowsMouseButton: false
-    ) ?? .optionEscape
+    )
     recognitionLocaleIdentifier = defaults.string(forKey: Keys.recognitionLocale) ?? ""
     secondaryRecognitionLocaleIdentifier =
       defaults.string(forKey: Keys.secondaryRecognitionLocale) ?? ""
@@ -421,13 +426,18 @@ final class TalkifySettings {
     return prompts
   }
 
-  private static func store(_ binding: TalkifyKeyBinding, in defaults: UserDefaults, key: String) {
+  private static func store(_ binding: TalkifyKeyBinding?, in defaults: UserDefaults, key: String) {
+    guard let binding else {
+      defaults.removeObject(forKey: key)
+      return
+    }
     if let data = try? JSONEncoder().encode(binding) {
       defaults.set(data, forKey: key)
     }
   }
 
-  func binding(for role: TalkifyBindingRole) -> TalkifyKeyBinding {
+  /// Read Aloud's binding is the one that may be absent: nil means no key.
+  func binding(for role: TalkifyBindingRole) -> TalkifyKeyBinding? {
     switch role {
     case .dictation: dictationTriggerBinding
     case .secondLanguage: secondaryTriggerBinding
@@ -436,7 +446,12 @@ final class TalkifySettings {
     }
   }
 
-  func setBinding(_ binding: TalkifyKeyBinding, for role: TalkifyBindingRole) {
+  func setBinding(_ binding: TalkifyKeyBinding?, for role: TalkifyBindingRole) {
+    guard let binding else {
+      // Only Read Aloud ships without a key; the trigger roles always hold one.
+      if role == .readAloud { readAloudBinding = nil }
+      return
+    }
     switch role {
     case .dictation: dictationTriggerBinding = binding
     case .secondLanguage: secondaryTriggerBinding = binding
@@ -459,7 +474,8 @@ final class TalkifySettings {
       // A translate trigger that has no target holds no binding, so an
       // unconfigured one must not report a clash with a real binding.
       guard other != .translate || isTranslationEnabled else { return false }
-      return binding(for: other).hasSameInputAndModifiers(as: candidate)
+      guard let held = binding(for: other) else { return false }
+      return held.hasSameInputAndModifiers(as: candidate)
     }
   }
 }

@@ -193,7 +193,7 @@ final class TalkifyDirectDictationController {
   ) -> (
     trigger: TalkifyKeyBinding,
     secondary: TalkifyKeyBinding?,
-    readAloud: TalkifyKeyBinding,
+    readAloud: TalkifyKeyBinding?,
     translate: TalkifyKeyBinding?
   ) {
     func held(_ slot: TalkifyGlobalKeyEventMonitor.TriggerSlot) -> TalkifyKeyBinding? {
