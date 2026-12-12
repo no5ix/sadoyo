@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import Foundation
+import NaturalLanguage
 import SwiftUI
 
 /// The presentation phases shared by the Talkify controller and SADOYO's
@@ -140,8 +141,6 @@ struct TalkifyHUDSnapshot: Equatable {
     var committedText = ""
     var volatileText = ""
     var audioLevel: Double = 0
-    /// Rolling microphone envelope samples, newest at the right edge.
-    var audioHistory: [Double] = Array(repeating: 0, count: 56)
     var caption: String?
     var message: String?
     var transcriptURL: URL?
@@ -180,21 +179,39 @@ struct TalkifyHUDSnapshot: Equatable {
 /// owns no panel, window, geometry, or display selection.
 struct TalkifyHUDView: View {
     let snapshot: TalkifyHUDSnapshot
+    var housingHeight: CGFloat = 52
 
     @ObservedObject private var settings = TalkifySettings.shared
 
-    private var level: CGFloat {
-        CGFloat(min(max(snapshot.audioLevel, 0), 1))
+    private var level: Double {
+        min(max(snapshot.audioLevel, 0), 1)
+    }
+
+    private var recentDraft: String {
+        let transcript = snapshot.transcript
+        guard !transcript.isEmpty else { return "" }
+        let tokenizer = NLTokenizer(unit: .word)
+        tokenizer.string = transcript
+        var ranges: [Range<String.Index>] = []
+        tokenizer.enumerateTokens(in: transcript.startIndex..<transcript.endIndex) { range, _ in
+            ranges.append(range)
+            return true
+        }
+        guard ranges.count > 8, let first = ranges.dropFirst(ranges.count - 8).first else {
+            return transcript
+        }
+        return String(transcript[first.lowerBound...])
     }
 
     var body: some View {
-        let visual = snapshot.voiceVisual ?? settings.voiceVisual
-        let waveformStyle = snapshot.waveformStyle ?? settings.waveformStyle
-        let longDraftStyle = snapshot.longDraftStyle ?? settings.longDraftStyle
         let palette = snapshot.hudPalette ?? settings.hudPalette
-        let showsTranscript = snapshot.hudShowsTranscript ?? settings.hudShowsTranscript
         let scale = CGFloat(snapshot.hudScale ?? settings.hudScale)
-        let showsGhostDraft = snapshot.flyingGhostShowsDraft ?? settings.flyingGhostShowsDraft
+        let showsTranscript = snapshot.hudShowsTranscript ?? settings.hudShowsTranscript
+        let keepsDraftStage = snapshot.phase == .listening
+            || snapshot.phase == .latched
+            || snapshot.phase == .finalizing
+            || snapshot.phase == .shaping
+
         Group {
             if snapshot.phase == .transcriptReady,
                let url = snapshot.transcriptURL,
@@ -210,68 +227,49 @@ struct TalkifyHUDView: View {
                     onEvent: { TalkifyTranscriptOffer.shared.handle($0) }
                 )
             } else {
-                let showsDraft = showsTranscript && visual.showsDraftWhileListening
-                    && (visual != .flyingGhost || showsGhostDraft)
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(snapshot.phase == .message ? palette.accentColor : palette.accentColor)
-                                .frame(width: 6, height: 6)
-                            Text(snapshot.title)
-                                .font(.system(size: 11 * scale, weight: .semibold))
+                VStack(spacing: 0) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(palette.accentColor)
+                            .frame(width: 6, height: 6)
+                        Text(snapshot.title)
+                            .font(.system(size: 11 * scale, weight: .semibold))
+                            .lineLimit(1)
+                        if let caption = snapshot.caption, !caption.isEmpty {
+                            Text(caption)
+                                .font(.system(size: 9 * scale, weight: .medium))
+                                .foregroundStyle(palette.accentColor.opacity(0.82))
                                 .lineLimit(1)
-                            if let caption = snapshot.caption, !caption.isEmpty {
-                                TalkifyShapingSheenText(text: caption, level: Double(level), palette: palette)
-                                    .font(.system(size: 9 * scale, weight: .medium))
-                                    .foregroundStyle(palette.accentColor.opacity(0.78))
-                                    .lineLimit(1)
-                            }
                         }
-                        if showsDraft, !snapshot.transcript.isEmpty {
-                            Text(snapshot.transcript)
-                                .font(.system(size: 10 * scale))
-                                .foregroundStyle(.white.opacity(0.9))
-                                .lineLimit(longDraftStyle.lineLimit)
-                                .minimumScaleFactor(longDraftStyle == .shrinkToFit ? 0.72 : 1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .shadow(color: visual == .flyingGhost ? palette.accentColor.opacity(0.35) : .clear, radius: 5)
-                        }
+                        Spacer(minLength: 4)
                     }
-                    Spacer(minLength: 4)
-                    if visual.usesEdgeGlow {
-                        if visual == .flyingGhost {
-                            TalkifyGhostIndicator(palette: palette, level: Double(level))
-                                .frame(width: 42 * scale, height: 24 * scale)
-                        } else {
-                            Color.clear.frame(width: 42 * scale, height: 24 * scale)
-                        }
-                    } else {
-                        TalkifyWaveformView(
-                            style: waveformStyle,
-                            level: Double(level),
-                            samples: snapshot.audioHistory,
-                            color: palette.accentColor,
-                            compact: visual == .compact
-                        )
-                        .frame(width: visual == .compact ? 30 : 82, height: 24)
-                        .accessibilityHidden(true)
+                    .padding(.horizontal, 18)
+                    .frame(maxWidth: .infinity, minHeight: housingHeight, maxHeight: housingHeight)
+
+                    if keepsDraftStage {
+                        Text(showsTranscript ? recentDraft : "")
+                            .font(.system(size: 15 * scale, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.96))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.72)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 22)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                    }
                 }
-                }
-                .padding(.horizontal, 18)
-                .frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .foregroundStyle(.white)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel([snapshot.title, snapshot.caption, snapshot.transcript]
+                .accessibilityLabel([snapshot.title, snapshot.caption, recentDraft]
                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". "))
             }
         }
         .overlay {
-            if visual == .edgeGlow || visual == .edgeGlowDraft,
-               snapshot.phase == .listening || snapshot.phase == .latched {
+            if keepsDraftStage {
                 TalkifyNotchEdgeGlowOverlay(
                     palette: palette,
-                    level: Double(level),
+                    level: level,
                     sessionID: snapshot.sessionID
                 )
             }
