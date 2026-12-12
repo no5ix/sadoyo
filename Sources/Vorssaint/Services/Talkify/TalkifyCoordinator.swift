@@ -153,7 +153,12 @@ final class TalkifyCoordinator: ObservableObject {
             // The selected identifiers are validated/resolved by the recognition
             // service when the first dictation actually begins.
             let locale = Locale(identifier: settings.languageIdentifier ?? Locale.current.identifier)
-            let secondaryLocale = settings.secondaryLanguageIdentifier.map(Locale.init(identifier:))
+            let secondaryLocale: Locale?
+            if let secondaryIdentifier = settings.secondaryLanguageIdentifier {
+                secondaryLocale = Locale(identifier: secondaryIdentifier)
+            } else {
+                secondaryLocale = nil
+            }
             guard generation == lifecycleGeneration else {
                 await service.shutDown()
                 return
