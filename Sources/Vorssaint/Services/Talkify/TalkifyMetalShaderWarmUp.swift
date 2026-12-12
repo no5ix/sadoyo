@@ -8,7 +8,6 @@ import SwiftUI
 enum TalkifyMetalShaderWarmUp {
     private static let shaders: [Shader] = [
         ShaderLibrary.edgeGlow(.float2(CGPoint.zero), .float2(CGSize(width: 1, height: 1)), .float(0), .float(0)),
-        ShaderLibrary.waveformSheen(.float2(CGSize(width: 1, height: 1)), .float(0), .float(0)),
         ShaderLibrary.shapingSheen(
             .float2(CGSize(width: 1, height: 1)),
             .float(0),
@@ -23,7 +22,6 @@ enum TalkifyMetalShaderWarmUp {
     @MainActor
     static func start() {
         _ = shaders
-        TalkifyMetalParticleCloud.warmUp()
     }
 }
 
