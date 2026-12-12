@@ -310,6 +310,9 @@ final class TalkifyInputMonitor {
     private var bindings: [Binding] = []
     private var activeTrigger: TriggerSlot?
     private var activeBinding: Binding?
+    /// Modifier triggers are resolved on key-up so shortcuts never start dictation.
+    private var pendingModifierBinding: Binding?
+    private var pendingModifierWasInterrupted = false
     private var activeMouseButton: Int64?
     private var mouseTrigger: TalkifyMouseTrigger = .none
     private var readAloudKey: TalkifyActionShortcut = .readAloudR
@@ -376,6 +379,8 @@ final class TalkifyInputMonitor {
         }
         var seen = Set<TalkifyTriggerKey>()
         bindings = configured.filter { seen.insert($0.key).inserted }
+        pendingModifierBinding = nil
+        pendingModifierWasInterrupted = false
     }
 
     func stop() {
@@ -389,6 +394,8 @@ final class TalkifyInputMonitor {
             activeMouseButton = nil
             onEvent?(.triggerReleased(activeTrigger))
         }
+        pendingModifierBinding = nil
+        pendingModifierWasInterrupted = false
         bindings = []
     }
 
@@ -430,6 +437,21 @@ final class TalkifyInputMonitor {
     private func consume(_ event: NSEvent) {
         switch event.type {
         case .flagsChanged:
+            if let pending = pendingModifierBinding,
+               event.keyCode == pending.key.keyCode,
+               !pending.key.isDown(event) {
+                pendingModifierBinding = nil
+                let wasInterrupted = pendingModifierWasInterrupted
+                pendingModifierWasInterrupted = false
+                if !wasInterrupted {
+                    press(pending.slot)
+                    release(pending.slot)
+                }
+                return
+            }
+            if let pending = pendingModifierBinding, event.keyCode != pending.key.keyCode {
+                pendingModifierWasInterrupted = true
+            }
             if let activeTrigger,
                let active = activeBinding,
                active.key.modifier != nil,
@@ -439,15 +461,21 @@ final class TalkifyInputMonitor {
                 return
             }
             guard activeTrigger == nil else { return }
-            if let match = bindings.first(where: {
-                $0.key.modifier != nil
-                    && $0.key.keyCode == event.keyCode
-                    && $0.key.isDown(event)
-            }) {
-                press(match.slot)
+            if pendingModifierBinding == nil,
+               let match = bindings.first(where: {
+                   $0.key.modifier != nil
+                       && $0.key.keyCode == event.keyCode
+                       && $0.key.isDown(event)
+               }) {
+                pendingModifierBinding = match
+                pendingModifierWasInterrupted = false
             }
 
         case .keyDown:
+            // A regular key pressed during the modifier tap makes it a shortcut.
+            if pendingModifierBinding != nil {
+                pendingModifierWasInterrupted = true
+            }
             let relevantModifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
             if event.keyCode == 53 && relevantModifiers.isEmpty && !event.isARepeat {
                 onEvent?(.escapePressed)
