@@ -99,16 +99,11 @@ struct TalkifyRecentDraftText: View {
     let committed: String
     let volatile: String
     var scale: CGFloat = 1
-    /// Flying Ghost's live draft uses the same bright, palette-led text ramp
-    /// as Talkify: a white highlight flowing into the selected ghost colors.
+    /// The live-draft text follows the same colors as the selected Glow palette.
     var palette: TalkifyHUDPalette = .intelligence
 
     private var textColors: [Color] {
-        [.white] + Array(palette.ghostColors.prefix(3)).map { color in
-            // Lift the palette colors toward white so the small live line stays
-            // vivid and legible against the dark Dynamic Island.
-            color.opacity(0.98)
-        }
+        palette.glowColors
     }
 
     @State private var lastWindow: TalkifyRecentDraftWindow?
