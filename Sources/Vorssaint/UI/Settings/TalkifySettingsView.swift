@@ -12,6 +12,7 @@ struct TalkifySettingsView: View {
     @ObservedObject private var settings = TalkifySettings.shared
     @ObservedObject private var coordinator = TalkifyCoordinator.shared
     @State private var languages: [TalkifySpeechLanguage] = []
+    @State private var isLoadingLanguages = false
     @State private var voiceCatalog: TalkifyVoiceCatalog?
     @State private var editingPromptID: String?
     @State private var isPromptEditorPresented = false
@@ -236,13 +237,30 @@ struct TalkifySettingsView: View {
             }
 
             Section("Dictation") {
-                Picker("Language", selection: languageSelection) {
-                    Text("System Default").tag("")
-                    ForEach(languages) { language in
-                        Text(language.isInstalled ? language.name : "\(language.name) · Download required").tag(language.locale.identifier)
+                if languages.isEmpty {
+                    Button(isLoadingLanguages ? "Loading available languages…" : "Load available languages") {
+                        guard !isLoadingLanguages else { return }
+                        isLoadingLanguages = true
+                        Task { @MainActor in
+                            defer { isLoadingLanguages = false }
+                            if #available(macOS 26.0, *) {
+                                languages = await TalkifySpeechLanguageCatalog.available()
+                            }
+                        }
                     }
+                    .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing || isLoadingLanguages)
+                    Text("The Apple Speech language catalog is loaded only when requested. Opening Talkify Settings will not initialize the speech runtime or its large model cache.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Picker("Language", selection: languageSelection) {
+                        Text("System Default").tag("")
+                        ForEach(languages) { language in
+                            Text(language.isInstalled ? language.name : "\(language.name) · Download required").tag(language.locale.identifier)
+                        }
+                    }
+                    .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
                 }
-                .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
 
                 Picker("Second language", selection: secondaryLanguageSelection) {
                     Text("Off").tag("")
