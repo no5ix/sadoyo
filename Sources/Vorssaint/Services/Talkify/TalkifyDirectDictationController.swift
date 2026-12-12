@@ -531,6 +531,8 @@ final class TalkifyDirectDictationController {
         snapshot.hudShowsTranscript = settings.hudShowsTranscript
         snapshot.hudScale = settings.hudScale
         snapshot.flyingGhostShowsDraft = settings.flyingGhostShowsDraft
+        snapshot.hudClearsMenuBar = settings.hudClearsMenuBar
+        snapshot.revealStyle = settings.revealStyle
         guard NotchService.shared.acquireTalkifyPresentation(sessionID: sessionID) else {
             send(.recognitionFailed(wasCancelled: false))
             return
