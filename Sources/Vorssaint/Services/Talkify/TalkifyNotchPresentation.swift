@@ -244,23 +244,29 @@ struct TalkifyHUDView: View {
                 )
             } else {
                 VStack(spacing: 0) {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(palette.accentColor)
-                            .frame(width: 6, height: 6)
-                        Text(snapshot.title)
-                            .font(.system(size: 11 * scale, weight: .semibold))
-                            .lineLimit(1)
-                        if let caption = snapshot.caption, !caption.isEmpty {
-                            Text(caption)
-                                .font(.system(size: 9 * scale, weight: .medium))
-                                .foregroundStyle(palette.accentColor.opacity(0.82))
+                    if keepsDraftStage {
+                        // The hardware occupies this entire band. Keep it empty
+                        // and place every live word below the physical housing.
+                        Color.clear.frame(height: housingHeight)
+                    } else {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(palette.accentColor)
+                                .frame(width: 6, height: 6)
+                            Text(snapshot.title)
+                                .font(.system(size: 11 * scale, weight: .semibold))
                                 .lineLimit(1)
+                            if let caption = snapshot.caption, !caption.isEmpty {
+                                Text(caption)
+                                    .font(.system(size: 9 * scale, weight: .medium))
+                                    .foregroundStyle(palette.accentColor.opacity(0.82))
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
                         }
-                        Spacer(minLength: 4)
+                        .padding(.horizontal, 18)
+                        .frame(maxWidth: .infinity, minHeight: housingHeight, maxHeight: housingHeight)
                     }
-                    .padding(.horizontal, 18)
-                    .frame(maxWidth: .infinity, minHeight: housingHeight, maxHeight: housingHeight)
 
                     if keepsDraftStage {
                         Text(showsTranscript ? renderedDraft : "")
