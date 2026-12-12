@@ -198,9 +198,14 @@ struct TalkifyHUDView: View {
         min(max(liveState.audioLevel, 0), 1)
     }
 
-    private var recentDraft: String {
+    @State private var renderedDraft = ""
+
+    private func refreshRecentDraft() {
         let transcript = snapshot.transcript
-        guard !transcript.isEmpty else { return "" }
+        guard !transcript.isEmpty else {
+            renderedDraft = ""
+            return
+        }
         let tokenizer = NLTokenizer(unit: .word)
         tokenizer.string = transcript
         var ranges: [Range<String.Index>] = []
@@ -209,9 +214,10 @@ struct TalkifyHUDView: View {
             return true
         }
         guard ranges.count > 8, let first = ranges.dropFirst(ranges.count - 8).first else {
-            return transcript
+            renderedDraft = transcript
+            return
         }
-        return String(transcript[first.lowerBound...])
+        renderedDraft = String(transcript[first.lowerBound...])
     }
 
     var body: some View {
@@ -258,7 +264,7 @@ struct TalkifyHUDView: View {
                     .frame(maxWidth: .infinity, minHeight: housingHeight, maxHeight: housingHeight)
 
                     if keepsDraftStage {
-                        Text(showsTranscript ? recentDraft : "")
+                        Text(showsTranscript ? renderedDraft : "")
                             .font(.system(size: 15 * scale, weight: .medium))
                             .foregroundStyle(.white.opacity(0.96))
                             .lineLimit(1)
@@ -272,7 +278,7 @@ struct TalkifyHUDView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .foregroundStyle(.white)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel([snapshot.title, snapshot.caption, recentDraft]
+                .accessibilityLabel([snapshot.title, snapshot.caption, renderedDraft]
                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". "))
             }
         }
@@ -285,5 +291,8 @@ struct TalkifyHUDView: View {
                 )
             }
         }
+        .onAppear(perform: refreshRecentDraft)
+        .onChange(of: snapshot.committedText) { _, _ in refreshRecentDraft() }
+        .onChange(of: snapshot.volatileText) { _, _ in refreshRecentDraft() }
     }
 }
