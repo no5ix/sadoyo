@@ -62,7 +62,7 @@ final class TalkifyDirectDictationController {
         locale: Locale,
         secondaryLocale: Locale? = nil,
         translationCoordinator: TalkifyTranslationCoordinator,
-        settings: TalkifySettings = .shared,
+        settings: TalkifySettings? = nil,
         isReadAloudSpeaking: @escaping @MainActor () -> Bool = { false },
         stopReadAloud: @escaping @MainActor () -> Void = {},
         canBeginSession: @escaping @MainActor () -> Bool = { true },
@@ -75,7 +75,7 @@ final class TalkifyDirectDictationController {
         self.locale = locale
         self.secondaryLocale = secondaryLocale
         self.translationCoordinator = translationCoordinator
-        self.settings = settings
+        self.settings = settings ?? .shared
         self.isReadAloudSpeaking = isReadAloudSpeaking
         self.stopReadAloud = stopReadAloud
         self.canBeginSession = canBeginSession
