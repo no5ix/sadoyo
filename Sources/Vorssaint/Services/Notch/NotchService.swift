@@ -151,6 +151,8 @@ final class NotchService: ObservableObject {
     private var talkifyDepartureSessionID: UUID?
     /// Temporarily prefer the display containing the focused dictation target.
     private var talkifyDisplayOverride: CGDirectDisplayID?
+    /// A display move temporarily orders the island out; replay the first Talkify reveal after it returns.
+    private var talkifyRevealAfterRelocationSessionID: UUID?
 
     @Published private(set) var geometry = NotchGeometry(
         screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 0, cameraWidth: 0)
@@ -3657,12 +3659,17 @@ final class NotchService: ObservableObject {
         // Dictation belongs to the display containing the focused target, not
         // the display where the SADOYO settings/app window happens to sit.
         let activeDisplayID = requestedDisplayID ?? NSScreen.withMouse?.notchDisplayID
+        talkifyRevealAfterRelocationSessionID = nil
         if let activeDisplayID,
            let screen = NSScreen.screens.first(where: { $0.notchDisplayID == activeDisplayID }) {
             talkifyDisplayOverride = activeDisplayID
             if displayID != activeDisplayID {
-                if windowHost != nil { move(to: screen) }
-                else { updateScreen() }
+                if windowHost != nil {
+                    talkifyRevealAfterRelocationSessionID = sessionID
+                    move(to: screen)
+                } else {
+                    updateScreen()
+                }
             }
         }
 
@@ -3692,6 +3699,7 @@ final class NotchService: ObservableObject {
     /// dismiss a newer session's HUD.
     func releaseTalkifyPresentation(sessionID: UUID) {
         guard talkifyPresentationSessionID == sessionID else { return }
+        if talkifyRevealAfterRelocationSessionID == sessionID { talkifyRevealAfterRelocationSessionID = nil }
         talkifyPresentationSessionID = nil
         departingTalkifyPresentation = talkifyPresentation
         talkifyPresentation = nil
@@ -4092,6 +4100,7 @@ final class NotchService: ObservableObject {
         invalidateMenuSpace()
         syncVisibleConsumers()
         refreshPresentation(animated: false)
+        if !reveal { finishTalkifyRelocationRevealIfNeeded() }
         guard reveal, relocationTicket == ticket, windowHost === host else { return }
         let arrival = displayID
         // SwiftUI draws the new display's shape at the end of this turn, while
@@ -4126,6 +4135,7 @@ final class NotchService: ObservableObject {
             guard self.relocationTicket == ticket, self.windowHost === host else { return }
             host.orderFrontForRelocation()
             guard self.relocationTicket == ticket, self.windowHost === host else { return }
+            self.finishTalkifyRelocationRevealIfNeeded()
             self.mirrorHeldForArrival = nil
             self.keepMusicWave()
             self.syncMirrors()
@@ -4134,6 +4144,15 @@ final class NotchService: ObservableObject {
             self.syncScreenEdgeClicks()
         }
         DispatchQueue.main.async(execute: work)
+    }
+
+    /// Replays the opening transition only after the moved window is back on its destination display.
+    private func finishTalkifyRelocationRevealIfNeeded() {
+        guard let sessionID = talkifyRevealAfterRelocationSessionID,
+              talkifyPresentationSessionID == sessionID,
+              talkifyPresentation?.sessionID == sessionID else { return }
+        talkifyRevealAfterRelocationSessionID = nil
+        refreshPresentation(animated: true, transitionContent: .reveal)
     }
 
     private func cancelRelocation() {
