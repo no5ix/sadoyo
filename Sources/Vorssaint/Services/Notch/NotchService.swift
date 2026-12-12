@@ -1555,8 +1555,9 @@ final class NotchService: ObservableObject {
                 : voiceVisual.showsDraftWhileListening
             let keepsDraftStage = isLivePhase && showsDraftStage
             let scale = CGFloat(talkifyPresentation.hudScale ?? 1)
+            let normalWidth = max(geometry.cameraWidth + 32, max(resting.width, geometry.cameraWidth + 112) * scale)
             return CGSize(
-                width: max(geometry.cameraWidth + 32, max(resting.width, geometry.cameraWidth + 112) * scale),
+                width: normalWidth * (isLivePhase ? 2 : 1),
                 height: keepsDraftStage
                     ? housingHeight + 40 * scale
                     : max(geometry.stripHeight, talkifyPresentation.phase == .transcriptReady ? 60 : 52)
