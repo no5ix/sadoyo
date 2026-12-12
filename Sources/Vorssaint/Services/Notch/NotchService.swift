@@ -3693,7 +3693,6 @@ final class NotchService: ObservableObject {
     func releaseTalkifyPresentation(sessionID: UUID) {
         guard talkifyPresentationSessionID == sessionID else { return }
         talkifyPresentationSessionID = nil
-        talkifyLiveState.audioLevel = 0
         departingTalkifyPresentation = talkifyPresentation
         talkifyPresentation = nil
         talkifyDepartureSessionID = sessionID
@@ -3892,6 +3891,7 @@ final class NotchService: ObservableObject {
                         self.departingTalkifyPresentation = nil
                         self.talkifyDepartureSessionID = nil
                         self.talkifyDisplayOverride = nil
+                        self.talkifyLiveState.audioLevel = 0
                         self.windowHost?.finishDeparture()
                     }
                 } else {
