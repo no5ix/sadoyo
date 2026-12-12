@@ -286,7 +286,8 @@ struct TalkifyHUDView: View {
                         TalkifyRecentDraftText(
                             committed: snapshot.committedText,
                             volatile: snapshot.volatileText,
-                            scale: scale
+                            scale: scale,
+                            palette: palette
                         )
                         .padding(.horizontal, 24 * scale)
                     }
