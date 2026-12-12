@@ -137,34 +137,15 @@ struct TalkifySettingsView: View {
 
             Section("Appearance") {
                 GroupBox("Live preview") {
-                    TalkifyHUDView(snapshot: previewSnapshot)
-                    .frame(height: 64)
-                    .background(Color.black, in: RoundedRectangle(cornerRadius: 14))
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    TalkifyHUDView(snapshot: previewSnapshot, housingHeight: 52)
+                        .frame(height: 92)
+                        .background(Color.black, in: RoundedRectangle(cornerRadius: 14))
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
-                Picker("Voice visual", selection: $settings.voiceVisual) {
-                    ForEach(TalkifyVoiceVisualStyle.allCases) { visual in Text(visual.rawValue).tag(visual) }
-                }
-                if settings.voiceVisual == .waveform {
-                    Picker("Waveform style", selection: $settings.waveformStyle) {
-                        ForEach(TalkifyWaveformStyle.allCases) { style in Text(style.rawValue).tag(style) }
-                    }
-                }
-                if settings.voiceVisual == .flyingGhost {
-                    Toggle("Show live draft", isOn: $settings.flyingGhostShowsDraft)
-                }
-                if settings.voiceVisual.showsDraftWhileListening {
-                    Picker("Long draft behavior", selection: $settings.longDraftStyle) {
-                        ForEach(TalkifyLongDraftStyle.allCases) { style in Text(style.rawValue).tag(style) }
-                    }
-                }
-                Picker("HUD palette", selection: $settings.hudPalette) {
-                    ForEach(TalkifyHUDPalette.allCases) { palette in
-                        Text(palette.title).tag(palette)
-                    }
-                }
-                Toggle("Show live transcript in the Notch", isOn: $settings.hudShowsTranscript)
-                    .disabled(!TalkifyRuntime.canEnable || !settings.voiceVisual.showsDraftWhileListening)
+                LabeledContent("Voice visual", value: "Edge Glow + Draft")
+                LabeledContent("Glow palette", value: "Intelligence")
+                Toggle("Show live transcript below the Notch", isOn: $settings.hudShowsTranscript)
+                    .disabled(!TalkifyRuntime.canEnable)
                 HStack {
                     Text("HUD scale")
                     Slider(value: $settings.hudScale, in: 0.8...1.2, step: 0.05)
@@ -576,9 +557,6 @@ struct TalkifySettingsView: View {
             committedText: "Your words appear here as you speak."
         )
         snapshot.audioLevel = 0.42
-        snapshot.audioHistory = (0..<56).map { index in
-            0.12 + abs(sin(Double(index) * 0.42)) * 0.78
-        }
         return snapshot
     }
 
