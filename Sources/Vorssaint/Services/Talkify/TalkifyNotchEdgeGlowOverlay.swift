@@ -11,15 +11,16 @@ struct TalkifyNotchEdgeGlowOverlay: View {
     let sessionID: UUID
 
     @State private var sessionStartedAt = Date.now
-    @State private var hasHeardVoice = false
 
     var body: some View {
         GeometryReader { proxy in
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: level < 0.015)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                 let size = proxy.size
                 let elapsed = max(0, timeline.date.timeIntervalSince(sessionStartedAt))
                 let progress = min(elapsed / 0.4, 1)
                 let voice = min(max(level, 0), 1)
+                let lineWidth = 6 * (1 + voice)
+                let blurRadius = 12 * (1 + 0.5 * voice)
                 let origin = TalkifyNotchGlowSilhouette.point(
                     at: Self.sweepFraction(elapsed),
                     in: size
@@ -31,16 +32,16 @@ struct TalkifyNotchEdgeGlowOverlay: View {
                 )
                 ZStack {
                     silhouette
-                        .stroke(stroke, style: StrokeStyle(lineWidth: 6 + voice * 3, lineCap: .round))
+                        .stroke(stroke, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                         .overlay {
                             silhouette
-                                .stroke(stroke, style: StrokeStyle(lineWidth: 6 + voice * 3, lineCap: .round))
-                                .blur(radius: 12 + voice * 5)
+                                .stroke(stroke, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                                .blur(radius: blurRadius)
                         }
                         .overlay {
                             silhouette
-                                .stroke(stroke, style: StrokeStyle(lineWidth: 6 + voice * 3, lineCap: .round))
-                                .blur(radius: 6 + voice * 3)
+                                .stroke(stroke, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                                .blur(radius: blurRadius / 2)
                         }
                         .colorEffect(
                             ShaderLibrary.edgeGlow(
@@ -72,12 +73,6 @@ struct TalkifyNotchEdgeGlowOverlay: View {
         }
         .onChange(of: sessionID) { _, _ in
             sessionStartedAt = .now
-            hasHeardVoice = false
-        }
-        .onChange(of: level > 0.015) { _, isActive in
-            guard isActive, !hasHeardVoice else { return }
-            sessionStartedAt = .now
-            hasHeardVoice = true
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
