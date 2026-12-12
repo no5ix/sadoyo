@@ -161,9 +161,17 @@ final class TalkifyCoordinator: ObservableObject {
                 await service.shutDown()
                 return
             }
-            // Keep the selected locales eligible for reservation, but do not
-            // prepare analyzers while Talkify is idle. Speech models are loaded
-            // on the first dictation and released with that analyzer afterward.
+            // Install selected speech assets and cache lightweight analyzer
+            // objects while idle, but leave prepareToAnalyze until microphone
+            // capture begins so the speech model is not resident between sessions.
+            try await service.prewarm(locale: locale)
+            if let secondaryLocale {
+                try await service.prewarm(locale: secondaryLocale)
+            }
+            guard generation == lifecycleGeneration else {
+                await service.shutDown()
+                return
+            }
             await service.retainOnly(locales: [locale] + (secondaryLocale.map { [$0] } ?? []))
             guard generation == lifecycleGeneration else {
                 await service.shutDown()
