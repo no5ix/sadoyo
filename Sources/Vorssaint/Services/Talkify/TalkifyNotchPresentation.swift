@@ -345,7 +345,7 @@ private struct TalkifyHUDPreviewVisual: View {
                         let height = max(3, size.height * 0.38 * amplitude * variation)
                         let rect = CGRect(
                             x: CGFloat(index) * step + step * 0.34,
-                            y: size.midY - height / 2,
+                            y: size.height / 2 - height / 2,
                             width: max(1.5, step * 0.32),
                             height: height
                         )
