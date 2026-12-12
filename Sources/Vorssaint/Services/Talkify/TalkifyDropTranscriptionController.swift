@@ -41,7 +41,8 @@ final class TalkifyDropTranscriptionController: ObservableObject {
         isRunning = true
         progress = 0
         statusMessage = nil
-        task = Task { [weak self, service] in
+        let controller = self
+        task = Task { [controller, service] in
             let accessed = url.startAccessingSecurityScopedResource()
             defer {
                 if accessed { url.stopAccessingSecurityScopedResource() }
@@ -51,27 +52,27 @@ final class TalkifyDropTranscriptionController: ObservableObject {
                     url: url,
                     localeIdentifier: localeIdentifier,
                     onProgress: { fraction in
-                        Task { @MainActor [weak self] in
-                            guard self?.generation == requestID else { return }
-                            self?.progress = fraction
+                        Task { @MainActor in
+                            guard controller.generation == requestID else { return }
+                            controller.progress = fraction
                         }
                     }
                 )
                 try Task.checkCancellation()
-                guard self?.generation == requestID else { throw CancellationError() }
+                guard controller.generation == requestID else { throw CancellationError() }
                 let staged = try TalkifyStagedTranscript.stage(text: transcript.text, source: url)
-                self?.statusMessage = "Transcript ready."
-                self?.onComplete?(staged, transcript.text, transcript.wordCount, transcript.duration)
+                controller.statusMessage = "Transcript ready."
+                controller.onComplete?(staged, transcript.text, transcript.wordCount, transcript.duration)
             } catch is CancellationError {
-                self?.statusMessage = "Transcription cancelled."
+                controller.statusMessage = "Transcription cancelled."
             } catch {
                 if self?.generation == requestID {
                     self?.statusMessage = "Transcription failed: \(error.localizedDescription)"
                 }
             }
-            self?.isRunning = false
-            self?.progress = nil
-            self?.task = nil
+            controller.isRunning = false
+            controller.progress = nil
+            controller.task = nil
         }
     }
 
