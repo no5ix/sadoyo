@@ -197,28 +197,6 @@ struct TalkifyHUDView: View {
         min(max(liveState.audioLevel, 0), 1)
     }
 
-    @State private var renderedDraft = ""
-
-    private func refreshRecentDraft() {
-        let transcript = snapshot.transcript
-        guard !transcript.isEmpty else {
-            renderedDraft = ""
-            return
-        }
-        let tokenizer = NLTokenizer(unit: .word)
-        tokenizer.string = transcript
-        var ranges: [Range<String.Index>] = []
-        tokenizer.enumerateTokens(in: transcript.startIndex..<transcript.endIndex) { range, _ in
-            ranges.append(range)
-            return true
-        }
-        guard ranges.count > 8, let first = ranges.dropFirst(ranges.count - 8).first else {
-            renderedDraft = transcript
-            return
-        }
-        renderedDraft = String(transcript[first.lowerBound...])
-    }
-
     var body: some View {
         let palette = snapshot.hudPalette ?? settings.hudPalette
         let scale = CGFloat(snapshot.hudScale ?? settings.hudScale)
@@ -272,15 +250,19 @@ struct TalkifyHUDView: View {
                     }
 
                     if keepsDraftStage {
-                        Text(showsTranscript ? renderedDraft : "")
-                            .font(.system(size: 15 * scale, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.96))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.72)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 22)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 40)
+                        Group {
+                            if showsTranscript {
+                                TalkifyRecentDraftText(
+                                    committed: snapshot.committedText,
+                                    volatile: snapshot.volatileText,
+                                    scale: scale
+                                )
+                                .frame(maxWidth: .infinity)
+                            } else {
+                                Color.clear
+                            }
+                        }
+                        .frame(height: 40)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -297,13 +279,10 @@ struct TalkifyHUDView: View {
                     level: level,
                     sessionID: snapshot.sessionID
                 )
-                // The glow traces the physical notch housing, not the extra
-                // transcript row that extends below it.
-                .frame(height: housingHeight)
+                // Edge Glow + Draft wraps the complete expanded island,
+                // including the live-word stage below the physical housing.
+                .frame(height: keepsDraftStage ? housingHeight + 40 : housingHeight)
             }
         }
-        .onAppear(perform: refreshRecentDraft)
-        .onChange(of: snapshot.committedText) { _, _ in refreshRecentDraft() }
-        .onChange(of: snapshot.volatileText) { _, _ in refreshRecentDraft() }
     }
 }
