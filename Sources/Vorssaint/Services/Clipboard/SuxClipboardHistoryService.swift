@@ -111,7 +111,7 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         cleanupExpiredDays()
         startCapture()
         createPanelIfNeeded()
-        guard let panel, hostingController != nil else { return }
+        guard let panel, let hostingController else { return }
         // Keep the first backing-store frame out of sight. On the first
         // opening, AppKit can briefly expose the hosting view's initial,
         // partially laid-out surface while the pointer is already inside the
