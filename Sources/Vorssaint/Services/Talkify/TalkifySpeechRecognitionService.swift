@@ -149,11 +149,6 @@ actor TalkifySpeechRecognitionService {
     )
   }
 
-  func prewarm(locale: Locale) async throws {
-    guard !isShuttingDown else { throw RecognitionError.unavailable }
-    try await ensureWarm(locale: locale)
-  }
-
   /// Leaves a warm session for this locale in `preparedSessions`, building
   /// one only if no build is already under way. Exactly one path owns the
   /// cache, so two awaiters of the same build can never end up with the same
@@ -292,11 +287,9 @@ actor TalkifySpeechRecognitionService {
     do {
       try await session.prepared.analyzer.finalizeAndFinishThroughEndOfInput()
       let text = try await session.resultTask.value
-      prewarmAfterSession(locale: session.prepared.locale)
       return text
     } catch {
       session.resultTask.cancel()
-      prewarmAfterSession(locale: session.prepared.locale)
       throw error
     }
   }
@@ -309,7 +302,6 @@ actor TalkifySpeechRecognitionService {
     session.continuation.finish()
     await session.prepared.analyzer.cancelAndFinishNow()
     session.resultTask.cancel()
-    prewarmAfterSession(locale: session.prepared.locale)
   }
 
   func shutDown() async {
@@ -478,13 +470,6 @@ actor TalkifySpeechRecognitionService {
     preparedSessions[locale] = nil
     buildTasks[locale]?.cancel()
     buildTasks[locale] = nil
-  }
-
-  private func prewarmAfterSession(locale: Locale) {
-    guard !isShuttingDown else { return }
-    Task { [weak self] in
-      try? await self?.prewarm(locale: locale)
-    }
   }
 
 }
