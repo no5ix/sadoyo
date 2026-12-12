@@ -263,7 +263,8 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
 
     func present(size: CGSize, geometry: NotchGeometry, animated: Bool, transitionContent: NotchContentTransition = .none,
                  quickAccess: NotchQuickAccessConfiguration? = nil, revealFromHidden: Bool = false,
-                 hideWhenSettled: Bool = false, usesGlass: Bool = false, steady: Bool = false) {
+                 hideWhenSettled: Bool = false, usesGlass: Bool = false, steady: Bool = false,
+                 forceReveal: Bool = false) {
         // Talkify owns this short collapse interval. Neutral refreshes must not
         // retarget the spring midway through it; the next full presentation runs
         // after the departure has settled.
@@ -287,7 +288,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         }
         if concealedForMissionControl { panel.ignoresMouseEvents = true }
         canvas.updateContrast()
-        let revealing = revealFromHidden && !isPresented
+        let revealing = forceReveal || (revealFromHidden && !isPresented)
         if isPresented || revealing {
             // Settle the probe on screen ahead of its first reading: a window
             // ordered in and sized in one flush has no previous bounds to animate from.
