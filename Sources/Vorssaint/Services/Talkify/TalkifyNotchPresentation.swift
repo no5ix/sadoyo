@@ -314,7 +314,9 @@ struct TalkifyHUDView: View {
                         palette: palette,
                         level: level
                     )
-                    .frame(height: keepsDraftStage ? housingHeight + 40 : housingHeight)
+                    .frame(height: voiceVisual == .waveform || voiceVisual == .compact
+                        ? housingHeight
+                        : (keepsDraftStage ? housingHeight + 40 : housingHeight))
                 }
             }
         }
