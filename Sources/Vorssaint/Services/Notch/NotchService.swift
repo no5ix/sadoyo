@@ -3665,7 +3665,9 @@ final class NotchService: ObservableObject {
         talkifyPresentationSessionID = nil
         talkifyLiveState.audioLevel = 0
         talkifyPresentation = nil
-        refreshPresentation()
+        // Let the HUD fade away with the island's closing shape instead of
+        // swapping straight to the resting strip on the first resize frame.
+        refreshPresentation(transitionContent: .depart)
     }
 
     func refreshPresentation(animated: Bool = true, transitionContent: NotchContentTransition = .none) {
