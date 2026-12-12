@@ -61,7 +61,9 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Sadoyo uses Bluetooth only to read the battery level of connected peripherals. Nothing leaves your Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Sadoyo records your microphone only when you turn it on for a screen recording. The audio stays on your Mac unless you choose to create a temporary link.</string>
+	<string>Sadoyo uses your microphone only when you start a screen recording or Talkify dictation. Talkify listens only while you hold or latch its dictation trigger, and the audio stays on your Mac.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Sadoyo uses Apple's speech recognition when you enable Talkify to transcribe your speech and audio or video files. Recognition and transcripts stay on your Mac.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Show your upcoming appointments in the notch. Calendar events stay on this Mac.</string>
 	<key>NSCameraUsageDescription</key>

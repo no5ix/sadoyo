@@ -30,6 +30,8 @@ enum FeatureCatalogTests {
     }
 
     static func run(_ suite: TestSuite) {
+        TalkifyDictationSessionMachineTests.run(suite)
+
         func expectFormat(_ format: String, _ expected: [String], _ label: String,
                           file: StaticString = #filePath, line: UInt = #line) {
             let actual = TestFormat.parse(format)?.conversions ?? ["invalid format"]

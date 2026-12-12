@@ -263,7 +263,14 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
 
     func present(size: CGSize, geometry: NotchGeometry, animated: Bool, transitionContent: NotchContentTransition = .none,
                  quickAccess: NotchQuickAccessConfiguration? = nil, revealFromHidden: Bool = false,
-                 hideWhenSettled: Bool = false, usesGlass: Bool = false, steady: Bool = false) {
+                 hideWhenSettled: Bool = false, usesGlass: Bool = false, steady: Bool = false,
+                 forceReveal: Bool = false) {
+        // Talkify owns this short collapse interval. Neutral refreshes must not
+        // retarget the spring midway through it; the next full presentation runs
+        // after the departure has settled.
+        if canvas.departsContent && transitionContent == .none && !hideWhenSettled {
+            return
+        }
         // Choosing the capsule or the notch redraws the island at once, even
         // at a size it already has.
         canvas.setFloatingGap(geometry.floatingGap)
@@ -281,7 +288,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         }
         if concealedForMissionControl { panel.ignoresMouseEvents = true }
         canvas.updateContrast()
-        let revealing = revealFromHidden && !isPresented
+        let revealing = forceReveal || (revealFromHidden && !isPresented)
         if isPresented || revealing {
             // Settle the probe on screen ahead of its first reading: a window
             // ordered in and sized in one flush has no previous bounds to animate from.
@@ -335,6 +342,9 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
             // screen in the resting shape, flushed ahead of the resize, or
             // ahead of the surface drawn beneath it. A fade is not motion.
             canvas.transitionContent(.reveal, shapeSnaps: true)
+        } else if transitionContent == .none && canvas.departsContent {
+            // An unrelated, non-animated refresh must not restore content
+            // halfway through a coordinated departure.
         } else { canvas.restoreContent() }
         guard changesFrame else { configureQuickAccess(); return }
         // An ordered-out panel still has its last expanded shape. Start the

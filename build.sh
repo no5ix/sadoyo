@@ -597,6 +597,13 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Notch/NotchMetricHealth.swift
         Sources/Vorssaint/Services/Metrics/TemperatureSensorSelector.swift
         Sources/Vorssaint/Services/Metrics/SustainedAlertGate.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyAvailability.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyAudioDucker.swift
+        Sources/Vorssaint/Services/Talkify/DictationSessionMachine.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyDropZone.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyTranscriptDestination.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyStagedTranscript.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyInputMonitor.swift
         Sources/Vorssaint/Services/WindowLayout/WindowLayoutSupport.swift
         Sources/Vorssaint/Services/WindowLayout/WindowStageManagerSupport.swift
         Sources/Vorssaint/Core/WindowStageManagerStrings.swift
@@ -661,6 +668,18 @@ swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysc
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
+
+# Compile Talkify's selected SwiftUI stitchable shaders into the app's
+# default.metallib. SwiftUI ShaderLibrary resolves this resource from Bundle.main;
+# keeping it in Contents/Resources avoids runtime shader compilation on dictation.
+METAL_SOURCES=(Sources/Vorssaint/Services/Talkify/Shaders/*.metal)
+METAL_AIR=()
+for metal_source in "${METAL_SOURCES[@]}"; do
+    air_file="build/$(basename "${metal_source%.metal}").air"
+    xcrun -sdk "$SDK" metal -c "$metal_source" -o "$air_file"
+    METAL_AIR+=("$air_file")
+done
+xcrun -sdk "$SDK" metallib "${METAL_AIR[@]}" -o build/default.metallib
 
 echo "▸ Compiling protected fan helper…"
 swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
@@ -730,6 +749,14 @@ cp Resources/agent-prices.json "$STAGE/Contents/Resources/agent-prices.json"
 cp Resources/com.sadoyo.app.fan-control.plist \
     "$STAGE/Contents/Library/LaunchDaemons/$FAN_HELPER_ID.plist"
 cp Resources/Info.plist "$STAGE/Contents/Info.plist"
+cp build/default.metallib "$STAGE/Contents/Resources/default.metallib"
+mkdir -p "$STAGE/Contents/Resources/TalkifySounds"
+cp Resources/TalkifySounds/*.wav "$STAGE/Contents/Resources/TalkifySounds/"
+sound_count="$(find "$STAGE/Contents/Resources/TalkifySounds" -maxdepth 1 -type f -name "*.wav" | wc -l | tr -d " ")"
+if [[ "$sound_count" != "12" ]]; then
+    echo "✗ Expected 12 Talkify sound resources, found $sound_count" >&2
+    exit 1
+fi
 cp CHANGELOG.md "$STAGE/Contents/Resources/CHANGELOG.md"
 for lproj in Resources/*.lproj(N); do
     cp -R "$lproj" "$STAGE/Contents/Resources/"

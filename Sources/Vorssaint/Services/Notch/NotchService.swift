@@ -139,6 +139,21 @@ final class NotchService: ObservableObject {
     static let shared = NotchService()
     static let fullscreenVisibilityDidChange = Notification.Name("NotchFullscreenVisibilityDidChange")
 
+    /// Active Talkify HUD, presented by this existing Notch surface.
+    /// Session identity prevents delayed work from an older dictation from
+    /// replacing or dismissing a newer session.
+    @Published private(set) var talkifyPresentation: TalkifyHUDSnapshot?
+    /// Keep the live HUD subtree mounted while the island's collapse animation
+    /// runs. Metal-backed glow resources must not be torn down mid-transition.
+    @Published private(set) var departingTalkifyPresentation: TalkifyHUDSnapshot?
+    let talkifyLiveState = TalkifyHUDLiveState()
+    private var talkifyPresentationSessionID: UUID?
+    private var talkifyDepartureSessionID: UUID?
+    /// Temporarily prefer the display containing the focused dictation target.
+    private var talkifyDisplayOverride: CGDirectDisplayID?
+    /// A display move temporarily orders the island out; replay the first Talkify reveal after it returns.
+    private var talkifyRevealAfterRelocationSessionID: UUID?
+
     @Published private(set) var geometry = NotchGeometry(
         screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 0, cameraWidth: 0)
     @Published private(set) var expanded = false
@@ -1520,6 +1535,7 @@ final class NotchService: ObservableObject {
         // height with every keystroke, and the glass is drawn a frame behind
         // the shape, which showed rows outside it for that frame.
         (expanded && !showingCommandBar) || peeking || dragPlaceholder || noticeExpanded
+            || talkifyPresentation != nil
             || (captureControls != nil && !captureControlsCollapsed)
     }
 
@@ -1532,8 +1548,38 @@ final class NotchService: ObservableObject {
     }
 
     var surfaceSize: CGSize {
-        if let capsule = capsuleSurfaceSize { return capsule }
         if fullscreenCompact { return geometry.bareCutout }
+        // During a Talkify display move, keep the destination window collapsed
+        // until it has been ordered back on screen. Expanding it in the hidden
+        // relocation refresh consumes the size change before the reveal spring
+        // can run, which makes the first dictation on that display appear
+        // without an expansion animation.
+        if talkifyRevealAfterRelocationSessionID != nil {
+            return geometry.restingSize(showsContent: true)
+        }
+        if let talkifyPresentation {
+            let resting = geometry.restingSize(showsContent: true)
+            let housingHeight = max(geometry.stripHeight, geometry.safeContentTop)
+            let voiceVisual = talkifyPresentation.voiceVisual ?? .edgeGlowDraft
+            let isLivePhase = talkifyPresentation.phase == .listening
+                || talkifyPresentation.phase == .latched
+                || talkifyPresentation.phase == .transcribing
+                || talkifyPresentation.phase == .finalizing
+                || talkifyPresentation.phase == .shaping
+            let showsDraftStage = voiceVisual == .flyingGhost
+                ? (talkifyPresentation.flyingGhostShowsDraft ?? true)
+                : voiceVisual.showsDraftWhileListening
+            let keepsDraftStage = isLivePhase && showsDraftStage
+            let scale = CGFloat(talkifyPresentation.hudScale ?? 1)
+            let normalWidth = max(geometry.cameraWidth + 32, max(resting.width, geometry.cameraWidth + 112) * scale)
+            return CGSize(
+                width: normalWidth * (isLivePhase ? 2 : 1),
+                height: keepsDraftStage
+                    ? housingHeight + 40 * scale
+                    : max(geometry.stripHeight, talkifyPresentation.phase == .transcriptReady ? 60 : 52)
+            )
+        }
+        if let capsule = capsuleSurfaceSize { return capsule }
         if captureControls != nil {
             if captureControlsCollapsed {
                 return CGSize(width: geometry.cameraWidth + 56, height: geometry.stripHeight)
@@ -1975,6 +2021,13 @@ final class NotchService: ObservableObject {
 
     private func tearDownPresentation() {
         cancelRelocation()
+        musicDepartureWork?.cancel(); musicDepartureWork = nil
+        talkifyPresentationSessionID = nil
+        talkifyDepartureSessionID = nil
+        talkifyDisplayOverride = nil
+        talkifyPresentation = nil
+        departingTalkifyPresentation = nil
+        talkifyLiveState.audioLevel = 0
         screenRefreshWork?.cancel(); screenRefreshWork = nil
         stopAppFullscreenMonitoring()
         nextMascotVisitWork?.cancel(); nextMascotVisitWork = nil
@@ -3595,7 +3648,78 @@ final class NotchService: ObservableObject {
         presentedMusic = shown
     }
 
-    func refreshPresentation(animated: Bool = true, transitionContent: NotchContentTransition = .none) {
+    /// Acquires the existing Notch surface for one Talkify session.
+    /// No window or panel is created: NotchService remains the sole owner of
+    /// presentation lifecycle, geometry, and display selection.
+    @discardableResult
+    func acquireTalkifyPresentation(sessionID: UUID, on requestedDisplayID: CGDirectDisplayID? = nil) -> Bool {
+        guard TalkifyRuntime.canEnable else { return false }
+        if let activeSessionID = talkifyPresentationSessionID, activeSessionID != sessionID {
+            return false
+        }
+        let isReversingDeparture = talkifyDepartureSessionID != nil || windowHost?.departsContent == true
+        talkifyDepartureSessionID = nil
+        departingTalkifyPresentation = nil
+        talkifyDisplayOverride = nil
+        talkifyPresentationSessionID = sessionID
+        talkifyLiveState.audioLevel = 0
+
+        // Dictation belongs to the display containing the focused target, not
+        // the display where the SADOYO settings/app window happens to sit.
+        let activeDisplayID = requestedDisplayID ?? NSScreen.withMouse?.notchDisplayID
+        talkifyRevealAfterRelocationSessionID = nil
+        if let activeDisplayID,
+           let screen = NSScreen.screens.first(where: { $0.notchDisplayID == activeDisplayID }) {
+            talkifyDisplayOverride = activeDisplayID
+            if displayID != activeDisplayID {
+                if windowHost != nil {
+                    talkifyRevealAfterRelocationSessionID = sessionID
+                    move(to: screen)
+                } else {
+                    updateScreen()
+                }
+            }
+        }
+
+        talkifyPresentation = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
+        refreshPresentation(transitionContent: isReversingDeparture ? .reveal : .none)
+        return true
+    }
+
+    /// Updates the active Talkify presentation only when both identities match.
+    func updateTalkifyPresentation(sessionID: UUID, snapshot: TalkifyHUDSnapshot) {
+        guard TalkifyAvailability.isSupported,
+              talkifyPresentationSessionID == sessionID,
+              snapshot.sessionID == sessionID else { return }
+        talkifyPresentation = snapshot
+        refreshPresentation()
+    }
+
+    /// High-frequency audio levels update only the HUD's isolated observable
+    /// state, never the published Notch presentation snapshot.
+    func updateTalkifyAudioLevel(sessionID: UUID, level: Double) {
+        guard talkifyPresentationSessionID == sessionID,
+              talkifyPresentation != nil else { return }
+        talkifyLiveState.audioLevel = min(max(level, 0), 1)
+    }
+
+    /// Releases only the matching Talkify session. A stale completion cannot
+    /// dismiss a newer session's HUD.
+    func releaseTalkifyPresentation(sessionID: UUID) {
+        guard talkifyPresentationSessionID == sessionID else { return }
+        if talkifyRevealAfterRelocationSessionID == sessionID { talkifyRevealAfterRelocationSessionID = nil }
+        talkifyPresentationSessionID = nil
+        departingTalkifyPresentation = talkifyPresentation
+        talkifyPresentation = nil
+        talkifyDepartureSessionID = sessionID
+        // Keep the original HUD (including its Metal-backed glow) alive while
+        // the native silhouette collapses. It is removed only after the host
+        // reports that the shape animation has fully settled.
+        refreshPresentation(transitionContent: .depart)
+    }
+
+    func refreshPresentation(animated: Bool = true, transitionContent: NotchContentTransition = .none,
+                              forceReveal: Bool = false) {
         retireExpansion()
         // The page's cards keep the order their activities began in, and a
         // refresh is where the island learns that one has begun, ended, or
@@ -3711,7 +3835,8 @@ final class NotchService: ObservableObject {
                                 && UserDefaults.standard.bool(forKey: DefaultsKey.notchHideUntilHover)
                                 && UserDefaults.standard.bool(forKey: DefaultsKey.notchOpenOnHover),
                             usesGlass: !fullscreenCompact && usesGlassSurface,
-                            steady: fitsInPlace)
+                            steady: fitsInPlace,
+                            forceReveal: forceReveal)
         // The selector lives in a separate full-screen panel. A floating
         // capsule may sit below the display edge, so publish the island's
         // actual bottom inset as the controls collapse or reopen.
@@ -3774,11 +3899,36 @@ final class NotchService: ObservableObject {
         let music = NotchMusicService.shared
         rememberPresentedMusic(playback: music.playback, artwork: music.artwork, tint: music.artworkTint)
         if contentTransition == .depart {
-            if windowHost?.departsContent == true {
-                let work = DispatchWorkItem { [weak self] in self?.finishMusicDeparture() }
+            if let sessionID = talkifyDepartureSessionID {
+                if windowHost?.departsContent == true {
+                    // The content fade is short, but the island's spring can
+                    // take longer. Reveal the resting content only once the
+                    // native shape animation has actually finished.
+                    windowHost?.whenSettled { [weak self] in
+                        guard let self, self.talkifyDepartureSessionID == sessionID else { return }
+                        self.departingTalkifyPresentation = nil
+                        self.talkifyDepartureSessionID = nil
+                        self.talkifyDisplayOverride = nil
+                        self.talkifyLiveState.audioLevel = 0
+                        self.windowHost?.finishDeparture()
+                    }
+                } else {
+                    departingTalkifyPresentation = nil
+                    talkifyDepartureSessionID = nil
+                    talkifyDisplayOverride = nil
+                    talkifyLiveState.audioLevel = 0
+                    finishMusicDeparture()
+                }
+            } else if windowHost?.departsContent == true {
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.finishMusicDeparture()
+                }
                 musicDepartureWork = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + NotchMotion.departureHidden, execute: work)
-            } else { finishMusicDeparture() }
+            } else {
+                finishMusicDeparture()
+            }
         }
         syncScreenEdgeClicks()
     }
@@ -3960,6 +4110,11 @@ final class NotchService: ObservableObject {
         invalidateMenuSpace()
         syncVisibleConsumers()
         refreshPresentation(animated: false)
+        if !reveal {
+            // Let acquireTalkifyPresentation install its initial snapshot before
+            // asking for the reveal transition on a non-visible relocation.
+            DispatchQueue.main.async { [weak self] in self?.finishTalkifyRelocationRevealIfNeeded() }
+        }
         guard reveal, relocationTicket == ticket, windowHost === host else { return }
         let arrival = displayID
         // SwiftUI draws the new display's shape at the end of this turn, while
@@ -3994,14 +4149,32 @@ final class NotchService: ObservableObject {
             guard self.relocationTicket == ticket, self.windowHost === host else { return }
             host.orderFrontForRelocation()
             guard self.relocationTicket == ticket, self.windowHost === host else { return }
-            self.mirrorHeldForArrival = nil
-            self.keepMusicWave()
-            self.syncMirrors()
-            guard self.relocationTicket == ticket, self.windowHost === host else { return }
-            self.releaseMusicWave()
-            self.syncScreenEdgeClicks()
+            // Let AppKit and the window server commit one collapsed frame on
+            // the destination before starting Talkify's expansion. Revealing
+            // in the same turn as orderFront can expose the old, expanded
+            // presentation for a frame before the new reveal spring takes over.
+            DispatchQueue.main.async { [weak self, weak host] in
+                guard let self, let host,
+                      self.relocationTicket == ticket, self.windowHost === host else { return }
+                self.finishTalkifyRelocationRevealIfNeeded()
+                self.mirrorHeldForArrival = nil
+                self.keepMusicWave()
+                self.syncMirrors()
+                guard self.relocationTicket == ticket, self.windowHost === host else { return }
+                self.releaseMusicWave()
+                self.syncScreenEdgeClicks()
+            }
         }
         DispatchQueue.main.async(execute: work)
+    }
+
+    /// Replays the opening transition only after the moved window is back on its destination display.
+    private func finishTalkifyRelocationRevealIfNeeded() {
+        guard let sessionID = talkifyRevealAfterRelocationSessionID,
+              talkifyPresentationSessionID == sessionID,
+              talkifyPresentation?.sessionID == sessionID else { return }
+        talkifyRevealAfterRelocationSessionID = nil
+        refreshPresentation(animated: true, transitionContent: .reveal, forceReveal: true)
     }
 
     private func cancelRelocation() {
@@ -4873,6 +5046,12 @@ final class NotchService: ObservableObject {
         NSScreen.screensHaveSeparateSpaces || NSScreen.withMenuBar?.frame == geometry.screen
     }
 
+    /// Re-evaluates menu-bar clearance when Talkify's appearance preference changes.
+    func refreshTalkifyMenuBarAppearance() {
+        syncMenuSpaceMonitoring()
+        refreshPresentation(animated: false)
+    }
+
     private func syncMenuSpaceMonitoring() {
         guard !hiddenInFullscreen else { stopMenuSpaceMonitoring(); return }
         // The explicit cover-menus choice also keeps a simulated island at
@@ -4880,7 +5059,12 @@ final class NotchService: ObservableObject {
         // can change just because focus moves to another app or display.
         // A display without a menu bar, beside the main one when displays
         // share Spaces, has no menus to leave room for either.
-        if running, !suspended, NotchSupport.coversMenus() || !displayHasMenuBar {
+        // Read the persisted preference here rather than crossing into the
+        // MainActor-isolated TalkifySettings singleton from this nonisolated
+        // monitoring path.
+        let clearsOtherDisplayMenuBar = UserDefaults.standard.bool(forKey: "talkify.hudClearsMenuBar")
+            && NSScreen.withMenuBar?.frame != geometry.screen
+        if running, !suspended, NotchSupport.coversMenus() || clearsOtherDisplayMenuBar || !displayHasMenuBar {
             // Nothing to measure: the island keeps the room an empty bar
             // would leave it, over whatever menus and status items are there.
             stopMenuSpaceMonitoring()
@@ -4990,6 +5174,10 @@ final class NotchService: ObservableObject {
     }
 
     private func screenIndex(in screens: [NSScreen]) -> Int? {
+        if let talkifyDisplayOverride,
+           let index = screens.firstIndex(where: { $0.notchDisplayID == talkifyDisplayOverride }) {
+            return index
+        }
         let preference = displayPreference
         var pointer: Int?
         if preference == .pointer || preference == .all {
