@@ -213,6 +213,9 @@ struct TalkifyHUDView: View {
     /// Settings previews deliberately avoid compiling/animating the Metal
     /// shaders used by the live HUD.
     var usesLiveEffects = true
+    /// A departing HUD keeps its structural identity until the island settles,
+    /// but live shader/timeline effects must stop before the shape starts shrinking.
+    var isDeparting = false
 
     @ObservedObject private var settings = TalkifySettings.shared
 
@@ -225,11 +228,11 @@ struct TalkifyHUDView: View {
         let scale = CGFloat(snapshot.hudScale ?? settings.hudScale)
         let showsTranscript = snapshot.hudShowsTranscript ?? settings.hudShowsTranscript
         let voiceVisual = snapshot.voiceVisual ?? settings.voiceVisual
-        let isLivePhase = snapshot.phase == .listening
+        let isLivePhase = !isDeparting && (snapshot.phase == .listening
             || snapshot.phase == .latched
             || snapshot.phase == .transcribing
             || snapshot.phase == .finalizing
-            || snapshot.phase == .shaping
+            || snapshot.phase == .shaping)
         let flyingGhostShowsDraft = snapshot.flyingGhostShowsDraft ?? settings.flyingGhostShowsDraft
         let showsDraftStage = flyingGhostShowsDraft
         let keepsDraftStage = isLivePhase && showsDraftStage
