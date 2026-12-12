@@ -28,7 +28,7 @@ final class TalkifyVoiceCatalog {
       forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification,
       object: nil,
       queue: .main
-    ) { _ in
+    ) { [weak self] _ in
       Task { @MainActor [weak self] in
         self?.refresh()
       }
