@@ -140,7 +140,6 @@ struct TalkifyHUDSnapshot: Equatable {
     var phase: TalkifyHUDPhase
     var committedText = ""
     var volatileText = ""
-    var audioLevel: Double = 0
     var caption: String?
     var message: String?
     var transcriptURL: URL?
@@ -175,16 +174,28 @@ struct TalkifyHUDSnapshot: Equatable {
     }
 }
 
+/// High-frequency microphone state is isolated from NotchService so audio
+/// buffers do not invalidate the entire Notch view hierarchy.
+@MainActor
+final class TalkifyHUDLiveState: ObservableObject {
+    @Published var audioLevel: Double
+
+    init(audioLevel: Double = 0) {
+        self.audioLevel = min(max(audioLevel, 0), 1)
+    }
+}
+
 /// Talkify's visuals are hosted inside SADOYO's one Notch window. This view
 /// owns no panel, window, geometry, or display selection.
 struct TalkifyHUDView: View {
     let snapshot: TalkifyHUDSnapshot
+    @ObservedObject var liveState: TalkifyHUDLiveState
     var housingHeight: CGFloat = 52
 
     @ObservedObject private var settings = TalkifySettings.shared
 
     private var level: Double {
-        min(max(snapshot.audioLevel, 0), 1)
+        min(max(liveState.audioLevel, 0), 1)
     }
 
     private var recentDraft: String {
