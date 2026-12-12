@@ -100,6 +100,15 @@ enum TalkifyVoiceVisualStyle: String, CaseIterable, Identifiable, Equatable {
     var showsDraftWhileListening: Bool { self == .edgeGlowDraft || self == .compact || self == .flyingGhost }
 }
 
+enum TalkifyRevealStyle: String, CaseIterable, Identifiable, Equatable {
+    case slide = "Slide"
+    case unfurl = "Unfurl"
+    case bloom = "Bloom"
+    case drift = "Drift"
+
+    var id: String { rawValue }
+}
+
 enum TalkifyWaveformStyle: String, CaseIterable, Identifiable, Equatable {
     case article = "Article"
     case silver = "Silver"
@@ -155,6 +164,8 @@ struct TalkifyHUDSnapshot: Equatable {
     var hudShowsTranscript: Bool?
     var hudScale: Double?
     var flyingGhostShowsDraft: Bool?
+    var hudClearsMenuBar: Bool?
+    var revealStyle: TalkifyRevealStyle?
 
     var title: String {
         switch phase {
@@ -189,6 +200,9 @@ struct TalkifyHUDView: View {
     let snapshot: TalkifyHUDSnapshot
     @ObservedObject var liveState: TalkifyHUDLiveState
     var housingHeight: CGFloat = 52
+    /// Settings previews deliberately avoid compiling/animating the Metal
+    /// shaders used by the live HUD.
+    var usesLiveEffects = true
 
     @ObservedObject private var settings = TalkifySettings.shared
 
@@ -272,7 +286,7 @@ struct TalkifyHUDView: View {
             }
         }
         .overlay(alignment: .top) {
-            if isLivePhase && voiceVisual.usesEdgeGlow {
+            if usesLiveEffects && isLivePhase && voiceVisual.usesEdgeGlow {
                 TalkifyNotchEdgeGlowOverlay(
                     palette: palette,
                     level: level,
