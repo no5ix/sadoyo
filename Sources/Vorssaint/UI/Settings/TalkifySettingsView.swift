@@ -571,6 +571,9 @@ struct TalkifySettingsView: View {
             // and caused a 500+ MB transient footprint even with Talkify off.
             voiceCatalog = TalkifyVoiceCatalog()
         }
+        .onChange(of: settings.hudClearsMenuBar) { _, _ in
+            NotchService.shared.refreshTalkifyMenuBarAppearance()
+        }
         .onChange(of: settings.triggerKey) { _, _ in
             coordinator.updateShortcuts()
         }
