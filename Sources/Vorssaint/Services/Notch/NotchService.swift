@@ -3647,10 +3647,6 @@ final class NotchService: ObservableObject {
               var snapshot = talkifyPresentation else { return }
         let normalized = min(max(level, 0), 1)
         snapshot.audioLevel = normalized
-        snapshot.audioHistory.append(normalized)
-        if snapshot.audioHistory.count > 56 {
-            snapshot.audioHistory.removeFirst(snapshot.audioHistory.count - 56)
-        }
         talkifyPresentation = snapshot
     }
 
