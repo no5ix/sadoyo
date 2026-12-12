@@ -107,6 +107,15 @@ enum TalkifyRevealStyle: String, CaseIterable, Identifiable, Equatable {
     case drift = "Drift"
 
     var id: String { rawValue }
+
+    var transition: AnyTransition {
+        switch self {
+        case .slide: .move(edge: .top)
+        case .unfurl: .scale(scale: 0.92, anchor: .top).combined(with: .opacity)
+        case .bloom: .scale(scale: 0.86, anchor: .top).combined(with: .opacity)
+        case .drift: .offset(y: 5).combined(with: .opacity)
+        }
+    }
 }
 
 enum TalkifyWaveformStyle: String, CaseIterable, Identifiable, Equatable {
@@ -299,6 +308,7 @@ struct TalkifyHUDView: View {
                 .frame(height: keepsDraftStage ? housingHeight + 40 : housingHeight)
             }
         }
+        .transition((snapshot.revealStyle ?? settings.revealStyle).transition)
         .overlay(alignment: .topLeading) {
             if usesLiveEffects && isLivePhase && voiceVisual == .flyingGhost {
                 TalkifyFlyingGhostVisual(
