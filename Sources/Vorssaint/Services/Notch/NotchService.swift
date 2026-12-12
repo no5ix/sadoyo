@@ -4149,13 +4149,21 @@ final class NotchService: ObservableObject {
             guard self.relocationTicket == ticket, self.windowHost === host else { return }
             host.orderFrontForRelocation()
             guard self.relocationTicket == ticket, self.windowHost === host else { return }
-            self.finishTalkifyRelocationRevealIfNeeded()
-            self.mirrorHeldForArrival = nil
-            self.keepMusicWave()
-            self.syncMirrors()
-            guard self.relocationTicket == ticket, self.windowHost === host else { return }
-            self.releaseMusicWave()
-            self.syncScreenEdgeClicks()
+            // Let AppKit and the window server commit one collapsed frame on
+            // the destination before starting Talkify's expansion. Revealing
+            // in the same turn as orderFront can expose the old, expanded
+            // presentation for a frame before the new reveal spring takes over.
+            DispatchQueue.main.async { [weak self, weak host] in
+                guard let self, let host,
+                      self.relocationTicket == ticket, self.windowHost === host else { return }
+                self.finishTalkifyRelocationRevealIfNeeded()
+                self.mirrorHeldForArrival = nil
+                self.keepMusicWave()
+                self.syncMirrors()
+                guard self.relocationTicket == ticket, self.windowHost === host else { return }
+                self.releaseMusicWave()
+                self.syncScreenEdgeClicks()
+            }
         }
         DispatchQueue.main.async(execute: work)
     }
