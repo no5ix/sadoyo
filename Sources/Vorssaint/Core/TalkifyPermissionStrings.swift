@@ -57,16 +57,16 @@ struct TalkifyPermissionStrings {
     )
     static let tr = TalkifyPermissionStrings(
         accessibilityTitle: "Sesli yazım Erişilebilirlik istiyor",
-        accessibilityBody: "Sadoyo'yu System Settings → Gizlilik ve Güvenlik → Erişilebilirlik bölümünde açın; sesli yazım sözcüklerinizi yazdığınız uygulamaya yazabilsin.\n\nmacOS bunu yalnızca Sadoyo başlarken uyguladığı için izni verdikten sonra uygulamayı yeniden açın.",
-        relaunchTitle: "Bitirmek için Sadoyo'yu yeniden açın",
-        relaunchBody: "İzin verildi. macOS bunu yalnızca uygulama başlarken Sadoyo'ya uygular; bu yüzden sesli yazım tuşu yeniden açana kadar etkisiz kalır.",
+        accessibilityBody: "Sadoyo’yu System Settings → Gizlilik ve Güvenlik → Erişilebilirlik bölümünde açın; sesli yazım sözcüklerinizi yazdığınız uygulamaya yazabilsin.\n\nmacOS bunu yalnızca Sadoyo başlarken uyguladığı için izni verdikten sonra uygulamayı yeniden açın.",
+        relaunchTitle: "Bitirmek için Sadoyo’yu yeniden açın",
+        relaunchBody: "İzin verildi. macOS bunu yalnızca uygulama başlarken Sadoyo’ya uygular; bu yüzden sesli yazım tuşu yeniden açana kadar etkisiz kalır.",
         openSettings: "Ayarları Aç",
         relaunch: "Kapat ve yeniden aç",
         later: "Sonra"
     )
     static let ru = TalkifyPermissionStrings(
         accessibilityTitle: "Диктовке нужно Универсальный доступ",
-        accessibilityBody: "Включите Sadoyo в Настройках Системы → Конфиденциальность и безопасность → Универсальный доступ, чтобы диктовка могла вставлять слова в приложение, где вы печатаете.\n\nmacOS применяет это только при запуске Sadoyo — перезапустите приложение после разрешения.",
+        accessibilityBody: "Включите Sadoyo в Настройках Системы → Конфиденциальность и безопасность → Универсальный доступ, чтобы диктовка могла вставлять слова в приложение, где вы печатаете.\n\nmacOS применяет это только при запуске Sadoyo. Перезапустите приложение после разрешения.",
         relaunchTitle: "Перезапустите Sadoyo",
         relaunchBody: "Разрешение выдано. macOS применяет его к Sadoyo только при запуске, поэтому клавиша диктовки не работает до перезапуска.",
         openSettings: "Открыть Настройки",
@@ -84,7 +84,7 @@ struct TalkifyPermissionStrings {
     )
     static let sk = TalkifyPermissionStrings(
         accessibilityTitle: "Diktovanie potrebuje Zjednotený prístup",
-        accessibilityBody: "Zapnite Sadoyo v Nastaveniach Systému → Súkromie a zabezpečenie → Zjednotený prístup, aby diktovanie mohlo vpisovať vaše slová do aplikácie, v ktorej píšete.\n\nmacOS to uplatňuje až pri spustení Sadoya — po udelení povolenia aplikáciu znovu otvorte.",
+        accessibilityBody: "Zapnite Sadoyo v Nastaveniach Systému → Súkromie a zabezpečenie → Zjednotený prístup, aby diktovanie mohlo vpisovať vaše slová do aplikácie, v ktorej píšete.\n\nmacOS to uplatňuje až pri spustení Sadoya. Po udelení povolenia aplikáciu znovu otvorte.",
         relaunchTitle: "Dokončite znovu otvorením Sadoya",
         relaunchBody: "Povolenie je udelené. macOS ho uplatňuje voči Sadoyu až pri spustení aplikácie, preto klávesa diktovania zostáva nečinná, ký ju znovu neotvoríte.",
         openSettings: "Otvoriť Nastavenia",
@@ -93,7 +93,7 @@ struct TalkifyPermissionStrings {
     )
     static let de = TalkifyPermissionStrings(
         accessibilityTitle: "Diktat benötigt Bedienungshilfen",
-        accessibilityBody: "Aktiviere Sadoyo in Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen, damit das Diktat deine Worte in die App schreiben kann, in der du gerade schreibst.\n\nmacOS wendet dies nur beim Start von Sadoyo an — öffne die App nach der Genehmigung erneut.",
+        accessibilityBody: "Aktiviere Sadoyo in Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen, damit das Diktat deine Worte in die App schreiben kann, in der du gerade schreibst.\n\nmacOS wendet dies nur beim Start von Sadoyo an. Öffne die App nach der Genehmigung erneut.",
         relaunchTitle: "Sadoyo neu öffnen, um fertig zu werden",
         relaunchBody: "Die Genehmigung ist erteilt. macOS wendet sie auf Sadoyo nur beim App-Start an, daher bleibt die Diktattaste inaktiv, bis du die App neu öffnest.",
         openSettings: "Einstellungen öffnen",
@@ -101,19 +101,19 @@ struct TalkifyPermissionStrings {
         later: "Später"
     )
     static let fr = TalkifyPermissionStrings(
-        accessibilityTitle: "La dictée a besoin d'Accessibilité",
-        accessibilityBody: "Activez Sadoyo dans Réglages Système → Confidentialité et sécurité → Accessibilité pour que la dictée puisse écrire vos mots dans l'app où vous tapez.\n\nmacOS n'applique cela qu'au démarrage de Sadoyo : rouvrez-le après avoir accordé l'autorisation.",
+        accessibilityTitle: "La dictée a besoin d’Accessibilité",
+        accessibilityBody: "Activez Sadoyo dans Réglages Système → Confidentialité et sécurité → Accessibilité pour que la dictée puisse écrire vos mots dans l’app où vous tapez.\n\nmacOS n’applique cela qu’au démarrage de Sadoyo : rouvrez-le après avoir accordé l’autorisation.",
         relaunchTitle: "Rouvrez Sadoyo pour terminer",
-        relaunchBody: "L'autorisation est accordée. macOS l'applique à Sadoyo uniquement au démarrage de l'app ; la touche de dictée reste donc inactive jusqu'à sa réouverture.",
+        relaunchBody: "L’autorisation est accordée. macOS l’applique à Sadoyo uniquement au démarrage de l’app ; la touche de dictée reste donc inactive jusqu’à sa réouverture.",
         openSettings: "Ouvrir Réglages",
         relaunch: "Quitter et rouvrir",
         later: "Plus tard"
     )
     static let it = TalkifyPermissionStrings(
         accessibilityTitle: "La dettatura richiede Accessibilità",
-        accessibilityBody: "Attiva Sadoyo in Impostazioni di Sistema → Privacy e sicurezza → Accessibilità, così la dettatura può scrivere le tue parole nell'app in cui stai scrivendo.\n\nmacOS applica la modifica solo all'avvio di Sadoyo: riapri l'app dopo aver concesso il permesso.",
+        accessibilityBody: "Attiva Sadoyo in Impostazioni di Sistema → Privacy e sicurezza → Accessibilità, così la dettatura può scrivere le tue parole nell’app in cui stai scrivendo.\n\nmacOS applica la modifica solo all’avvio di Sadoyo: riapri l’app dopo aver concesso il permesso.",
         relaunchTitle: "Riapri Sadoyo per completare",
-        relaunchBody: "Il permesso è concesso. macOS lo applica a Sadoyo solo all'avvio dell'app, quindi il tasto della dettatura resta inattivo finché non la riapri.",
+        relaunchBody: "Il permesso è concesso. macOS lo applica a Sadoyo solo all’avvio dell’app, quindi il tasto della dettatura resta inattivo finché non la riapri.",
         openSettings: "Apri Impostazioni",
         relaunch: "Esci e riapri",
         later: "Più tardi"
@@ -165,7 +165,7 @@ struct TalkifyPermissionStrings {
     )
     static let uk = TalkifyPermissionStrings(
         accessibilityTitle: "Диктуванню потрібен Універсальний доступ",
-        accessibilityBody: "Увімкніть Sadoyo в Налаштуваннях Системи → Приватність і безпека → Універсальний доступ, щоб диктування могло вставляти слова у застосунок, де ви друкуєте.\n\nmacOS застосовує це лише під час запуску Sadoyo — перезапустіть його після надання дозволу.",
+        accessibilityBody: "Увімкніть Sadoyo в Налаштуваннях Системи → Приватність і безпека → Універсальний доступ, щоб диктування могло вставляти слова у застосунок, де ви друкуєте.\n\nmacOS застосовує це лише під час запуску Sadoyo. Перезапустіть його після надання дозволу.",
         relaunchTitle: "Перезапустіть Sadoyo",
         relaunchBody: "Дозвіл надано. macOS застосовує його до Sadoyo лише під час запуску, тому клавіша диктування не працює до перезапуску.",
         openSettings: "Відкрити Налаштування",

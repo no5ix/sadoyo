@@ -89,7 +89,7 @@ extension TalkifyIslandStrings {
         finalizing: "Завершение…",
         shaping: "Обработка: %@",
         deadMicrophone: "Нет звука с микрофона",
-        cancelHint: "Esc — отмена",
+        cancelHint: "Esc: отмена",
         pageName: "Диктовка",
         dropToTranscribe: "Отпустите для транскрипции",
         dropHere: "Отпустите здесь",
@@ -132,8 +132,8 @@ extension TalkifyIslandStrings {
         transcribing: "Transkription…"
     )
     static let fr = TalkifyIslandStrings(
-        listening: "À l'écoute…",
-        latched: "À l'écoute (fixé)",
+        listening: "À l’écoute…",
+        latched: "À l’écoute (fixé)",
         finalizing: "Finalisation…",
         shaping: "Façonné avec %@",
         deadMicrophone: "Aucun son du micro",
@@ -171,7 +171,7 @@ extension TalkifyIslandStrings {
         listening: "듣는 중…",
         latched: "듣는 중(고정)",
         finalizing: "마무리 중…",
-        shaping: "%(으)로 다듬는 중",
+        shaping: "%@(으)로 다듬는 중",
         deadMicrophone: "마이크 소리 없음",
         cancelHint: "Escape로 취소",
         pageName: "받아쓰기",
