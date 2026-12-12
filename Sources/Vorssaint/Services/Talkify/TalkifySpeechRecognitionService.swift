@@ -334,9 +334,9 @@ actor TalkifySpeechRecognitionService {
       throw RecognitionError.unavailable
     }
 
-    guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: requestedLocale) else {
-      throw RecognitionError.unsupportedLocale
-    }
+    // Locale discovery is deliberately deferred until this method is
+    // reached by the first dictation, not while the app is starting up.
+    let locale = try await resolveLocale(identifier: requestedLocale.identifier)
 
     try await reserve(locale: locale)
 
