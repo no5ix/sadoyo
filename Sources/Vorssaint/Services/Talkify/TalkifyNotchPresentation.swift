@@ -176,7 +176,6 @@ struct TalkifyHUDSnapshot: Equatable {
 
 /// High-frequency microphone state is isolated from NotchService so audio
 /// buffers do not invalidate the entire Notch view hierarchy.
-@MainActor
 final class TalkifyHUDLiveState: ObservableObject {
     @Published var audioLevel: Double
 
