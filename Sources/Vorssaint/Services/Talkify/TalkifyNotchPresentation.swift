@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import Foundation
-import NaturalLanguage
 import SwiftUI
 
 /// The presentation phases shared by the Talkify controller and SADOYO's
@@ -268,7 +267,7 @@ struct TalkifyHUDView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .foregroundStyle(.white)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel([snapshot.title, snapshot.caption, renderedDraft]
+                .accessibilityLabel([snapshot.title, snapshot.caption, snapshot.transcript]
                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". "))
             }
         }
