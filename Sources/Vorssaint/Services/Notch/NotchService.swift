@@ -1549,6 +1549,14 @@ final class NotchService: ObservableObject {
 
     var surfaceSize: CGSize {
         if fullscreenCompact { return geometry.bareCutout }
+        // During a Talkify display move, keep the destination window collapsed
+        // until it has been ordered back on screen. Expanding it in the hidden
+        // relocation refresh consumes the size change before the reveal spring
+        // can run, which makes the first dictation on that display appear
+        // without an expansion animation.
+        if talkifyRevealAfterRelocationSessionID != nil {
+            return geometry.restingSize(showsContent: true)
+        }
         if let talkifyPresentation {
             let resting = geometry.restingSize(showsContent: true)
             let housingHeight = max(geometry.stripHeight, geometry.safeContentTop)
