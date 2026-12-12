@@ -3710,7 +3710,8 @@ final class NotchService: ObservableObject {
         refreshPresentation(transitionContent: .depart)
     }
 
-    func refreshPresentation(animated: Bool = true, transitionContent: NotchContentTransition = .none) {
+    func refreshPresentation(animated: Bool = true, transitionContent: NotchContentTransition = .none,
+                              forceReveal: Bool = false) {
         retireExpansion()
         // The page's cards keep the order their activities began in, and a
         // refresh is where the island learns that one has begun, ended, or
@@ -3826,7 +3827,8 @@ final class NotchService: ObservableObject {
                                 && UserDefaults.standard.bool(forKey: DefaultsKey.notchHideUntilHover)
                                 && UserDefaults.standard.bool(forKey: DefaultsKey.notchOpenOnHover),
                             usesGlass: !fullscreenCompact && usesGlassSurface,
-                            steady: fitsInPlace)
+                            steady: fitsInPlace,
+                            forceReveal: forceReveal)
         // The selector lives in a separate full-screen panel. A floating
         // capsule may sit below the display edge, so publish the island's
         // actual bottom inset as the controls collapse or reopen.
@@ -4156,7 +4158,7 @@ final class NotchService: ObservableObject {
               talkifyPresentationSessionID == sessionID,
               talkifyPresentation?.sessionID == sessionID else { return }
         talkifyRevealAfterRelocationSessionID = nil
-        refreshPresentation(animated: true, transitionContent: .reveal)
+        refreshPresentation(animated: true, transitionContent: .reveal, forceReveal: true)
     }
 
     private func cancelRelocation() {
