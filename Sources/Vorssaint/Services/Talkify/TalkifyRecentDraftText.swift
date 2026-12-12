@@ -115,7 +115,7 @@ struct TalkifyRecentDraftText: View {
     var body: some View {
         let window = self.window
         let advances = lastWindow.map(window.advances(from:)) ?? false
-        line(window)
+        tinted(line(window))
             .animation(advances ? .easeOut(duration: 0.14) : nil, value: window.visibleTokens.map(\.id))
             .onChange(of: window) { _, newValue in
                 lastWindow = newValue
