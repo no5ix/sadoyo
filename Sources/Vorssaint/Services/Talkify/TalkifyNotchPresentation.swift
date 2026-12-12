@@ -310,7 +310,7 @@ struct TalkifyHUDView: View {
         }
         .transition((snapshot.revealStyle ?? settings.revealStyle).transition)
         .overlay(alignment: .topLeading) {
-            if usesLiveEffects && isLivePhase && voiceVisual == .flyingGhost {
+            if isLivePhase && voiceVisual == .flyingGhost {
                 TalkifyFlyingGhostVisual(
                     palette: palette,
                     level: level,
