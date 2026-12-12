@@ -4100,7 +4100,11 @@ final class NotchService: ObservableObject {
         invalidateMenuSpace()
         syncVisibleConsumers()
         refreshPresentation(animated: false)
-        if !reveal { finishTalkifyRelocationRevealIfNeeded() }
+        if !reveal {
+            // Let acquireTalkifyPresentation install its initial snapshot before
+            // asking for the reveal transition on a non-visible relocation.
+            DispatchQueue.main.async { [weak self] in self?.finishTalkifyRelocationRevealIfNeeded() }
+        }
         guard reveal, relocationTicket == ticket, windowHost === host else { return }
         let arrival = displayID
         // SwiftUI draws the new display's shape at the end of this turn, while
