@@ -372,7 +372,7 @@ private struct TalkifyHUDPreviewVisual: View {
                 }
             case .compact:
                 HStack(spacing: 3) {
-                    ForEach(0..<7, id: \\.self) { index in
+                    ForEach(0..<7, id: \.self) { index in
                         Capsule()
                             .fill(palette.accentColor.opacity(0.9))
                             .frame(width: 3, height: 5 + CGFloat((index * 7) % 5) * 3)
