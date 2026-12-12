@@ -3647,8 +3647,10 @@ final class NotchService: ObservableObject {
         if let activeSessionID = talkifyPresentationSessionID, activeSessionID != sessionID {
             return false
         }
+        let isReversingDeparture = talkifyDepartureSessionID != nil || windowHost?.departsContent == true
         talkifyDepartureSessionID = nil
         departingTalkifyPresentation = nil
+        talkifyDisplayOverride = nil
         talkifyPresentationSessionID = sessionID
         talkifyLiveState.audioLevel = 0
 
@@ -3665,7 +3667,7 @@ final class NotchService: ObservableObject {
         }
 
         talkifyPresentation = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
-        refreshPresentation()
+        refreshPresentation(transitionContent: isReversingDeparture ? .reveal : .none)
         return true
     }
 
