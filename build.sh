@@ -669,10 +669,9 @@ swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysc
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
 
-# Compile Talkify's SwiftUI stitchable shaders and Metal particle kernels into
-# the app's default.metallib. SwiftUI ShaderLibrary and MTKDevice both resolve
-# this resource from Bundle.main; keeping it in Contents/Resources avoids a
-# second bundle or runtime compilation on the first dictation frame.
+# Compile Talkify's selected SwiftUI stitchable shaders into the app's
+# default.metallib. SwiftUI ShaderLibrary resolves this resource from Bundle.main;
+# keeping it in Contents/Resources avoids runtime shader compilation on dictation.
 METAL_SOURCES=(Sources/Vorssaint/Services/Talkify/Shaders/*.metal)
 METAL_AIR=()
 for metal_source in "${METAL_SOURCES[@]}"; do
