@@ -137,6 +137,7 @@ struct MetricsTests {
                 NotchMetricHealthTests.run(suite)
                 NotchSplashTests.run(suite)
                 NotchCapsuleTests.run(suite)
+                NotchRevealOwnershipTests.run(suite)
                 PlainTextLineMoverTests.run(suite)
                 NotchVolumeKeyTests.run(suite)
                 NotchSettingsTabRowTests.run(suite)

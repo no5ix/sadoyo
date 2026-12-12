@@ -13,10 +13,6 @@ struct NotchFileDropActions {
     var update: ((CGPoint) -> Bool)? = nil
 }
 
-/// `depart` keeps the leaving content on screen while the shape closes
-/// around it, fading out before the next content takes its place.
-enum NotchContentTransition { case none, reveal, dismiss, depart, replace }
-
 /// The window reserves the transition's bounds once. Core Animation moves
 /// the silhouette independently of SwiftUI layout and the application run loop.
 final class NotchWindowHost: NSObject, CAAnimationDelegate {
@@ -30,6 +26,11 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     private var appliedFrame = CGRect.zero
     private var animationGeneration = 0
     private var isAnimating = false
+    /// The generation of the shape animation a reveal request installed. A
+    /// reveal owns the island's shape for as long as that animation runs, and
+    /// only a reveal has a shape to own: a resize from the settled island
+    /// changes nothing that a later request must not touch.
+    private var revealAnimationGeneration = 0
     private var hidesWhenSettled = false
     private var targetUsesGlass = false
     private var mouseEventsBeforeHide: Bool?
@@ -109,6 +110,12 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
 
     /// The view has swapped out the departed content; the next one fades in.
     func finishDeparture() { canvas.finishDeparture() }
+
+    /// The shape animation of a reveal is the animation still running. Neutral
+    /// refreshes land during it - the room of a display the island has just
+    /// moved to is measured a beat after the move - and settling one of those
+    /// mid-spring paints the expanded island for a frame.
+    private var isRevealing: Bool { isAnimating && revealAnimationGeneration == animationGeneration }
 
     /// Temporary order-outs still belong to the current presentation.
     private var isPresented: Bool { panel.isVisible || concealedForFrameChange || relocationHidden }
@@ -335,6 +342,18 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
             if !isAnimating { quickAccessContainer?.motion.setVisible(quickAccessConfiguration != nil, animated: canAnimate) }
             return
         }
+        // The reveal's spring owns the shape. A neutral, unanimated refresh
+        // that measures new room must not settle the expanded island a frame
+        // early and cancel the spring; it keeps its size and geometry here, so
+        // the spring's own settle lands on the measured room.
+        if NotchRevealOwnership.yieldsToReveal(isRevealing: isRevealing, animated: animated,
+                                               forceReveal: forceReveal, hideWhenSettled: hideWhenSettled,
+                                               transitionContent: transitionContent) {
+            targetSize = size
+            currentGeometry = geometry
+            configureQuickAccess()
+            return
+        }
         if canAnimate { canvas.transitionContent(revealing ? .reveal : transitionContent) }
         else if animated && changesFrame && (revealing || transitionContent == .reveal) {
             // Reduce Motion, or a panel that was ordered out, puts the island
@@ -448,6 +467,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         animation.delegate = self
         animation.setValue(generation, forKey: "notchGeneration")
         isAnimating = true
+        if revealing { revealAnimationGeneration = generation }
         canvas.animate(animation, from: paths.first, motion: carried ?? NotchMotionTimeline(
             from: start, to: size, begin: animation.beginTime > 0 ? animation.beginTime : CACurrentMediaTime(),
             steady: steady, offset: startOffset))

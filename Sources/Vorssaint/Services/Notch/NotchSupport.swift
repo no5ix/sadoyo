@@ -6,6 +6,33 @@ import Combine
 import Foundation
 import CoreGraphics
 
+/// How the content of a presentation enters or leaves the shape it is drawn
+/// in. `depart` keeps the leaving content on screen while the shape closes
+/// around it, fading out before the next content takes its place.
+enum NotchContentTransition { case none, reveal, dismiss, depart, replace }
+
+/// Who owns the island's shape while an animation runs.
+///
+/// A reveal draws the shape from the resting strip out to the open surface, and
+/// it owns that shape for the length of its spring. Neutral refreshes land
+/// during it: the room of a display the island has just moved to is measured
+/// a beat after the move, and a menu-bar appearance change is measured on a
+/// timer. A refresh that is allowed to settle the shape mid-spring paints the
+/// expanded island for a frame and cancels the spring, which is the expanded
+/// island that flashes once as dictation begins on a display the island has
+/// just moved to - and why the second dictation on that display, whose room is
+/// already measured, is clean.
+enum NotchRevealOwnership {
+    /// Whether a presentation request must yield to the reveal whose spring is
+    /// running: keep the request's size and geometry, and let the spring's own
+    /// settle apply them.
+    static func yieldsToReveal(isRevealing: Bool, animated: Bool, forceReveal: Bool,
+                               hideWhenSettled: Bool,
+                               transitionContent: NotchContentTransition) -> Bool {
+        isRevealing && !animated && !forceReveal && !hideWhenSettled && transitionContent == .none
+    }
+}
+
 enum NotchModule: String, CaseIterable, Identifiable {
     case controls, mixer, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, watch, splash
     var id: String { rawValue }
