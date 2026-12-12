@@ -552,7 +552,7 @@ struct TalkifySettingsView: View {
     }
 
     private var previewSnapshot: TalkifyHUDSnapshot {
-        var snapshot = TalkifyHUDSnapshot(
+        let snapshot = TalkifyHUDSnapshot(
             sessionID: previewSessionID,
             phase: .listening,
             committedText: "Your words appear here as you speak."
