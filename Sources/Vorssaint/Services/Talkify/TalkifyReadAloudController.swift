@@ -14,7 +14,11 @@ final class TalkifyReadAloudController: NSObject {
     private let settings: TalkifySettings
     private let hudController: TalkifyHUDPresenter
     private let selectionReader = TalkifyFocusedSelectionReader()
-    private let synthesizer = AVSpeechSynthesizer()
+    private lazy var synthesizer: AVSpeechSynthesizer = {
+        let synthesizer = AVSpeechSynthesizer()
+        synthesizer.delegate = self
+        return synthesizer
+    }()
     private let translation: TalkifyTranslationCoordinator
     private let textInsertion: TalkifyTextInsertionService
     /// Invalidates selection/translation work when playback is stopped or replaced.
@@ -32,7 +36,6 @@ final class TalkifyReadAloudController: NSObject {
         self.translation = translation
         self.textInsertion = textInsertion
         super.init()
-        synthesizer.delegate = self
     }
 
     func toggle() {
