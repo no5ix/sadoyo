@@ -67,6 +67,9 @@ struct TalkifyNotchEdgeGlowOverlay: View {
                 }
             }
         }
+        .onAppear {
+            TalkifyMetalShaderWarmUp.start()
+        }
         .onChange(of: sessionID) { _, _ in
             sessionStartedAt = .now
             hasHeardVoice = false
