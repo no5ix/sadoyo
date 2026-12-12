@@ -112,7 +112,6 @@ final class TalkifyCoordinator: ObservableObject {
         }
         guard !isPreparing else { return }
 
-        TalkifyMetalShaderWarmUp.start()
         settings.setEnabled(true)
         isPreparing = true
         statusMessage = nil
@@ -161,17 +160,9 @@ final class TalkifyCoordinator: ObservableObject {
                 await service.shutDown()
                 return
             }
-            // Install selected speech assets and cache lightweight analyzer
-            // objects while idle, but leave prepareToAnalyze until microphone
-            // capture begins so the speech model is not resident between sessions.
-            try await service.prewarm(locale: locale)
-            if let secondaryLocale {
-                try await service.prewarm(locale: secondaryLocale)
-            }
-            guard generation == lifecycleGeneration else {
-                await service.shutDown()
-                return
-            }
+            // Resolve and reserve the selected locales only. Building a
+            // SpeechTranscriber/Analyzer can load substantial system resources,
+            // so the recognition service creates them on the first key press.
             await service.retainOnly(locales: [locale] + (secondaryLocale.map { [$0] } ?? []))
             guard generation == lifecycleGeneration else {
                 await service.shutDown()
