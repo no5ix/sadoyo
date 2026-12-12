@@ -148,106 +148,106 @@ final class TalkifyCoordinator: ObservableObject {
                         ?? download.locale.identifier)
             }
         }
-        // Keep startup independent of Speech framework model discovery.
-            // The selected identifiers are validated/resolved by the recognition
-            // service when the first dictation actually begins.
-            let locale = Locale(identifier: settings.languageIdentifier ?? Locale.current.identifier)
-            let secondaryLocale: Locale?
-            if let secondaryIdentifier = settings.secondaryLanguageIdentifier {
-                secondaryLocale = Locale(identifier: secondaryIdentifier)
-            } else {
-                secondaryLocale = nil
-            }
-            guard generation == lifecycleGeneration else {
-                await service.shutDown()
-                return
-            }
-            // Keep the selected locales bound without reserving speech assets.
-            // Building a SpeechTranscriber/Analyzer can load substantial system
-            // resources, so the recognition service creates them on first use.
-            await service.retainOnly(locales: [locale] + (secondaryLocale.map { [$0] } ?? []))
-            guard generation == lifecycleGeneration else {
-                await service.shutDown()
-                return
-            }
+    // Keep startup independent of Speech framework model discovery.
+        // The selected identifiers are validated/resolved by the recognition
+        // service when the first dictation actually begins.
+        let locale = Locale(identifier: settings.languageIdentifier ?? Locale.current.identifier)
+        let secondaryLocale: Locale?
+        if let secondaryIdentifier = settings.secondaryLanguageIdentifier {
+            secondaryLocale = Locale(identifier: secondaryIdentifier)
+        } else {
+            secondaryLocale = nil
+        }
+        guard generation == lifecycleGeneration else {
+            await service.shutDown()
+            return
+        }
+        // Keep the selected locales bound without reserving speech assets.
+        // Building a SpeechTranscriber/Analyzer can load substantial system
+        // resources, so the recognition service creates them on first use.
+        await service.retainOnly(locales: [locale] + (secondaryLocale.map { [$0] } ?? []))
+        guard generation == lifecycleGeneration else {
+            await service.shutDown()
+            return
+        }
 
-            let insertionService = TalkifyTextInsertionService()
-            let translation = TalkifyTranslationCoordinator(
-                service: TalkifyTranslationService(client: .live)
-            )
-            translation.onTargetsChange = { [weak self] targets, _ in
-                self?.translationTargets = targets
-            }
-            translation.onStateChange = { [weak self] state in
-                self?.translationState = state
-                self?.dictationController?.updateShortcuts(translationReady: state == .ready)
-            }
-            let hud = TalkifyHUDPresenter()
-            let dropTranscription = TalkifyDropTranscriptionController()
-            dropTranscriptionController = dropTranscription
-            let transcriptOffer = TalkifyTranscriptOffer.shared
-            self.transcriptOffer = transcriptOffer
-            dropTranscription.onComplete = { [weak transcriptOffer, weak hud] staged, text, wordCount, duration in
+        let insertionService = TalkifyTextInsertionService()
+        let translation = TalkifyTranslationCoordinator(
+            service: TalkifyTranslationService(client: .live)
+        )
+        translation.onTargetsChange = { [weak self] targets, _ in
+            self?.translationTargets = targets
+        }
+        translation.onStateChange = { [weak self] state in
+            self?.translationState = state
+            self?.dictationController?.updateShortcuts(translationReady: state == .ready)
+        }
+        let hud = TalkifyHUDPresenter()
+        let dropTranscription = TalkifyDropTranscriptionController()
+        dropTranscriptionController = dropTranscription
+        let transcriptOffer = TalkifyTranscriptOffer.shared
+        self.transcriptOffer = transcriptOffer
+        dropTranscription.onComplete = { [weak transcriptOffer, weak hud] staged, text, wordCount, duration in
+            hud?.dismissMessage()
+            transcriptOffer?.present(staged, text: text, wordCount: wordCount, duration: duration)
+        }
+        let dragWatcher = TalkifyDragWatcher()
+        dragWatcher.onDrop = { [weak self] url, useSecondaryLanguage in
+            self?.transcribeFile(url, useSecondaryLanguage: useSecondaryLanguage)
+        }
+        self.dragWatcher = dragWatcher
+        if settings.dropTranscriptionEnabled { dragWatcher.start() }
+        let readAloud = TalkifyReadAloudController(
+            settings: settings,
+            hudController: hud,
+            translation: translation,
+            textInsertion: insertionService
+        )
+        readAloud.onSpeakingStateChange = { [weak self, weak hud] speaking in
+            self?.isReadAloudSpeaking = speaking
+            if speaking {
+                hud?.showPersistentMessage("Reading aloud")
+            } else {
                 hud?.dismissMessage()
-                transcriptOffer?.present(staged, text: text, wordCount: wordCount, duration: duration)
             }
-            let dragWatcher = TalkifyDragWatcher()
-            dragWatcher.onDrop = { [weak self] url, useSecondaryLanguage in
-                self?.transcribeFile(url, useSecondaryLanguage: useSecondaryLanguage)
+        }
+        let controller = TalkifyDirectDictationController(
+            speechService: service,
+            insertionService: insertionService,
+            promptShapingService: TalkifyPromptShapingService(client: .live),
+            locale: locale,
+            secondaryLocale: secondaryLocale,
+            translationCoordinator: translation,
+            settings: settings,
+            isReadAloudSpeaking: { [weak readAloud] in readAloud?.isSpeaking ?? false },
+            stopReadAloud: { [weak readAloud] in readAloud?.stop() },
+            canBeginSession: { [weak self] in self?.isTranslating != true },
+            triggerReadAloud: { [weak self] in self?.toggleReadAloud() },
+            triggerTranslate: { [weak self] in
+                Task { @MainActor [weak self] in await self?.translateSelection() }
             }
-            self.dragWatcher = dragWatcher
-            if settings.dropTranscriptionEnabled { dragWatcher.start() }
-            let readAloud = TalkifyReadAloudController(
-                settings: settings,
-                hudController: hud,
-                translation: translation,
-                textInsertion: insertionService
-            )
-            readAloud.onSpeakingStateChange = { [weak self, weak hud] speaking in
-                self?.isReadAloudSpeaking = speaking
-                if speaking {
-                    hud?.showPersistentMessage("Reading aloud")
-                } else {
-                    hud?.dismissMessage()
-                }
-            }
-            let controller = TalkifyDirectDictationController(
-                speechService: service,
-                insertionService: insertionService,
-                promptShapingService: TalkifyPromptShapingService(client: .live),
-                locale: locale,
-                secondaryLocale: secondaryLocale,
-                translationCoordinator: translation,
-                settings: settings,
-                isReadAloudSpeaking: { [weak readAloud] in readAloud?.isSpeaking ?? false },
-                stopReadAloud: { [weak readAloud] in readAloud?.stop() },
-                canBeginSession: { [weak self] in self?.isTranslating != true },
-                triggerReadAloud: { [weak self] in self?.toggleReadAloud() },
-                triggerTranslate: { [weak self] in
-                    Task { @MainActor [weak self] in await self?.translateSelection() }
-                }
-            )
-            guard generation == lifecycleGeneration else {
-                dropTranscription.cancel()
-                await translation.shutDown()
-                await service.shutDown()
-                return
-            }
-            controller.start(translationReady: translation.isReady)
-            speechService = service
-            dictationController = controller
-            self.insertionService = insertionService
-            dictationLocale = locale
-            self.secondaryDictationLocale = secondaryLocale
-            translationCoordinator = translation
-            let translationPair = settings.translationTargetLanguageIdentifier.map {
-                TalkifyTranslationPair(source: locale.language, target: Locale.Language(identifier: $0))
-            }
-            let translationRequest = translation.invalidate()
-            Task { await translation.apply(translationPair, from: locale, request: translationRequest) }
-            hudPresenter = hud
-            readAloudController = readAloud
-            settings.setEnabled(true)
+        )
+        guard generation == lifecycleGeneration else {
+            dropTranscription.cancel()
+            await translation.shutDown()
+            await service.shutDown()
+            return
+        }
+        controller.start(translationReady: translation.isReady)
+        speechService = service
+        dictationController = controller
+        self.insertionService = insertionService
+        dictationLocale = locale
+        self.secondaryDictationLocale = secondaryLocale
+        translationCoordinator = translation
+        let translationPair = settings.translationTargetLanguageIdentifier.map {
+            TalkifyTranslationPair(source: locale.language, target: Locale.Language(identifier: $0))
+        }
+        let translationRequest = translation.invalidate()
+        Task { await translation.apply(translationPair, from: locale, request: translationRequest) }
+        hudPresenter = hud
+        readAloudController = readAloud
+        settings.setEnabled(true)
     }
 
     func updateDropTranscriptionEnabled(_ enabled: Bool) {
