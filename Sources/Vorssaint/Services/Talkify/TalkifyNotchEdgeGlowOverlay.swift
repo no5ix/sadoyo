@@ -9,12 +9,14 @@ struct TalkifyNotchEdgeGlowOverlay: View {
     let palette: TalkifyHUDPalette
     let level: Double
     let sessionID: UUID
+    /// Keep the shader-backed overlay mounted during dismissal, but stop its frame clock.
+    var isAnimating = true
 
     @State private var sessionStartedAt = Date.now
 
     var body: some View {
         GeometryReader { proxy in
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isAnimating)) { timeline in
                 let size = proxy.size
                 let elapsed = max(0, timeline.date.timeIntervalSince(sessionStartedAt))
                 let progress = min(elapsed / 0.4, 1)
