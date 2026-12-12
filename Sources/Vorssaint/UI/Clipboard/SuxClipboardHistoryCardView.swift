@@ -72,7 +72,12 @@ struct SuxClipboardHistoryCardView: View {
             .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
             .contentShape(Rectangle())
             .onTapGesture { model.toggleSelection(entry) }
-            .help("Click to select this card")
+            // No `.help` tooltip here: it flashes for a beat when the panel
+            // opens with the pointer already over a card, the tooltip window
+            // being scheduled under the pointer and then cancelled by the
+            // opening re-key. The footer hint names both zones, and the
+            // accessibility hint carries the same words without a window.
+            .accessibilityHint("Click to select this card")
             // The header is a click target (it toggles the selection), so the
             // pointer says so, as a link does.
             .onHover { setHeaderCursor(inside: $0) }
@@ -89,7 +94,7 @@ struct SuxClipboardHistoryCardView: View {
             .padding(EdgeInsets(top: 9, leading: 10, bottom: 10, trailing: 10))
             .contentShape(Rectangle())
             .onTapGesture(perform: activateBody)
-            .help(model.isBatchActive
+            .accessibilityHint(model.isBatchActive
                   ? "Click to add this card to the selection"
                   : "Click to paste this card")
     }
