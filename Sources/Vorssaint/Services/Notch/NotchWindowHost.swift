@@ -264,6 +264,12 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     func present(size: CGSize, geometry: NotchGeometry, animated: Bool, transitionContent: NotchContentTransition = .none,
                  quickAccess: NotchQuickAccessConfiguration? = nil, revealFromHidden: Bool = false,
                  hideWhenSettled: Bool = false, usesGlass: Bool = false, steady: Bool = false) {
+        // Talkify owns this short collapse interval. Neutral refreshes must not
+        // retarget the spring midway through it; the next full presentation runs
+        // after the departure has settled.
+        if canvas.departsContent && transitionContent == .none && !hideWhenSettled {
+            return
+        }
         // Choosing the capsule or the notch redraws the island at once, even
         // at a size it already has.
         canvas.setFloatingGap(geometry.floatingGap)
