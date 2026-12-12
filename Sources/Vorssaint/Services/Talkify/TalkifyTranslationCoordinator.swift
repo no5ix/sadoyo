@@ -134,10 +134,12 @@ final class TalkifyTranslationCoordinator {
       onStateChange?(installing == pair ? .downloading : .needsDownload)
       return
     }
-    let isPrepared = await service.prewarm(pair)
+    // Availability is enough to enable the action. TranslationSession
+    // prepares its model inside translate(), on the first explicit use, rather
+    // than loading a second language model during application startup.
     guard request == self.request else { return }
-    isReady = isPrepared
-    onStateChange?(isPrepared ? .ready : .failed)
+    isReady = true
+    onStateChange?(.ready)
   }
 
   /// Probes the target list without being waited on.
@@ -217,10 +219,10 @@ final class TalkifyTranslationCoordinator {
     let request = request
     Task { [weak self] in
       guard let self else { return }
-      let isPrepared = await service.prewarm(pair)
-      // Only a retry that worked is worth reporting: a failed one leaves
-      // everything exactly as the last apply already described it.
-      guard request == self.request, self.pair == pair, isPrepared else { return }
+      let isAvailable = await service.availability(of: pair) == .installed
+      // Retry the lightweight availability check; model preparation remains
+      // deferred until the user actually invokes translation.
+      guard request == self.request, self.pair == pair, isAvailable else { return }
       isReady = true
       onStateChange?(.ready)
       // A model installed outside Talkify makes its whole row stale, not just
