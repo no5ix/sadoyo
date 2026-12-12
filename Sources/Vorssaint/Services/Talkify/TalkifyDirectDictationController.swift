@@ -397,8 +397,8 @@ final class TalkifyDirectDictationController {
                         try Task.checkCancellation()
                         translatedText = translated
                         translationRecord = TalkifyDictationHistoryStore.Translation(
-                            spokenTag: sourceLocale.language.languageCode?.identifier?.uppercased() ?? "SRC",
-                            deliveredTag: targetLanguage.languageCode?.identifier?.uppercased() ?? "DST",
+                            spokenTag: sourceLocale.language.languageCode?.identifier.uppercased() ?? "SRC",
+                            deliveredTag: targetLanguage.languageCode?.identifier.uppercased() ?? "DST",
                             text: translated
                         )
                     } catch {

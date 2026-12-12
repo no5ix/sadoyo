@@ -213,12 +213,12 @@ final class TalkifyMicrophoneInput: @unchecked Sendable {
       // A change that arrived mid-rebuild describes hardware the new engine
       // never saw, so it gets its own pass rather than being dropped.
       let again = stateLock.withLock { () -> Bool in
-        guard running, recoveryPending else {
-          recovering = false
-          recoveryPending = false
+        guard self.running, self.recoveryPending else {
+          self.recovering = false
+          self.recoveryPending = false
           return false
         }
-        recoveryPending = false
+        self.recoveryPending = false
         return true
       }
       if again { scheduleRecovery() }

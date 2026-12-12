@@ -105,6 +105,8 @@ actor TalkifySpeechRecognitionService {
   /// keeping its analyzer prepared rather than building it on the keypress.
   private var preparedSessions: [Locale: PreparedSession] = [:]
   private var activeSession: ActiveSession?
+  /// Set by shutDown(), so late prewarming cannot resurrect a torn-down actor.
+  private var isShuttingDown = false
   /// Locales reserved with AssetInventory, oldest first. The system caps how
   /// many an app may hold (`maximumReservedLocales`), so the oldest is
   /// released when a new one would exceed it.

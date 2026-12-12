@@ -28,6 +28,7 @@ extension TalkifyTranslationService.Client {
 /// is a Swift 6 error: the class would have to leave that actor's isolation.
 /// The same shape blocks `TranslationSession.isReady`, which is why nothing
 /// here uses it.
+@available(macOS 26.0, *)
 private func supportedTargetLanguages() async -> [Locale.Language] {
   await LanguageAvailability().supportedLanguages
 }
@@ -37,6 +38,7 @@ private func supportedTargetLanguages() async -> [Locale.Language] {
 /// An actor because `TranslationSession` is not Sendable: it never leaves this
 /// actor's isolation, and the box below exists only so a `Task` can carry one
 /// between two points inside it.
+@available(macOS 26.0, *)
 private actor TalkifyLiveTranslator {
   /// `Task` requires a Sendable success value. The session inside never
   /// crosses an isolation boundary, so the box is a compiler formality rather

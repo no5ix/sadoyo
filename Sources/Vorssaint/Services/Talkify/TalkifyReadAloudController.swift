@@ -147,6 +147,7 @@ final class TalkifyReadAloudController: NSObject {
     }
 }
 
+@available(macOS 26.0, *)
 extension TalkifyReadAloudController: AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(
         _ synthesizer: AVSpeechSynthesizer,

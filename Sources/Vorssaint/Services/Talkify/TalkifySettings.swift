@@ -267,8 +267,9 @@ final class TalkifySettings: ObservableObject {
     private init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         isEnabled = defaults.bool(forKey: Key.enabled)
-        languageIdentifier = defaults.string(forKey: Key.languageIdentifier)
+        let languageIdentifier = defaults.string(forKey: Key.languageIdentifier)
         let savedSecondaryLanguage = defaults.string(forKey: Key.secondaryLanguageIdentifier)
+        self.languageIdentifier = languageIdentifier
         secondaryLanguageIdentifier = savedSecondaryLanguage == languageIdentifier ? nil : savedSecondaryLanguage
         readAloudTranslates = defaults.bool(forKey: Key.readAloudTranslates)
         readAloudVoiceID = defaults.string(forKey: Key.readAloudVoiceID) ?? ""
@@ -279,16 +280,18 @@ final class TalkifySettings: ObservableObject {
         saveDictationHistory = defaults.bool(forKey: Key.saveDictationHistory)
         historyFolderPath = defaults.string(forKey: Key.historyFolderPath)
         promptShapingEnabled = defaults.bool(forKey: Key.promptShapingEnabled)
+        let prompts: [TalkifyShapingPrompt]
         if let data = defaults.data(forKey: Key.shapingPrompts),
            let saved = try? JSONDecoder().decode([TalkifyShapingPrompt].self, from: data),
            !saved.isEmpty {
-            shapingPrompts = saved
+            prompts = saved
         } else {
-            shapingPrompts = TalkifyShapingPrompt.defaults
+            prompts = TalkifyShapingPrompt.defaults
         }
+        shapingPrompts = prompts
         let savedPromptID = defaults.string(forKey: Key.selectedShapingPromptID)
-        selectedShapingPromptID = shapingPrompts.first(where: { $0.id == savedPromptID })?.id
-            ?? shapingPrompts.first?.id ?? ""
+        selectedShapingPromptID = prompts.first(where: { $0.id == savedPromptID })?.id
+            ?? prompts.first?.id ?? ""
         dropTranscriptionEnabled = defaults.bool(forKey: Key.dropTranscriptionEnabled)
         transcriptDestination = TalkifyTranscriptDestination.Preference(
             rawValue: defaults.string(forKey: Key.transcriptDestination) ?? ""

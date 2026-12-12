@@ -127,7 +127,7 @@ struct TalkifyTranslationService: Sendable {
     let targets = best.map { code, winner in
       TalkifyTranslationTarget(
         id: winner.id,
-        name: SpeechLanguageCatalog.shortName(for: Locale(identifier: code)),
+        name: TalkifySpeechLanguageCatalog.shortName(for: Locale(identifier: code)),
         availability: winner.availability
       )
     }

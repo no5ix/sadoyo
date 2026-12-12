@@ -36,7 +36,7 @@ final class TalkifyTextInsertionService {
 
   struct Target {
     fileprivate let element: AXUIElement?
-    fileprivate let processIdentifier: pid_t
+    let processIdentifier: pid_t
 
     let isSecure: Bool
     let displayID: CGDirectDisplayID?
@@ -240,9 +240,21 @@ final class TalkifyTextInsertionService {
     let frameElement = window(for: element) ?? element
     guard let frame = frame(of: frameElement) else { return nil }
 
-    let displays = NSScreen.screens.compactMap { screen -> (CGDirectDisplayID, CGRect)? in
-      guard let displayID = screen.cgDirectDisplayID else { return nil }
-      return (displayID, CGDisplayBounds(displayID))
+    let displays: [(CGDirectDisplayID, CGRect)]
+    if #available(macOS 26.0, *) {
+      displays = NSScreen.screens.compactMap { screen -> (CGDirectDisplayID, CGRect)? in
+        guard let displayID = screen.cgDirectDisplayID else { return nil }
+        return (displayID, CGDisplayBounds(displayID))
+      }
+    } else {
+      // Older systems expose no public cgDirectDisplayID; ask CoreGraphics for
+      // the online displays instead. The comparison below only needs bounds.
+      var count: UInt32 = 0
+      CGGetOnlineDisplayList(0, nil, &count)
+      guard count > 0 else { return nil }
+      var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+      CGGetOnlineDisplayList(count, &ids, &count)
+      displays = ids.map { ($0, CGDisplayBounds($0)) }
     }
 
     let center = CGPoint(x: frame.midX, y: frame.midY)

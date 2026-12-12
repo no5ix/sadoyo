@@ -11,7 +11,7 @@ struct TalkifyTranscriptCardView: View {
     let duration: TimeInterval
     let remaining: Double
     let isHovered: Bool
-    var palette: TalkifyHUDPalette = .graphite
+    var palette: TalkifyHUDPalette = .silver
     var onEvent: (TalkifyTranscriptDragView.Event) -> Void = { _ in }
 
     var body: some View {

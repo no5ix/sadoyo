@@ -22,11 +22,7 @@ final class TalkifyCoordinator: ObservableObject {
     @Published private(set) var isTranscribingFile = false
     @Published private(set) var fileTranscriptionProgress: Double?
     @Published private(set) var fileTranscriptionStatus: String?
-    @available(macOS 26.0, *)
-    private var dropTranscriptionController: TalkifyDropTranscriptionController?
-    @available(macOS 26.0, *)
     private var transcriptOffer: TalkifyTranscriptOffer?
-    @available(macOS 26.0, *)
     private var dragWatcher: TalkifyDragWatcher?
     private var translationRequestID = 0
     private var lifecycleGeneration = 0
@@ -35,16 +31,54 @@ final class TalkifyCoordinator: ObservableObject {
     private var dictationLocale: Locale?
     private var secondaryDictationLocale: Locale?
     private var insertionService: TalkifyTextInsertionService?
-    @available(macOS 26.0, *)
-    private var speechService: TalkifySpeechRecognitionService?
-    @available(macOS 26.0, *)
-    private var dictationController: TalkifyDirectDictationController?
-    @available(macOS 26.0, *)
-    private var readAloudController: TalkifyReadAloudController?
-    @available(macOS 26.0, *)
-    private var translationCoordinator: TalkifyTranslationCoordinator?
-    @available(macOS 26.0, *)
     private var hudPresenter: TalkifyHUDPresenter?
+    // The five macOS 26 runtime services cannot be stored properties of this
+    // macOS 14-target class: Swift forbids availability-restricted stored
+    // properties. One type-erased box holds them, and the typed accessors
+    // below are the only way in or out. Every caller reaches them inside an
+    // #available(macOS 26.0, *) scope already.
+    private var runtimeServicesBox: AnyObject?
+
+    @available(macOS 26.0, *)
+    private var runtimeServices: TalkifyRuntimeServices {
+        get {
+            if let existing = runtimeServicesBox as? TalkifyRuntimeServices { return existing }
+            let fresh = TalkifyRuntimeServices()
+            runtimeServicesBox = fresh
+            return fresh
+        }
+        set { runtimeServicesBox = newValue }
+    }
+
+    @available(macOS 26.0, *)
+    private var dropTranscriptionController: TalkifyDropTranscriptionController? {
+        get { runtimeServices.dropTranscriptionController }
+        set { runtimeServices.dropTranscriptionController = newValue }
+    }
+
+    @available(macOS 26.0, *)
+    private var speechService: TalkifySpeechRecognitionService? {
+        get { runtimeServices.speechService }
+        set { runtimeServices.speechService = newValue }
+    }
+
+    @available(macOS 26.0, *)
+    private var dictationController: TalkifyDirectDictationController? {
+        get { runtimeServices.dictationController }
+        set { runtimeServices.dictationController = newValue }
+    }
+
+    @available(macOS 26.0, *)
+    private var readAloudController: TalkifyReadAloudController? {
+        get { runtimeServices.readAloudController }
+        set { runtimeServices.readAloudController = newValue }
+    }
+
+    @available(macOS 26.0, *)
+    private var translationCoordinator: TalkifyTranslationCoordinator? {
+        get { runtimeServices.translationCoordinator }
+        set { runtimeServices.translationCoordinator = newValue }
+    }
 
     private init() { TalkifyStagedTranscript.sweep() }
 
@@ -497,4 +531,16 @@ final class TalkifyCoordinator: ObservableObject {
         settings.setEnabled(false)
         statusMessage = nil
     }
+}
+
+/// Owns the availability-restricted Talkify runtime services together. A
+/// macOS 14 deployment forbids storing them directly on the coordinator; this
+/// box is created on first use inside a macOS 26 availability scope.
+@available(macOS 26.0, *)
+private final class TalkifyRuntimeServices {
+    var dropTranscriptionController: TalkifyDropTranscriptionController?
+    var speechService: TalkifySpeechRecognitionService?
+    var dictationController: TalkifyDirectDictationController?
+    var readAloudController: TalkifyReadAloudController?
+    var translationCoordinator: TalkifyTranslationCoordinator?
 }

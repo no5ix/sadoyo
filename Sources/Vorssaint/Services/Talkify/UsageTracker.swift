@@ -61,12 +61,14 @@ final class TalkifyUsageTracker {
 
   func heatmap(
     referenceDate: Date = .now,
-    calendar: Calendar = TalkifyUsageMetrics.localCalendar()
+    calendar: Calendar = TalkifyUsageMetrics.localCalendar(),
+    weekCount: Int = 16
   ) -> [TalkifyUsageHeatmapDay] {
     TalkifyUsageMetrics.heatmap(
       for: document,
       referenceDate: referenceDate,
-      calendar: calendar
+      calendar: calendar,
+      weekCount: weekCount
     )
   }
 

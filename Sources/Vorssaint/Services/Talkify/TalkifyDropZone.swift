@@ -60,4 +60,18 @@ enum TalkifyDropZone: Equatable {
     if depth <= peekHeight, offset <= peekReach { return .peek }
     return .outside
   }
+
+  /// Whether a drop at this point should transcribe in the secondary language.
+  ///
+  /// The right half of the notch target addresses the secondary language, so
+  /// one drag gesture can pick either language without a menu. Without a
+  /// secondary language configured, the primary is always the target.
+  static func usesSecondaryLanguage(
+    at point: CGPoint,
+    in frame: CGRect,
+    hasSecondaryLanguage: Bool
+  ) -> Bool {
+    guard hasSecondaryLanguage else { return false }
+    return point.x >= frame.midX
+  }
 }
