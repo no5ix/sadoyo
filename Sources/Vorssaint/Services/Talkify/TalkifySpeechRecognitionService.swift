@@ -149,6 +149,11 @@ actor TalkifySpeechRecognitionService {
     )
   }
 
+  func prewarm(locale: Locale) async throws {
+    guard !isShuttingDown else { throw RecognitionError.unavailable }
+    try await ensureWarm(locale: locale)
+  }
+
   /// Leaves a warm session for this locale in `preparedSessions`, building
   /// one only if no build is already under way. Exactly one path owns the
   /// cache, so two awaiters of the same build can never end up with the same
@@ -220,7 +225,9 @@ actor TalkifySpeechRecognitionService {
     try Task.checkCancellation()
     let (stream, continuation) = AsyncStream.makeStream(
       of: AnalyzerInput.self,
-      bufferingPolicy: .bufferingNewest(64)
+      // Capture can begin before the analyzer loads its model. A few seconds
+      // of queued PCM keeps the first words while prepareToAnalyze runs.
+      bufferingPolicy: .bufferingNewest(256)
     )
 
     let resultTask = Task { () throws -> String in
@@ -256,6 +263,11 @@ actor TalkifySpeechRecognitionService {
       // starts consuming them.
       try input.start(outputFormat: prepared.audioFormat)
       try Task.checkCancellation()
+      // Prepare only after capture begins: the idle prewarmed analyzer has
+      // its assets and format ready, but does not keep the speech model loaded
+      // in memory until a real dictation needs it.
+      try await prepared.analyzer.prepareToAnalyze(in: prepared.audioFormat)
+      try Task.checkCancellation()
       try await prepared.analyzer.start(inputSequence: stream)
       try Task.checkCancellation()
     } catch {
@@ -280,9 +292,11 @@ actor TalkifySpeechRecognitionService {
     do {
       try await session.prepared.analyzer.finalizeAndFinishThroughEndOfInput()
       let text = try await session.resultTask.value
+      prewarmAfterSession(locale: session.prepared.locale)
       return text
     } catch {
       session.resultTask.cancel()
+      prewarmAfterSession(locale: session.prepared.locale)
       throw error
     }
   }
@@ -295,6 +309,7 @@ actor TalkifySpeechRecognitionService {
     session.continuation.finish()
     await session.prepared.analyzer.cancelAndFinishNow()
     session.resultTask.cancel()
+    prewarmAfterSession(locale: session.prepared.locale)
   }
 
   func shutDown() async {
@@ -374,8 +389,10 @@ actor TalkifySpeechRecognitionService {
       priority: .high,
       modelRetention: .whileInUse
     )
+    // Deliberately do not call prepareToAnalyze here. That method loads the
+    // model into memory; the analyzer can sit cached while Talkify is idle
+    // without paying that resident-memory cost.
     let analyzer = SpeechAnalyzer(modules: modules, options: options)
-    try await analyzer.prepareToAnalyze(in: audioFormat)
 
     return PreparedSession(
       locale: locale,
@@ -461,6 +478,13 @@ actor TalkifySpeechRecognitionService {
     preparedSessions[locale] = nil
     buildTasks[locale]?.cancel()
     buildTasks[locale] = nil
+  }
+
+  private func prewarmAfterSession(locale: Locale) {
+    guard !isShuttingDown else { return }
+    Task { [weak self] in
+      try? await self?.prewarm(locale: locale)
+    }
   }
 
 }
