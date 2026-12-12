@@ -33,6 +33,8 @@ final class TalkifySettings: ObservableObject {
         static let duckOtherAudio = "talkify.duckOtherAudioWhileDictating"
         static let hudShowsTranscript = "talkify.hudShowsTranscript"
         static let hudScale = "talkify.hudScale"
+        static let hudClearsMenuBar = "talkify.hudClearsMenuBar"
+        static let revealStyle = "talkify.revealStyle"
         static let hudPalette = "talkify.hudPalette"
         static let voiceVisual = "talkify.voiceVisual"
         static let waveformStyle = "talkify.waveformStyle"
@@ -198,6 +200,14 @@ final class TalkifySettings: ObservableObject {
         }
     }
 
+    @Published var hudClearsMenuBar: Bool {
+        didSet { defaults.set(hudClearsMenuBar, forKey: Key.hudClearsMenuBar) }
+    }
+
+    @Published var revealStyle: TalkifyRevealStyle {
+        didSet { defaults.set(revealStyle.rawValue, forKey: Key.revealStyle) }
+    }
+
     @Published var hudPalette: TalkifyHUDPalette {
         didSet { defaults.set(hudPalette.rawValue, forKey: Key.hudPalette) }
     }
@@ -304,15 +314,10 @@ final class TalkifySettings: ObservableObject {
         duckOtherAudioWhileDictating = defaults.bool(forKey: Key.duckOtherAudio)
         hudShowsTranscript = defaults.object(forKey: Key.hudShowsTranscript) as? Bool ?? true
         hudScale = defaults.object(forKey: Key.hudScale) as? Double ?? 1.0
-        // This SADOYO integration intentionally ships only the appearance
-        // variant used by this setup: Edge Glow + Draft with Intelligence.
-        // Normalize older or unsupported appearance preferences on load.
-        let selectedHUDPalette: TalkifyHUDPalette = .intelligence
-        let selectedVoiceVisual: TalkifyVoiceVisualStyle = .edgeGlowDraft
-        hudPalette = selectedHUDPalette
-        voiceVisual = selectedVoiceVisual
-        defaults.set(selectedHUDPalette.rawValue, forKey: Key.hudPalette)
-        defaults.set(selectedVoiceVisual.rawValue, forKey: Key.voiceVisual)
+        hudClearsMenuBar = defaults.object(forKey: Key.hudClearsMenuBar) as? Bool ?? false
+        revealStyle = TalkifyRevealStyle(rawValue: defaults.string(forKey: Key.revealStyle) ?? "") ?? .slide
+        hudPalette = TalkifyHUDPalette(rawValue: defaults.string(forKey: Key.hudPalette) ?? "") ?? .intelligence
+        voiceVisual = TalkifyVoiceVisualStyle(rawValue: defaults.string(forKey: Key.voiceVisual) ?? "") ?? .edgeGlowDraft
         waveformStyle = TalkifyWaveformStyle(rawValue: defaults.string(forKey: Key.waveformStyle) ?? "") ?? .chartLine
         longDraftStyle = TalkifyLongDraftStyle(rawValue: defaults.string(forKey: Key.longDraftStyle) ?? "") ?? .growDown
         flyingGhostShowsDraft = defaults.object(forKey: Key.flyingGhostShowsDraft) as? Bool ?? true
