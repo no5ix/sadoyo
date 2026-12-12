@@ -223,10 +223,13 @@ struct TalkifyHUDView: View {
         let palette = snapshot.hudPalette ?? settings.hudPalette
         let scale = CGFloat(snapshot.hudScale ?? settings.hudScale)
         let showsTranscript = snapshot.hudShowsTranscript ?? settings.hudShowsTranscript
-        let keepsDraftStage = snapshot.phase == .listening
+        let voiceVisual = snapshot.voiceVisual ?? settings.voiceVisual
+        let isLivePhase = snapshot.phase == .listening
             || snapshot.phase == .latched
+            || snapshot.phase == .transcribing
             || snapshot.phase == .finalizing
             || snapshot.phase == .shaping
+        let keepsDraftStage = isLivePhase && voiceVisual.showsDraftWhileListening
 
         Group {
             if snapshot.phase == .transcriptReady,
@@ -287,13 +290,16 @@ struct TalkifyHUDView: View {
                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". "))
             }
         }
-        .overlay {
-            if keepsDraftStage {
+        .overlay(alignment: .top) {
+            if isLivePhase && voiceVisual.usesEdgeGlow {
                 TalkifyNotchEdgeGlowOverlay(
                     palette: palette,
                     level: level,
                     sessionID: snapshot.sessionID
                 )
+                // The glow traces the physical notch housing, not the extra
+                // transcript row that extends below it.
+                .frame(height: housingHeight)
             }
         }
         .onAppear(perform: refreshRecentDraft)
