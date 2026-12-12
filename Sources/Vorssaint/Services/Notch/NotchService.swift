@@ -3850,10 +3850,21 @@ final class NotchService: ObservableObject {
         rememberPresentedMusic(playback: music.playback, artwork: music.artwork, tint: music.artworkTint)
         if contentTransition == .depart {
             if windowHost?.departsContent == true {
-                let work = DispatchWorkItem { [weak self] in self?.finishMusicDeparture() }
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    if self.departingMusic != nil {
+                        self.finishMusicDeparture()
+                    } else if self.windowHost?.departsContent == true {
+                        // Talkify uses the same coordinated departure fade,
+                        // but has no music snapshot to trigger music cleanup.
+                        self.windowHost?.finishDeparture()
+                    }
+                }
                 musicDepartureWork = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + NotchMotion.departureHidden, execute: work)
-            } else { finishMusicDeparture() }
+            } else {
+                finishMusicDeparture()
+            }
         }
         syncScreenEdgeClicks()
     }
