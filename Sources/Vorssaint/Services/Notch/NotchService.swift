@@ -3642,8 +3642,8 @@ final class NotchService: ObservableObject {
         refreshPresentation()
     }
 
-    /// High-frequency audio levels update the published snapshot without
-    /// running the full Notch presentation recomputation on every audio frame.
+    /// High-frequency audio levels update only the HUD's isolated observable
+    /// state, never the published Notch presentation snapshot.
     func updateTalkifyAudioLevel(sessionID: UUID, level: Double) {
         guard talkifyPresentationSessionID == sessionID,
               talkifyPresentation != nil else { return }
