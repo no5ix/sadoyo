@@ -466,6 +466,11 @@ struct TalkifySettingsView: View {
             }
 
             Section("Read Aloud") {
+                if voiceCatalog == nil {
+                    Button("Load available voices") {
+                        voiceCatalog = TalkifyVoiceCatalog()
+                    }
+                }
                 Picker("Voice", selection: $settings.readAloudVoiceID) {
                     Text("System Default").tag("")
                     if let voiceCatalog {
@@ -569,7 +574,6 @@ struct TalkifySettingsView: View {
             // opened; SpeechTranscriber.supportedLocales is not. Loading the
             // full system speech catalog here initialized the speech runtime
             // and caused a 500+ MB transient footprint even with Talkify off.
-            voiceCatalog = TalkifyVoiceCatalog()
         }
         .onChange(of: settings.hudClearsMenuBar) { _, _ in
             NotchService.shared.refreshTalkifyMenuBarAppearance()
