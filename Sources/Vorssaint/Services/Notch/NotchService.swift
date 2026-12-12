@@ -1540,11 +1540,18 @@ final class NotchService: ObservableObject {
 
     var surfaceSize: CGSize {
         if fullscreenCompact { return geometry.bareCutout }
-        if talkifyPresentation != nil {
+        if let talkifyPresentation {
             let resting = geometry.restingSize(showsContent: true)
+            let housingHeight = max(geometry.stripHeight, geometry.safeContentTop)
+            let keepsDraftStage = talkifyPresentation.phase == .listening
+                || talkifyPresentation.phase == .latched
+                || talkifyPresentation.phase == .finalizing
+                || talkifyPresentation.phase == .shaping
             return CGSize(
                 width: max(resting.width, geometry.cameraWidth + 112),
-                height: max(geometry.stripHeight, talkifyPresentation?.phase == .transcriptReady ? 60 : 52)
+                height: keepsDraftStage
+                    ? housingHeight + 40
+                    : max(geometry.stripHeight, talkifyPresentation.phase == .transcriptReady ? 60 : 52)
             )
         }
         if let capsule = capsuleSurfaceSize { return capsule }
