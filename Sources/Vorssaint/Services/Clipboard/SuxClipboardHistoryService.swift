@@ -112,15 +112,24 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         startCapture()
         createPanelIfNeeded()
         guard let panel, hostingController != nil else { return }
+        // Keep the first backing-store frame out of sight. On the first
+        // opening, AppKit can briefly expose the hosting view's initial,
+        // partially laid-out surface while the pointer is already inside the
+        // panel's eventual frame. Prepare the SwiftUI hierarchy before the
+        // window server is allowed to show it.
+        panel.alphaValue = 0
         positionPanel(panel)
-        panel.alphaValue = 1
         // Every opening is a fresh look at the whole list: no filter, no
         // search, no selection, the caret in the search box, the list at its
         // top. The view model owns that reset, so no stale state survives a
         // window that is ordered out rather than destroyed.
         model.present(entries: entries, pins: pins)
+        hostingController.view.layoutSubtreeIfNeeded()
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.displayIfNeeded()
         panel.orderFrontRegardless()
         panel.makeKey()
+        panel.alphaValue = 1
         installDismissMonitors(for: panel)
         focusSearchField()
     }
