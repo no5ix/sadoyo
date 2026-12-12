@@ -614,7 +614,16 @@ struct TalkifySettingsView: View {
         let snapshot = TalkifyHUDSnapshot(
             sessionID: previewSessionID,
             phase: .listening,
-            committedText: "Your words appear here as you speak."
+            committedText: "Your words appear here as you speak.",
+            voiceVisual: settings.voiceVisual,
+            waveformStyle: settings.waveformStyle,
+            longDraftStyle: settings.longDraftStyle,
+            hudPalette: settings.hudPalette,
+            hudShowsTranscript: settings.hudShowsTranscript,
+            hudScale: settings.hudScale,
+            flyingGhostShowsDraft: settings.flyingGhostShowsDraft,
+            hudClearsMenuBar: settings.hudClearsMenuBar,
+            revealStyle: settings.revealStyle
         )
         return snapshot
     }
