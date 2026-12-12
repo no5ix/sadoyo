@@ -138,24 +138,59 @@ struct TalkifySettingsView: View {
 
             Section("Appearance") {
                 GroupBox("Live preview") {
-                    TalkifyHUDView(snapshot: previewSnapshot, liveState: previewLiveState, housingHeight: 52)
+                    TalkifyHUDView(snapshot: previewSnapshot, liveState: previewLiveState, housingHeight: 52, usesLiveEffects: false)
                         .frame(height: 92)
                         .background(Color.black, in: RoundedRectangle(cornerRadius: 14))
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
-                LabeledContent("Voice visual", value: "Edge Glow + Draft")
-                LabeledContent("Glow palette", value: "Intelligence")
+                Picker("While listening", selection: $settings.voiceVisual) {
+                    ForEach(TalkifyVoiceVisualStyle.allCases) { visual in
+                        Text(visual.rawValue).tag(visual)
+                    }
+                }
+                Text("The visual shown during Direct Dictation")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if settings.voiceVisual.usesEdgeGlow {
+                    Picker("Glow palette", selection: $settings.hudPalette) {
+                        ForEach(TalkifyHUDPalette.allCases) { palette in
+                            Text(palette.title).tag(palette)
+                        }
+                    }
+                    Text("The colors used by the edge beam")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if settings.voiceVisual == .flyingGhost {
+                    Toggle("Show live draft", isOn: $settings.flyingGhostShowsDraft)
+                    Text("Widen into your words as you speak, for the ghost to eat. Off, the ghost stays small and the shape says Listening")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Toggle("Show live transcript below the Notch", isOn: $settings.hudShowsTranscript)
                     .disabled(!TalkifyRuntime.canEnable)
                 HStack {
-                    Text("HUD scale")
-                    Slider(value: $settings.hudScale, in: 0.8...1.2, step: 0.05)
+                    Text("HUD size")
+                    Slider(value: $settings.hudScale, in: 0.2...1.0, step: 0.05)
                         .disabled(!TalkifyRuntime.canEnable)
                     Text("\(Int(settings.hudScale * 100))%")
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .frame(width: 42, alignment: .trailing)
                 }
+                Toggle("Clear the menu bar on other displays", isOn: $settings.hudClearsMenuBar)
+                    .disabled(!TalkifyRuntime.canEnable)
+                Text("A display with no notch has nothing to hug, so the shape sits where a notch would be. Turn this on if it covers your menu bar icons.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Picker("Reveal style", selection: $settings.revealStyle) {
+                    ForEach(TalkifyRevealStyle.allCases) { style in
+                        Text(style.rawValue).tag(style)
+                    }
+                }
+                Text("How the HUD appears when Direct Dictation starts")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Sounds") {
@@ -512,10 +547,11 @@ struct TalkifySettingsView: View {
                 settings.setEnabled(false)
                 return
             }
+            // Voice enumeration is cheap enough to defer until this page is
+            // opened; SpeechTranscriber.supportedLocales is not. Loading the
+            // full system speech catalog here initialized the speech runtime
+            // and caused a 500+ MB transient footprint even with Talkify off.
             voiceCatalog = TalkifyVoiceCatalog()
-            if #available(macOS 26.0, *) {
-                languages = await TalkifySpeechLanguageCatalog.available()
-            }
         }
         .onChange(of: settings.triggerKey) { _, _ in
             coordinator.updateShortcuts()
