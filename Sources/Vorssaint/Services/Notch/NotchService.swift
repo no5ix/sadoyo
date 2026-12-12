@@ -143,8 +143,14 @@ final class NotchService: ObservableObject {
     /// Session identity prevents delayed work from an older dictation from
     /// replacing or dismissing a newer session.
     @Published private(set) var talkifyPresentation: TalkifyHUDSnapshot?
+    /// Keep the live HUD subtree mounted while the island's collapse animation
+    /// runs. Metal-backed glow resources must not be torn down mid-transition.
+    @Published private(set) var departingTalkifyPresentation: TalkifyHUDSnapshot?
     let talkifyLiveState = TalkifyHUDLiveState()
     private var talkifyPresentationSessionID: UUID?
+    private var talkifyDepartureSessionID: UUID?
+    /// Temporarily prefer the display containing the focused dictation target.
+    private var talkifyDisplayOverride: CGDirectDisplayID?
 
     @Published private(set) var geometry = NotchGeometry(
         screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 0, cameraWidth: 0)
@@ -2005,6 +2011,13 @@ final class NotchService: ObservableObject {
 
     private func tearDownPresentation() {
         cancelRelocation()
+        musicDepartureWork?.cancel(); musicDepartureWork = nil
+        talkifyPresentationSessionID = nil
+        talkifyDepartureSessionID = nil
+        talkifyDisplayOverride = nil
+        talkifyPresentation = nil
+        departingTalkifyPresentation = nil
+        talkifyLiveState.audioLevel = 0
         screenRefreshWork?.cancel(); screenRefreshWork = nil
         stopAppFullscreenMonitoring()
         nextMascotVisitWork?.cancel(); nextMascotVisitWork = nil
@@ -3629,13 +3642,28 @@ final class NotchService: ObservableObject {
     /// No window or panel is created: NotchService remains the sole owner of
     /// presentation lifecycle, geometry, and display selection.
     @discardableResult
-    func acquireTalkifyPresentation(sessionID: UUID) -> Bool {
+    func acquireTalkifyPresentation(sessionID: UUID, on requestedDisplayID: CGDirectDisplayID? = nil) -> Bool {
         guard TalkifyRuntime.canEnable else { return false }
         if let activeSessionID = talkifyPresentationSessionID, activeSessionID != sessionID {
             return false
         }
+        talkifyDepartureSessionID = nil
+        departingTalkifyPresentation = nil
         talkifyPresentationSessionID = sessionID
         talkifyLiveState.audioLevel = 0
+
+        // Dictation belongs to the display containing the focused target, not
+        // the display where the SADOYO settings/app window happens to sit.
+        let activeDisplayID = requestedDisplayID ?? NSScreen.withMouse?.notchDisplayID
+        if let activeDisplayID,
+           let screen = NSScreen.screens.first(where: { $0.notchDisplayID == activeDisplayID }) {
+            talkifyDisplayOverride = activeDisplayID
+            if displayID != activeDisplayID {
+                if windowHost != nil { move(to: screen) }
+                else { updateScreen() }
+            }
+        }
+
         talkifyPresentation = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
         refreshPresentation()
         return true
@@ -3664,9 +3692,12 @@ final class NotchService: ObservableObject {
         guard talkifyPresentationSessionID == sessionID else { return }
         talkifyPresentationSessionID = nil
         talkifyLiveState.audioLevel = 0
+        departingTalkifyPresentation = talkifyPresentation
         talkifyPresentation = nil
-        // Let the HUD fade away with the island's closing shape instead of
-        // swapping straight to the resting strip on the first resize frame.
+        talkifyDepartureSessionID = sessionID
+        // Keep the original HUD (including its Metal-backed glow) alive while
+        // the native silhouette collapses. It is removed only after the host
+        // reports that the shape animation has fully settled.
         refreshPresentation(transitionContent: .depart)
     }
 
@@ -3849,16 +3880,28 @@ final class NotchService: ObservableObject {
         let music = NotchMusicService.shared
         rememberPresentedMusic(playback: music.playback, artwork: music.artwork, tint: music.artworkTint)
         if contentTransition == .depart {
-            if windowHost?.departsContent == true {
-                let work = DispatchWorkItem { [weak self] in
-                    guard let self else { return }
-                    if self.departingMusic != nil {
-                        self.finishMusicDeparture()
-                    } else if self.windowHost?.departsContent == true {
-                        // Talkify uses the same coordinated departure fade,
-                        // but has no music snapshot to trigger music cleanup.
+            if let sessionID = talkifyDepartureSessionID {
+                if windowHost?.departsContent == true {
+                    // The content fade is short, but the island's spring can
+                    // take longer. Reveal the resting content only once the
+                    // native shape animation has actually finished.
+                    windowHost?.whenSettled { [weak self] in
+                        guard let self, self.talkifyDepartureSessionID == sessionID else { return }
+                        self.departingTalkifyPresentation = nil
+                        self.talkifyDepartureSessionID = nil
+                        self.talkifyDisplayOverride = nil
                         self.windowHost?.finishDeparture()
                     }
+                } else {
+                    departingTalkifyPresentation = nil
+                    talkifyDepartureSessionID = nil
+                    talkifyDisplayOverride = nil
+                    finishMusicDeparture()
+                }
+            } else if windowHost?.departsContent == true {
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.finishMusicDeparture()
                 }
                 musicDepartureWork = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + NotchMotion.departureHidden, execute: work)
@@ -5087,6 +5130,10 @@ final class NotchService: ObservableObject {
     }
 
     private func screenIndex(in screens: [NSScreen]) -> Int? {
+        if let talkifyDisplayOverride,
+           let index = screens.firstIndex(where: { $0.notchDisplayID == talkifyDisplayOverride }) {
+            return index
+        }
         let preference = displayPreference
         var pointer: Int?
         if preference == .pointer || preference == .all {
