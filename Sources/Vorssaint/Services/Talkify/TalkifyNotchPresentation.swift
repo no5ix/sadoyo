@@ -332,27 +332,40 @@ private struct TalkifyHUDPreviewVisual: View {
     let level: Double
 
     var body: some View {
-        GeometryReader { proxy in
+        GeometryReader { _ in
             switch voiceVisual {
             case .waveform:
                 Canvas { context, size in
-                    let count = 42
+                    let count = waveformStyle == .dots ? 24 : (waveformStyle == .silver ? 48 : 42)
                     let step = size.width / CGFloat(count)
                     let amplitude = CGFloat(min(max(level, 0.12), 1))
                     for index in 0..<count {
                         let phase = CGFloat(index) * 0.63
                         let variation = 0.22 + 0.78 * abs(sin(phase))
                         let height = max(3, size.height * 0.38 * amplitude * variation)
-                        let rect = CGRect(
-                            x: CGFloat(index) * step + step * 0.34,
-                            y: size.height / 2 - height / 2,
-                            width: max(1.5, step * 0.32),
-                            height: height
-                        )
-                        context.fill(
-                            Path(roundedRect: rect, cornerRadius: step * 0.16),
-                            with: .color(palette.glowColors[index % palette.glowColors.count])
-                        )
+                        let color = palette.glowColors[index % palette.glowColors.count]
+                        if waveformStyle == .dots {
+                            let diameter = max(2, min(step * 0.55, height * 0.3))
+                            let dot = CGRect(
+                                x: CGFloat(index) * step + (step - diameter) / 2,
+                                y: (size.height - diameter) / 2,
+                                width: diameter,
+                                height: diameter
+                            )
+                            context.fill(Path(ellipseIn: dot), with: .color(color))
+                        } else {
+                            let barWidth = waveformStyle == .silver ? max(1, step * 0.24) : max(1.5, step * 0.32)
+                            let rect = CGRect(
+                                x: CGFloat(index) * step + (step - barWidth) / 2,
+                                y: size.height / 2 - height / 2,
+                                width: barWidth,
+                                height: height
+                            )
+                            context.fill(
+                                Path(roundedRect: rect, cornerSize: CGSize(width: barWidth / 2, height: barWidth / 2)),
+                                with: .color(color)
+                            )
+                        }
                     }
                 }
             case .compact:
