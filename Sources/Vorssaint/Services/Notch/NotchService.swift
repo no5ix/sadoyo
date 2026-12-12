@@ -139,6 +139,13 @@ final class NotchService: ObservableObject {
     static let shared = NotchService()
     static let fullscreenVisibilityDidChange = Notification.Name("NotchFullscreenVisibilityDidChange")
 
+    /// Active Talkify HUD, presented by this existing Notch surface.
+    /// Session identity prevents delayed work from an older dictation from
+    /// replacing or dismissing a newer session.
+    @Published private(set) var talkifyPresentation: TalkifyHUDSnapshot?
+    let talkifyLiveState = TalkifyHUDLiveState()
+    private var talkifyPresentationSessionID: UUID?
+
     @Published private(set) var geometry = NotchGeometry(
         screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 0, cameraWidth: 0)
     @Published private(set) var expanded = false
@@ -1520,6 +1527,7 @@ final class NotchService: ObservableObject {
         // height with every keystroke, and the glass is drawn a frame behind
         // the shape, which showed rows outside it for that frame.
         (expanded && !showingCommandBar) || peeking || dragPlaceholder || noticeExpanded
+            || talkifyPresentation != nil
             || (captureControls != nil && !captureControlsCollapsed)
     }
 
@@ -1532,8 +1540,25 @@ final class NotchService: ObservableObject {
     }
 
     var surfaceSize: CGSize {
-        if let capsule = capsuleSurfaceSize { return capsule }
         if fullscreenCompact { return geometry.bareCutout }
+        if let talkifyPresentation {
+            let resting = geometry.restingSize(showsContent: true)
+            let housingHeight = max(geometry.stripHeight, geometry.safeContentTop)
+            let voiceVisual = talkifyPresentation.voiceVisual ?? .edgeGlowDraft
+            let isLivePhase = talkifyPresentation.phase == .listening
+                || talkifyPresentation.phase == .latched
+                || talkifyPresentation.phase == .transcribing
+                || talkifyPresentation.phase == .finalizing
+                || talkifyPresentation.phase == .shaping
+            let keepsDraftStage = isLivePhase && voiceVisual.showsDraftWhileListening
+            return CGSize(
+                width: max(resting.width, geometry.cameraWidth + 112),
+                height: keepsDraftStage
+                    ? housingHeight + 40
+                    : max(geometry.stripHeight, talkifyPresentation.phase == .transcriptReady ? 60 : 52)
+            )
+        }
+        if let capsule = capsuleSurfaceSize { return capsule }
         if captureControls != nil {
             if captureControlsCollapsed {
                 return CGSize(width: geometry.cameraWidth + 56, height: geometry.stripHeight)
@@ -3593,6 +3618,49 @@ final class NotchService: ObservableObject {
         shown.namedWing = namedMusicWings?.leading
         shown.namesSong = musicStripNamesSong
         presentedMusic = shown
+    }
+
+    /// Acquires the existing Notch surface for one Talkify session.
+    /// No window or panel is created: NotchService remains the sole owner of
+    /// presentation lifecycle, geometry, and display selection.
+    @discardableResult
+    func acquireTalkifyPresentation(sessionID: UUID) -> Bool {
+        guard TalkifyRuntime.canEnable else { return false }
+        if let activeSessionID = talkifyPresentationSessionID, activeSessionID != sessionID {
+            return false
+        }
+        talkifyPresentationSessionID = sessionID
+        talkifyLiveState.audioLevel = 0
+        talkifyPresentation = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
+        refreshPresentation()
+        return true
+    }
+
+    /// Updates the active Talkify presentation only when both identities match.
+    func updateTalkifyPresentation(sessionID: UUID, snapshot: TalkifyHUDSnapshot) {
+        guard TalkifyAvailability.isSupported,
+              talkifyPresentationSessionID == sessionID,
+              snapshot.sessionID == sessionID else { return }
+        talkifyPresentation = snapshot
+        refreshPresentation()
+    }
+
+    /// High-frequency audio levels update only the HUD's isolated observable
+    /// state, never the published Notch presentation snapshot.
+    func updateTalkifyAudioLevel(sessionID: UUID, level: Double) {
+        guard talkifyPresentationSessionID == sessionID,
+              talkifyPresentation != nil else { return }
+        talkifyLiveState.audioLevel = min(max(level, 0), 1)
+    }
+
+    /// Releases only the matching Talkify session. A stale completion cannot
+    /// dismiss a newer session's HUD.
+    func releaseTalkifyPresentation(sessionID: UUID) {
+        guard talkifyPresentationSessionID == sessionID else { return }
+        talkifyPresentationSessionID = nil
+        talkifyLiveState.audioLevel = 0
+        talkifyPresentation = nil
+        refreshPresentation()
     }
 
     func refreshPresentation(animated: Bool = true, transitionContent: NotchContentTransition = .none) {
