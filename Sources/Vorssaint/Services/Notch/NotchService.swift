@@ -4958,7 +4958,10 @@ final class NotchService: ObservableObject {
         // can change just because focus moves to another app or display.
         // A display without a menu bar, beside the main one when displays
         // share Spaces, has no menus to leave room for either.
-        let clearsOtherDisplayMenuBar = TalkifySettings.shared.hudClearsMenuBar
+        // Read the persisted preference here rather than crossing into the
+        // MainActor-isolated TalkifySettings singleton from this nonisolated
+        // monitoring path.
+        let clearsOtherDisplayMenuBar = UserDefaults.standard.bool(forKey: "talkify.hudClearsMenuBar")
             && NSScreen.withMenuBar?.frame != geometry.screen
         if running, !suspended, NotchSupport.coversMenus() || clearsOtherDisplayMenuBar || !displayHasMenuBar {
             // Nothing to measure: the island keeps the room an empty bar
