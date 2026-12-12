@@ -194,7 +194,7 @@ final class TalkifySettings: ObservableObject {
 
     @Published var hudScale: Double {
         didSet {
-            let normalized = min(max(hudScale, 0.8), 1.2)
+            let normalized = min(max(hudScale, 0.2), 1.0)
             if normalized != hudScale { hudScale = normalized }
             defaults.set(normalized, forKey: Key.hudScale)
         }
