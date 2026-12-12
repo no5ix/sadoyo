@@ -96,12 +96,12 @@ final class TalkifyTranslationCoordinator {
     return request
   }
 
-  /// Resolves a pair and readies it, reporting what it can do.
+  /// Resolves a pair and reports whether its model is installed. The
+  /// TranslationSession is prepared only when translation is invoked.
   ///
   /// Never throws, and never refuses. A translation model that will not load
-  /// must not fail the preparation plain dictation depends on: the user may
-  /// never press the translate key at all, and refusing to dictate because of
-  /// it would be the wrong trade.
+  /// must not fail plain dictation: the user may never press the translate key
+  /// at all, and refusing to dictate because of it would be the wrong trade.
   func apply(_ pair: TalkifyTranslationPair?, from source: Locale, request: Int) async {
     // Numbered by the invalidate that opened this reload, not here: two
     // reloads overlap whenever two settings change in quick succession, and
