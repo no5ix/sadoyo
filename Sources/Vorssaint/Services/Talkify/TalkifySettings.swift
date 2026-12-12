@@ -304,16 +304,13 @@ final class TalkifySettings: ObservableObject {
         duckOtherAudioWhileDictating = defaults.bool(forKey: Key.duckOtherAudio)
         hudShowsTranscript = defaults.object(forKey: Key.hudShowsTranscript) as? Bool ?? true
         hudScale = defaults.object(forKey: Key.hudScale) as? Double ?? 1.0
-        let savedPalette = defaults.string(forKey: Key.hudPalette) ?? ""
-        switch savedPalette {
-        case "graphite", "silver": hudPalette = .silver
-        case "violet", "rose": hudPalette = .intelligence
-        case "blue": hudPalette = .ocean
-        case "green": hudPalette = .aurora
-        case "amber": hudPalette = .sunset
-        default: hudPalette = TalkifyHUDPalette(rawValue: savedPalette) ?? .spectrum
-        }
-        voiceVisual = TalkifyVoiceVisualStyle(rawValue: defaults.string(forKey: Key.voiceVisual) ?? "") ?? .flyingGhost
+        // This SADOYO integration intentionally ships only the appearance
+        // variant used by this setup: Edge Glow + Draft with Intelligence.
+        // Normalize older or unsupported appearance preferences on load.
+        hudPalette = .intelligence
+        voiceVisual = .edgeGlowDraft
+        defaults.set(hudPalette.rawValue, forKey: Key.hudPalette)
+        defaults.set(voiceVisual.rawValue, forKey: Key.voiceVisual)
         waveformStyle = TalkifyWaveformStyle(rawValue: defaults.string(forKey: Key.waveformStyle) ?? "") ?? .chartLine
         longDraftStyle = TalkifyLongDraftStyle(rawValue: defaults.string(forKey: Key.longDraftStyle) ?? "") ?? .growDown
         flyingGhostShowsDraft = defaults.object(forKey: Key.flyingGhostShowsDraft) as? Bool ?? true
