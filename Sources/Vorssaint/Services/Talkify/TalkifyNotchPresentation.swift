@@ -213,9 +213,8 @@ struct TalkifyHUDView: View {
     /// Settings previews deliberately avoid compiling/animating the Metal
     /// shaders used by the live HUD.
     var usesLiveEffects = true
-    /// A departing HUD keeps its structural identity until the island settles,
-    /// but live shader/timeline effects must stop before the shape starts shrinking.
-    var isDeparting = false
+    /// Pause visual updates during collapse while retaining the shader-backed overlay.
+    var isAnimating = true
 
     @ObservedObject private var settings = TalkifySettings.shared
 
@@ -228,7 +227,7 @@ struct TalkifyHUDView: View {
         let scale = CGFloat(snapshot.hudScale ?? settings.hudScale)
         let showsTranscript = snapshot.hudShowsTranscript ?? settings.hudShowsTranscript
         let voiceVisual = snapshot.voiceVisual ?? settings.voiceVisual
-        let isLivePhase = !isDeparting && (snapshot.phase == .listening
+        let isLivePhase = (snapshot.phase == .listening
             || snapshot.phase == .latched
             || snapshot.phase == .transcribing
             || snapshot.phase == .finalizing
@@ -307,7 +306,8 @@ struct TalkifyHUDView: View {
                     TalkifyNotchEdgeGlowOverlay(
                         palette: palette,
                         level: level,
-                        sessionID: snapshot.sessionID
+                        sessionID: snapshot.sessionID,
+                        isAnimating: isAnimating
                     )
                     .frame(height: keepsDraftStage ? housingHeight + 40 : housingHeight)
                 } else if !usesLiveEffects {
