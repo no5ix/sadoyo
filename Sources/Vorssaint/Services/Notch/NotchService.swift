@@ -3898,6 +3898,7 @@ final class NotchService: ObservableObject {
                     departingTalkifyPresentation = nil
                     talkifyDepartureSessionID = nil
                     talkifyDisplayOverride = nil
+                    talkifyLiveState.audioLevel = 0
                     finishMusicDeparture()
                 }
             } else if windowHost?.departsContent == true {
