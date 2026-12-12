@@ -100,9 +100,8 @@ actor TalkifySpeechRecognitionService {
     let resultTask: Task<String, any Error>
   }
 
-  /// One warm session per language, keyed by locale: a second language is
-  /// only worth having if it answers as fast as the first, and that means
-  /// keeping its analyzer prepared rather than building it on the keypress.
+  /// Prepared analyzers are cached only between construction and their first
+  /// use. No analyzer or speech model is built while Talkify is idle.
   private var preparedSessions: [Locale: PreparedSession] = [:]
   private var activeSession: ActiveSession?
   /// Set by shutDown(), so late prewarming cannot resurrect a torn-down actor.
