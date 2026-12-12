@@ -1550,11 +1550,15 @@ final class NotchService: ObservableObject {
                 || talkifyPresentation.phase == .transcribing
                 || talkifyPresentation.phase == .finalizing
                 || talkifyPresentation.phase == .shaping
-            let keepsDraftStage = isLivePhase && voiceVisual.showsDraftWhileListening
+            let showsDraftStage = voiceVisual == .flyingGhost
+                ? (talkifyPresentation.flyingGhostShowsDraft ?? true)
+                : voiceVisual.showsDraftWhileListening
+            let keepsDraftStage = isLivePhase && showsDraftStage
+            let scale = CGFloat(talkifyPresentation.hudScale ?? 1)
             return CGSize(
-                width: max(resting.width, geometry.cameraWidth + 112),
+                width: max(geometry.cameraWidth + 32, max(resting.width, geometry.cameraWidth + 112) * scale),
                 height: keepsDraftStage
-                    ? housingHeight + 40
+                    ? housingHeight + 40 * scale
                     : max(geometry.stripHeight, talkifyPresentation.phase == .transcriptReady ? 60 : 52)
             )
         }
@@ -4948,7 +4952,9 @@ final class NotchService: ObservableObject {
         // can change just because focus moves to another app or display.
         // A display without a menu bar, beside the main one when displays
         // share Spaces, has no menus to leave room for either.
-        if running, !suspended, NotchSupport.coversMenus() || !displayHasMenuBar {
+        let clearsOtherDisplayMenuBar = TalkifySettings.shared.hudClearsMenuBar
+            && NSScreen.withMenuBar?.frame != geometry.screen
+        if running, !suspended, NotchSupport.coversMenus() || clearsOtherDisplayMenuBar || !displayHasMenuBar {
             // Nothing to measure: the island keeps the room an empty bar
             // would leave it, over whatever menus and status items are there.
             stopMenuSpaceMonitoring()
