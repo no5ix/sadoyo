@@ -76,6 +76,9 @@ struct TalkifyNotchEdgeGlowOverlay: View {
         .onChange(of: sessionID) { _, _ in
             sessionStartedAt = .now
         }
+        // The glow's outline must not be drawn into the shrinking island bounds.
+        // Keep this view and its shader state mounted, but hide its pixels at departure.
+        .opacity(isAnimating ? 1 : 0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
