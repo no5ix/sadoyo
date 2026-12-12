@@ -101,11 +101,16 @@ volume are captured; restore occurs only if the current volume still equals
 the value SADOYO applied. A device change or a user volume adjustment is never
 overwritten. Tests cover device changes, user adjustments, silence, and
 outputs without writable volume. History can be cleared without deleting
-unrelated files, Insights includes daily word/session charts and an activity
-heatmap, and the Appearance section includes a live preview. All nine waveform
-styles have distinct animated Canvas renderers; Edge Glow and Flying Ghost
-have dedicated animated indicators. The waveform and accent renderers remain
-inside the existing Notch surface and do not create additional windows.
+unrelated files, and Insights includes daily word/session charts and an
+activity heatmap. The appearance migration is intentionally limited to the
+selected **Edge Glow + Draft** voice visual and **Intelligence** glow palette.
+The live draft is placed in a dedicated stage below the measured hardware
+housing, while the Edge Glow traces the open Notch silhouette. The Edge Glow
+path does not mount the unused particle-cloud renderer or other visual styles.
+Microphone levels are published through a small HUD-only observable so audio
+buffers do not invalidate the full Notch view hierarchy; the visible draft is
+bounded to the latest eight words while the full transcript remains available
+for insertion and history.
 
 ## Compatibility and verification
 
