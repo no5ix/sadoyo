@@ -11,6 +11,7 @@ struct TalkifyNotchEdgeGlowOverlay: View {
     let sessionID: UUID
 
     @State private var sessionStartedAt = Date.now
+    @State private var hasHeardVoice = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -66,7 +67,15 @@ struct TalkifyNotchEdgeGlowOverlay: View {
                 }
             }
         }
-        .onChange(of: sessionID) { _, _ in sessionStartedAt = .now }
+        .onChange(of: sessionID) { _, _ in
+            sessionStartedAt = .now
+            hasHeardVoice = false
+        }
+        .onChange(of: level > 0.015) { _, isActive in
+            guard isActive, !hasHeardVoice else { return }
+            sessionStartedAt = .now
+            hasHeardVoice = true
+        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
