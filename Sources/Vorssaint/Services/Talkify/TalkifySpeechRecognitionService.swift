@@ -149,11 +149,6 @@ actor TalkifySpeechRecognitionService {
     )
   }
 
-  func prewarm(locale: Locale) async throws {
-    guard !isShuttingDown else { throw RecognitionError.unavailable }
-    try await ensureWarm(locale: locale)
-  }
-
   /// Leaves a warm session for this locale in `preparedSessions`, building
   /// one only if no build is already under way. Exactly one path owns the
   /// cache, so two awaiters of the same build can never end up with the same
@@ -285,11 +280,9 @@ actor TalkifySpeechRecognitionService {
     do {
       try await session.prepared.analyzer.finalizeAndFinishThroughEndOfInput()
       let text = try await session.resultTask.value
-      prewarmAfterSession(locale: session.prepared.locale)
       return text
     } catch {
       session.resultTask.cancel()
-      prewarmAfterSession(locale: session.prepared.locale)
       throw error
     }
   }
@@ -302,7 +295,6 @@ actor TalkifySpeechRecognitionService {
     session.continuation.finish()
     await session.prepared.analyzer.cancelAndFinishNow()
     session.resultTask.cancel()
-    prewarmAfterSession(locale: session.prepared.locale)
   }
 
   func shutDown() async {
@@ -375,9 +367,12 @@ actor TalkifySpeechRecognitionService {
       throw RecognitionError.missingAudioFormat
     }
 
+    // Do not retain Apple's speech models after this analyzer is released.
+    // A fresh analyzer is prepared on demand for the next dictation instead
+    // of keeping hundreds of megabytes resident while Talkify is idle.
     let options = SpeechAnalyzer.Options(
       priority: .high,
-      modelRetention: .lingering
+      modelRetention: .whileInUse
     )
     let analyzer = SpeechAnalyzer(modules: modules, options: options)
     try await analyzer.prepareToAnalyze(in: audioFormat)
@@ -468,12 +463,6 @@ actor TalkifySpeechRecognitionService {
     buildTasks[locale] = nil
   }
 
-  private func prewarmAfterSession(locale: Locale) {
-    guard !isShuttingDown else { return }
-    Task { [weak self] in
-      try? await self?.prewarm(locale: locale)
-    }
-  }
 }
 
 #endif
