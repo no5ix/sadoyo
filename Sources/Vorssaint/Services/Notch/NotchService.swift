@@ -3646,7 +3646,7 @@ final class NotchService: ObservableObject {
     /// running the full Notch presentation recomputation on every audio frame.
     func updateTalkifyAudioLevel(sessionID: UUID, level: Double) {
         guard talkifyPresentationSessionID == sessionID,
-              var snapshot = talkifyPresentation else { return }
+              talkifyPresentation != nil else { return }
         talkifyLiveState.audioLevel = min(max(level, 0), 1)
     }
 
