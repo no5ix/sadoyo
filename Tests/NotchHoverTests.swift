@@ -131,6 +131,10 @@ enum NotchHoverTests {
         }
     }
     class State {
+        /// The Talkify session holding the island's page, the lease NotchService
+        /// answers by id. The extracted bodies read it to keep a session's page
+        /// standing, so the fixture carries the slot; nil means no session.
+        var talkify: TalkifyPresentation?
         var noticeFitsInPlace = false
         /// The capsule measures a countdown's mark by the widest form the rule
         /// writes, and the form depends on the countdown's mode. This fixture has

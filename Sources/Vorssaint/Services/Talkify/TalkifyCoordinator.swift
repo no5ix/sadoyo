@@ -29,6 +29,10 @@ final class TalkifyCoordinator {
     private var runtimeStorage: Any?
     private var observers: [NSObjectProtocol] = []
     private var preferencesWork: DispatchWorkItem?
+    /// Cleaning Mode's "do not run", kept apart from the user's switch so
+    /// ending the cleaning session does not turn the feature on for someone who
+    /// had it off.
+    private var isCleaningSuspended = false
 
     private init() {}
 
@@ -61,9 +65,58 @@ final class TalkifyCoordinator {
     /// matter (the switch, the island) are booleans, so a write that changes
     /// nothing starts nothing.
     func applyEnabledState() {
-        let ready = TalkifySupport.isReady()
+        let ready = TalkifySupport.isReady() && !isCleaningSuspended
         if ready == (runtimeStorage != nil) { return }
         if ready { startRuntime() } else { stopRuntime() }
+    }
+
+    /// Cleaning Mode: the keyboard is being wiped, so nothing may watch a key.
+    ///
+    /// The feature is stopped outright rather than paused. Its trigger is a key
+    /// held down, and a cleaning wipe presses keys; a session started by a cloth
+    /// would open the microphone and record the room. The preferences are the
+    /// feature's real state, so the session ends the cleaning session the feature
+    /// comes back to whatever the switch says.
+    func suspendForCleaning() {
+        isCleaningSuspended = true
+        stopRuntime()
+    }
+
+    /// The cleaning session is over: the switch, the island and the system
+    /// decide again, exactly as they did before.
+    func resumeFromCleaning() {
+        guard isCleaningSuspended else { return }
+        isCleaningSuspended = false
+        applyEnabledState()
+    }
+
+    /// Cleaning Mode's entry points.
+    ///
+    /// The cleaning manager is not main-actor isolated, and the feature's state
+    /// is main-actor state, so these hop. The microphone and the key are given
+    /// up a moment after the cleaning session opens, which is what the cleaning
+    /// session needs; a synchronous hand-over would mean asserting the caller
+    /// runs on the main thread, and this caller does not promise that.
+    nonisolated func suspendForCleaningFromOutsideMainActor() {
+        Task { @MainActor [weak self] in self?.suspendForCleaning() }
+    }
+
+    nonisolated func resumeFromCleaningFromOutsideMainActor() {
+        Task { @MainActor [weak self] in self?.resumeFromCleaning() }
+    }
+
+    /// The uninstall path's entry point, for the same reason: the uninstaller is
+    /// not main-actor isolated and this teardown must not be left running behind
+    /// the file deletion. On the main thread the hop is synchronous; from
+    /// anywhere else it is a queue, and the uninstaller quits the app after it.
+    nonisolated func shutdownFromUninstall() {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { shutdown() }
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.shutdown() }
+            }
+        }
     }
 
     /// Tells a running feature that its preferences moved.
@@ -91,18 +144,26 @@ final class TalkifyCoordinator {
     /// The feature's own menu and settings actions. Each is a no-op unless
     /// the runtime exists, so a menu item that reaches a system that cannot
     /// run the feature does nothing rather than opening a half-built service.
+    /// Start or stop a dictation session from a menu, the same path the
+    /// trigger key takes.
     func toggleDictationFromMenu() {
         guard #available(macOS 26.0, *) else { return }
         (runtimeStorage as? TalkifyRuntime)?.dictation.toggleFromMenu()
     }
+    /// The read-aloud key's action: speak the selection, or stop speaking.
     func toggleReadAloud() {
         guard #available(macOS 26.0, *) else { return }
         (runtimeStorage as? TalkifyRuntime)?.readAloud.toggle()
     }
+    /// Ask for a media file to transcribe, the same action the drop surface
+    /// performs when a file is dropped on the island.
     func pickDropFile() {
         guard #available(macOS 26.0, *) else { return }
         (runtimeStorage as? TalkifyRuntime)?.drop.pickFile()
     }
+    /// The permission conversation the feature needs: microphone, speech
+    /// recognition, and Accessibility for putting words into another app. Each
+    /// prompt is macOS's own, asked with the reason the feature needs it.
     func preparePermissions() {
         guard #available(macOS 26.0, *) else { return }
         (runtimeStorage as? TalkifyRuntime)?.dictation.requestPermissionsAndPrepare()

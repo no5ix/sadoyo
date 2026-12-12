@@ -97,6 +97,10 @@ enum NotchDestinationContract {
     enum ShortcutCapture { static var isCapturing = false }
 
     class State {
+        /// The Talkify session holding the island's page, the lease NotchService
+        /// answers by id. A session owns the dictation page, so the extracted
+        /// bodies read it; nil means no session.
+        var talkify: TalkifyPresentation?
         var acceptsUserInteraction = true
         /// Closing is the island closing everywhere: no display carries the page, so
         /// every window of the island goes back to its own closed strip.

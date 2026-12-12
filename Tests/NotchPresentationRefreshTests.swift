@@ -179,6 +179,10 @@ enum NotchPresentationRefreshContract {
         }
     }
     class State: ObservableObject {
+        /// The Talkify session holding the island's page, the lease NotchService
+        /// answers by id. A session keeps a capture preview away, so the
+        /// extracted bodies read it; nil means no session.
+        var talkify: TalkifyPresentation?
         var noticeFitsInPlace = false
         var activitySelection = NotchActivitySelection()
         var compactActivities: [NotchCompactActivity] = []

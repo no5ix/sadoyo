@@ -622,8 +622,17 @@ if (( TEST )); then
         # compile against. NotchService and the island views already in the
         # list reference the presentation carrier and the island's strings, so
         # those two are part of the image for every suite, not only talkify's.
-        Sources/Vorssaint/Services/Talkify/TalkifyNotchPresentation.swift
         Sources/Vorssaint/Core/TalkifyIslandStrings.swift
+        Sources/Vorssaint/Core/TalkifyPermissionStrings.swift
+        Sources/Vorssaint/Core/TalkifySettingsStrings.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyNotchPresentation.swift
+        Sources/Vorssaint/Services/Talkify/TalkifySupport.swift
+        # The ported feature layer as a whole: the rules the tests drive (the
+        # session machine, the draft window, the display placement, the drop
+        # zone, the staged transcript) sit in files whose types are entangled
+        # with the HUD content, the settings model and the input bindings, so
+        # the list takes the layer, not one file at a time.
+        Sources/Vorssaint/Talkify/**/*.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )

@@ -577,6 +577,9 @@ struct SettingsView: View {
         case .textSnippets: TextSnippetsSettings()
         case .notch: NotchSettings()
         case .notchMascot: NotchMascotSettings()
+        case .talkify:
+            TalkifySettingsView()
+                .navigationTitle(TalkifySettingsStrings.text(l10n.language).pageTitle)
         case .radialMenu: RadialMenuSettings()
         case .commandBar: CommandBarSettings()
         case .energy: EnergySettings(focus: router.destination.sectionAnchor)

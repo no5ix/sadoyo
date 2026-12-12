@@ -17,6 +17,9 @@ struct TalkifyDropTargetView: View {
   /// Present only when a second dictation language is configured, in which
   /// case the target splits and the drop chooses the language.
   let languageTags: [String]
+  /// The target's words, in the language the user set. Sadoyo localizes every
+  /// string it shows, and this surface is shown inside its island.
+  var words: TalkifyIslandStrings? = nil
   var acceptsDrops = true
   var onDrop: (Int) -> Void = { _ in }
 
@@ -37,7 +40,7 @@ struct TalkifyDropTargetView: View {
     HStack(spacing: 12 * style.scale) {
       TalkifyDropMediaGlyph(style: style)
       VStack(alignment: .leading, spacing: 2 * style.scale) {
-        Text("Drop to transcribe")
+        Text(words?.dropToTranscribe ?? "Drop to transcribe")
           .font(.system(size: 13 * style.scale, weight: .semibold))
           .foregroundStyle(.white)
         Text(fileName)
@@ -64,7 +67,7 @@ struct TalkifyDropTargetView: View {
           Text(tag)
             .font(.system(size: 15 * style.scale, weight: .bold, design: .rounded))
             .foregroundStyle(.white)
-          Text("Drop here")
+          Text(words?.dropHere ?? "Drop here")
             .font(.system(size: 10 * style.scale))
             .foregroundStyle(.white.opacity(0.5))
         }

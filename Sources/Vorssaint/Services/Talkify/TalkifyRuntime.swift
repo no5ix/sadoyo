@@ -96,15 +96,18 @@ final class TalkifyRuntime {
             readAloud?.toggle()
         }
 
-        // The island's page takes the keys when it opens a text field
-        // (clipboard search, the scratchpad, the palette). Talkify's tap is
-        // suspended for exactly that state, so the island can be typed into
-        // and a push-to-talk key pressed there does not start a session.
+        // Two of the island's pages own keyboard text. While one of them has
+        // the keys, the session's tap must not consume what the user is typing
+        // there, so the tap is suspended for exactly that state and awake for
+        // every other page: an open, read-only island keeps the trigger key
+        // working, which is the state the user is in most of the day.
         NotchService.shared.$expanded
-            .combineLatest(NotchService.shared.$panelIsKey)
+            .combineLatest(NotchService.shared.$panelIsKey, NotchService.shared.$selected)
             .receive(on: RunLoop.main)
-            .sink { [weak self] expanded, isKey in
-                self?.dictation.setEventHandlingSuspended(expanded && isKey)
+            .sink { [weak self] expanded, isKey, selected in
+                self?.dictation.setEventHandlingSuspended(
+                    expanded && isKey && Self.ownsKeyboardText(selected)
+                )
             }
             .store(in: &cancellables)
 
@@ -127,6 +130,13 @@ final class TalkifyRuntime {
         // The page is the island's: giving up the runtime gives it back.
         stage.orderWindowOut()
         setSessionActive(false)
+    }
+
+    /// The island pages that type: the clipboard page's search field and the
+    /// scratchpad's editor. Both are edited in place in the island's window,
+    /// which holds the keys while it is key.
+    private static func ownsKeyboardText(_ module: NotchModule) -> Bool {
+        module == .clipboard || module == .scratchpad
     }
 
     /// The island is one drop target.

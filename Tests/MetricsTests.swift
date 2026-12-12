@@ -256,6 +256,18 @@ struct MetricsTests {
                 WallpaperThumbnailTests.run(suite)
             }),
             ("emoji", { CommandBarEmojiContract.run(suite) }),
+            ("talkify", {
+                TalkifySupportTests.run(suite)
+                TalkifyDictationMachineTests.run(suite)
+                TalkifyDraftWindowTests.run(suite)
+                TalkifyHUDPlacementTests.run(suite)
+                TalkifyDropZoneTests.run(suite)
+                TalkifyStagedTranscriptTests.run(suite)
+                TalkifyNotchPresentationTests.run(suite)
+            }),
+            ("talkify-localization", {
+                TalkifyIslandStringsTests.run(suite)
+            }),
         ]
         var selected = Set<String>()
         var listOnly = false

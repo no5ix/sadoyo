@@ -8,7 +8,7 @@ import Foundation
 /// below and the unit tests can reason about pages without pulling UI in.
 enum SettingsPage: Hashable {
     case general, features, energy, monitor
-    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot, inputSourceMemory, trackpadGestures, vimKeyboard
+    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot, talkify, inputSourceMemory, trackpadGestures, vimKeyboard
     case shortcuts, advanced, about, releaseNotes, support
 }
 
@@ -442,6 +442,11 @@ enum FeatureVisibilitySupport {
         case .screenshot: return [.screenshot, .screenRecorder, .screenOCR, .colorPicker]
         case .notch: return [.notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories, .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch, .notchSplash, .notchMascot]
         case .notchMascot: return [.notchMascot]
+        case .talkify:
+            // Deliberately no AppFeature: dictation is not a licensed Sadoyo
+            // feature (see TalkifySupport), so no toggle gates it. The page is
+            // offered on the Mac that can run it, which isPageVisible asks.
+            return []
         case .radialMenu: return [.radialMenu]
         case .commandBar: return [.commandBar]
         case .general, .features, .shortcuts, .advanced, .about, .releaseNotes, .support:
@@ -451,6 +456,11 @@ enum FeatureVisibilitySupport {
 
     static func isPageVisible(_ page: SettingsPage,
                               isAvailable: (AppFeature) -> Bool) -> Bool {
+        if page == .talkify {
+            // The island draws the session and the recognition runs on device,
+            // so the page is offered only where the feature can run at all.
+            return TalkifySupport.isSupported
+        }
         let gate = features(for: page)
         return gate.isEmpty || gate.contains(where: isAvailable)
     }

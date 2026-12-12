@@ -33,7 +33,7 @@ final class TalkifyPresentation {
 }
 
 /// Whether the session's shader-backed visuals have a Metal library to draw
-/// with. SwiftUI reads \`ShaderLibrary.default\` from a \`default.metallib\` in
+/// with. SwiftUI reads `ShaderLibrary.default` from a `default.metallib` in
 /// the bundle, and build.sh compiles one only where the Metal toolchain is
 /// installed. Without it the waveform's layer effects have no function to
 /// call, so a session shows the quiet level meter the visuals already

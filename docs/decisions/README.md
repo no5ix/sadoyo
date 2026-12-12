@@ -56,3 +56,4 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0021. The selection toolbar's panel never activates its own app
 - 0022. A synthetic paste waits for the panel to let go of the keyboard
 - 0023. A panel paste is delivered to the application, not to the keyboard focus
+- 0024. A dictation session holds the island by lease

@@ -45,12 +45,14 @@ final class TalkifyNotchStage: TalkifyHUDStageCore {
         let presentation = TalkifyPresentation(kind: kind, page: AnyView(page))
         leaseKind = kind
         lease = presentation
-        // The island takes focus for the shape: a dictation session has to
-        // keep receiving the release of the push-to-talk key and Escape, and a
-        // drop surface has to be able to take the pointer. Sadoyo's island is
-        // the only window that exists, so this is a claim on its focus, not a
-        // new window's key state.
-        NotchService.shared.presentTalkify(presentation, takeFocus: true)
+        // Only a drop surface takes the island's focus. A dictation session
+        // is display-only: the keys it needs - the release of the push-to-talk
+        // key, the latch, Escape - come to it from its own session event tap,
+        // not from the window, and the application the user is speaking into
+        // has to keep the keyboard. An island that went key over a dictation
+        // session would sit between the person and the field they are dictating
+        // into, which is the one thing the session must never do.
+        NotchService.shared.presentTalkify(presentation, takeFocus: kind == .drop)
     }
 
     override func commitParkedFrame() {
@@ -97,7 +99,6 @@ final class TalkifyNotchStage: TalkifyHUDStageCore {
             TalkifyDictationIslandView(settings: settings, content: dictationContent)
         case .drop:
             TalkifyDropIslandView(
-                screen: screen,
                 settings: settings,
                 drop: dropContent,
                 onDrop: { [weak self] index in self?.forwardDrop(index) },

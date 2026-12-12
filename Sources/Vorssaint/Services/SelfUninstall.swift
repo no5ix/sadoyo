@@ -157,6 +157,11 @@ enum SelfUninstall {
         AppSwitcher.shared.suspend()
         DockPreviewService.shared.stop()
         BrightnessService.shared.suspendInputTaps()
+        // The dictation key, the microphone, the island page and the speaker,
+        // all given up for good: uninstalling must not leave a key tap watching
+        // the keyboard, and the feature owns the one global keyboard trigger it
+        // has.
+        TalkifyCoordinator.shared.shutdownFromUninstall()
         AutoQuitService.shared.suspend()
         FinderCutPaste.shared.suspend()
         FinderRenameService.shared.suspend()

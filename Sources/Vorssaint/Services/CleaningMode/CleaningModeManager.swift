@@ -109,6 +109,10 @@ final class CleaningModeManager: ObservableObject {
         // Debounce must not filter while the lock is up: its tap can run ahead
         // of ours (head-insert order depends on creation order) and would eat
         // the repeated same-key presses the unlock gesture counts on.
+        // A dictation session is triggered by a held key and opens the
+        // microphone: the one feature that must not merely stop answering, but
+        // stop watching.
+        TalkifyCoordinator.shared.suspendForCleaningFromOutsideMainActor()
         KeyboardDebounceService.shared.suspend()
         MouseClickDebounceService.shared.suspend()
         // Wiping the trackpad is nothing but stray three-finger contacts;
@@ -205,6 +209,7 @@ final class CleaningModeManager: ObservableObject {
     private func resumeSuspendedFeatures() {
         // Each owner reads its current availability, preference and permission,
         // so a feature changed while Cleaning Mode was active stays changed.
+        TalkifyCoordinator.shared.resumeFromCleaningFromOutsideMainActor()
         KeyboardDebounceService.shared.syncWithPreferences()
         MouseClickDebounceService.shared.syncWithPreferences()
         MiddleClickService.shared.syncWithPreferences()
