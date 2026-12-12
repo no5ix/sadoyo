@@ -162,12 +162,10 @@ struct TalkifySettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                if settings.voiceVisual == .flyingGhost {
-                    Toggle("Show live draft", isOn: $settings.flyingGhostShowsDraft)
-                    Text("Widen into your words as you speak, for the ghost to eat. Off, the ghost stays small and the shape says Listening")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                Toggle("Show live draft", isOn: $settings.flyingGhostShowsDraft)
+                Text("Show your words as you speak. Turn this off to keep the HUD compact.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 Toggle("Show live transcript below the Notch", isOn: $settings.hudShowsTranscript)
                     .disabled(!TalkifyRuntime.canEnable)
                 HStack {
