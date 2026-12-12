@@ -148,7 +148,7 @@ final class TalkifyCoordinator: ObservableObject {
                         ?? download.locale.identifier)
             }
         }
-    // Keep startup independent of Speech framework model discovery.
+        // Keep startup independent of Speech framework model discovery.
         // The selected identifiers are validated/resolved by the recognition
         // service when the first dictation actually begins.
         let locale = Locale(identifier: settings.languageIdentifier ?? Locale.current.identifier)
