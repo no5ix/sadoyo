@@ -1544,10 +1544,13 @@ final class NotchService: ObservableObject {
         if let talkifyPresentation {
             let resting = geometry.restingSize(showsContent: true)
             let housingHeight = max(geometry.stripHeight, geometry.safeContentTop)
-            let keepsDraftStage = talkifyPresentation.phase == .listening
+            let voiceVisual = talkifyPresentation.voiceVisual ?? TalkifySettings.shared.voiceVisual
+            let isLivePhase = talkifyPresentation.phase == .listening
                 || talkifyPresentation.phase == .latched
+                || talkifyPresentation.phase == .transcribing
                 || talkifyPresentation.phase == .finalizing
                 || talkifyPresentation.phase == .shaping
+            let keepsDraftStage = isLivePhase && voiceVisual.showsDraftWhileListening
             return CGSize(
                 width: max(resting.width, geometry.cameraWidth + 112),
                 height: keepsDraftStage
