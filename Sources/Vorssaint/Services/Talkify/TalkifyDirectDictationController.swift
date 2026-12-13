@@ -434,6 +434,20 @@ final class TalkifyDirectDictationController {
         let sourceLocale = sessionLocale ?? locale
         let translationTarget = sessionTranslationTargetLanguageIdentifier
 
+        // Stop the presentation and its continuously animated effects as soon
+        // as the user releases the trigger. Speech finalization, optional
+        // shaping/history work, and text delivery continue independently
+        // below; none of them should hold the Notch open or compete with its
+        // collapse animation. The final transcript is still delivered exactly
+        // as before, but the HUD is intentionally not kept alive for it.
+        liveTranslationGeneration += 1
+        liveTranslationTask?.cancel()
+        liveTranslationTask = nil
+        sessionLiveTranslationPair = nil
+        pendingLiveTranslationText = ""
+        liveTranslatedText = ""
+        releasePresentation()
+
         finishTask = Task { [weak self, speechService, insertionService, shapingService, historyStore, translationCoordinator] in
             do {
                 let spokenText = try await speechService.finish()
