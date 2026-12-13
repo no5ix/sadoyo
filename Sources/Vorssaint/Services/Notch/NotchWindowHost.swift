@@ -100,6 +100,9 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         panel.visibilityDidChange = { [weak self] in self?.syncMissionControlMonitoring() }
     }
 
+    /// Whether the Notch's silhouette currently owns an in-flight shape animation.
+    var isShapeAnimating: Bool { isAnimating }
+
     /// Whether leaving content is fading out with the shape rather than hidden at once.
     var departsContent: Bool { canvas.departsContent }
 
