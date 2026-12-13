@@ -365,6 +365,7 @@ private struct TalkifyLiveTranscriptOverlay: View {
             palette: palette
         )
         .frame(height: showsTranslation ? 40 * scale : 40)
+        .frame(maxWidth: .infinity)
     }
 
     private var translatedTranscript: some View {
@@ -375,6 +376,7 @@ private struct TalkifyLiveTranscriptOverlay: View {
             palette: palette
         )
         .frame(height: 40 * scale)
+        .frame(maxWidth: .infinity)
     }
 
     private var overlayWidth: CGFloat? {
