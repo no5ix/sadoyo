@@ -143,15 +143,12 @@ final class NotchService: ObservableObject {
     /// Session identity prevents delayed work from an older dictation from
     /// replacing or dismissing a newer session.
     @Published private(set) var talkifyPresentation: TalkifyHUDSnapshot?
-    /// Keep the live HUD subtree mounted while the island's collapse animation
-    /// runs. Metal-backed glow resources must not be torn down mid-transition.
-    @Published private(set) var departingTalkifyPresentation: TalkifyHUDSnapshot?
     let talkifyLiveState = TalkifyHUDLiveState()
     private var talkifyPresentationSessionID: UUID?
-    private var talkifyDepartureSessionID: UUID?
     /// Temporarily prefer the display containing the focused dictation target.
     private var talkifyDisplayOverride: CGDirectDisplayID?
-    /// A display move temporarily orders the island out; replay the first Talkify reveal after it returns.
+    /// A display move temporarily orders the island out; replay the first
+    /// Talkify expansion after it returns, with the island's standard spring.
     private var talkifyRevealAfterRelocationSessionID: UUID?
 
     @Published private(set) var geometry = NotchGeometry(
@@ -692,7 +689,7 @@ final class NotchService: ObservableObject {
     /// The activities running now, with a new song that is waiting for its notice
     /// left out: that song is drawn when its notice is told.
     private var stripCandidates: [NotchCompactActivity] {
-        compactActivityCandidates
+        awaitsTrackNotice ? compactActivityCandidates.filter { $0 != .music } : compactActivityCandidates
     }
 
     /// The activity whose reading the closed strip draws at its trailing end.
@@ -2023,10 +2020,8 @@ final class NotchService: ObservableObject {
         cancelRelocation()
         musicDepartureWork?.cancel(); musicDepartureWork = nil
         talkifyPresentationSessionID = nil
-        talkifyDepartureSessionID = nil
         talkifyDisplayOverride = nil
         talkifyPresentation = nil
-        departingTalkifyPresentation = nil
         talkifyLiveState.audioLevel = 0
         screenRefreshWork?.cancel(); screenRefreshWork = nil
         stopAppFullscreenMonitoring()
@@ -3657,9 +3652,7 @@ final class NotchService: ObservableObject {
         if let activeSessionID = talkifyPresentationSessionID, activeSessionID != sessionID {
             return false
         }
-        let isReversingDeparture = talkifyDepartureSessionID != nil || windowHost?.departsContent == true
-        talkifyDepartureSessionID = nil
-        departingTalkifyPresentation = nil
+        let isReversingDeparture = windowHost?.departsContent == true
         talkifyDisplayOverride = nil
         talkifyPresentationSessionID = sessionID
         talkifyLiveState.audioLevel = 0
@@ -3709,13 +3702,24 @@ final class NotchService: ObservableObject {
         guard talkifyPresentationSessionID == sessionID else { return }
         if talkifyRevealAfterRelocationSessionID == sessionID { talkifyRevealAfterRelocationSessionID = nil }
         talkifyPresentationSessionID = nil
-        departingTalkifyPresentation = talkifyPresentation
         talkifyPresentation = nil
-        talkifyDepartureSessionID = sessionID
-        // Keep the original HUD (including its Metal-backed glow) alive while
-        // the native silhouette collapses. It is removed only after the host
-        // reports that the shape animation has fully settled.
-        refreshPresentation(transitionContent: .depart)
+        talkifyLiveState.audioLevel = 0
+        // Close like every other presentation: the shape springs back to the
+        // strip while the resting content fades in, and the HUD leaves the
+        // view tree with this refresh. The coordinated departure kept the
+        // Metal-backed glow mounted and removed it exactly at the frame the
+        // shape animation settled, which hitched the collapse there.
+        refreshPresentation(transitionContent: .dismiss)
+        if let override = talkifyDisplayOverride {
+            // The island gives up the dictation display once its closing
+            // spring has settled, as it did when the departure completed; a
+            // later refresh moves it back, ordered out so no pixels slide.
+            windowHost?.whenSettled { [weak self] in
+                guard let self, self.talkifyPresentationSessionID == nil,
+                      self.talkifyDisplayOverride == override else { return }
+                self.talkifyDisplayOverride = nil
+            }
+        }
     }
 
     func refreshPresentation(animated: Bool = true, transitionContent: NotchContentTransition = .none,
@@ -3899,27 +3903,7 @@ final class NotchService: ObservableObject {
         let music = NotchMusicService.shared
         rememberPresentedMusic(playback: music.playback, artwork: music.artwork, tint: music.artworkTint)
         if contentTransition == .depart {
-            if let sessionID = talkifyDepartureSessionID {
-                if windowHost?.departsContent == true {
-                    // The content fade is short, but the island's spring can
-                    // take longer. Reveal the resting content only once the
-                    // native shape animation has actually finished.
-                    windowHost?.whenSettled { [weak self] in
-                        guard let self, self.talkifyDepartureSessionID == sessionID else { return }
-                        self.departingTalkifyPresentation = nil
-                        self.talkifyDepartureSessionID = nil
-                        self.talkifyDisplayOverride = nil
-                        self.talkifyLiveState.audioLevel = 0
-                        self.windowHost?.finishDeparture()
-                    }
-                } else {
-                    departingTalkifyPresentation = nil
-                    talkifyDepartureSessionID = nil
-                    talkifyDisplayOverride = nil
-                    talkifyLiveState.audioLevel = 0
-                    finishMusicDeparture()
-                }
-            } else if windowHost?.departsContent == true {
+            if windowHost?.departsContent == true {
                 let work = DispatchWorkItem { [weak self] in
                     guard let self else { return }
                     self.finishMusicDeparture()
@@ -4174,7 +4158,13 @@ final class NotchService: ObservableObject {
               talkifyPresentationSessionID == sessionID,
               talkifyPresentation?.sessionID == sessionID else { return }
         talkifyRevealAfterRelocationSessionID = nil
-        refreshPresentation(animated: true, transitionContent: .reveal, forceReveal: true)
+        // The standard opening, like every other presentation: the spring
+        // grows from the strip the relocated island settled at. The new
+        // display's room is measured a beat after the move, and a refresh
+        // carrying it lands mid-spring; on this path the running spring is
+        // carried, or a neutral refresh yields to it, so the spring runs its
+        // course instead of restarting or settling early.
+        refreshPresentation(transitionContent: .reveal)
     }
 
     private func cancelRelocation() {

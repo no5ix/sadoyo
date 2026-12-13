@@ -2294,7 +2294,7 @@ enum NotchSplashTests {
                          && strip.contains("boxHeight: markSide, radius: markSide / 2"),
                      "the strip reserves and clears what the mark is drawn at, so its position stays the strip's own")
         suite.expect(source("Sources/Vorssaint/UI/Notch/NotchComponents.swift")
-                         .contains("module == .splash ? size * AgentProvider.codex.markScale : size"),
+                         .contains("module == .splash ? size * AgentProvider.claude.markScale : size"),
                      "the wider side the knot is drawn at is one rule, shared by every surface that reserves room for it")
     }
 

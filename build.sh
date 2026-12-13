@@ -340,6 +340,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Notch/NotchCalendarDisplay.swift
         Sources/Vorssaint/Services/Notch/NotchKeepAwakeSupport.swift
         Sources/Vorssaint/Services/Notch/NotchSupport.swift
+        Sources/Vorssaint/Services/Notch/NotchRevealOwnership.swift
         Sources/Vorssaint/Services/Notch/NotchContentSizing.swift
         Sources/Vorssaint/Services/Notch/NotchAudioLevelSupport.swift
         Sources/Vorssaint/Services/Notch/NotchVolumeKeyGate.swift
@@ -451,6 +452,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Clipboard/SuxClipboardHistoryViewModel.swift
         Sources/Vorssaint/Services/Clipboard/SuxClipboardPanelReveal.swift
         Sources/Vorssaint/Services/Clipboard/SuxClipboardKeyboardRouter.swift
+        Sources/Vorssaint/Services/Clipboard/SuxClipboardCardClick.swift
         Sources/Vorssaint/Services/Audio/AirPlayRouteManager.swift
         Sources/Vorssaint/Services/Audio/MixerRoutingSupport.swift
         Sources/Vorssaint/Services/Audio/MusicLaunchSupport.swift
@@ -600,6 +602,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Metrics/SustainedAlertGate.swift
         Sources/Vorssaint/Services/Talkify/TalkifyAvailability.swift
         Sources/Vorssaint/Services/Talkify/TalkifyAudioDucker.swift
+        Sources/Vorssaint/Services/Talkify/TalkifySoundSet.swift
         Sources/Vorssaint/Services/Talkify/DictationSessionMachine.swift
         Sources/Vorssaint/Services/Talkify/TalkifyDropZone.swift
         Sources/Vorssaint/Services/Talkify/TalkifyTranscriptDestination.swift

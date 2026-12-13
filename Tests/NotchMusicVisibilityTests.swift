@@ -72,6 +72,23 @@ enum NotchMusicVisibilityTests {
         var running = true
         var suspended = false
         var expanded = false
+        /// Talkify's presentation as the strip's measure sees it: a phase, a
+        /// visual, and a scale. This contract measures surfaces, not HUD content.
+        enum TalkifyHUDPhase {
+            case listening, latched, transcribing, finalizing, shaping, message, transcriptReady
+        }
+        enum TalkifyVoiceVisual {
+            case edgeGlow, edgeGlowDraft, flyingGhost
+            var showsDraftWhileListening: Bool { true }
+        }
+        struct TalkifyHUDSnapshot {
+            var phase: TalkifyHUDPhase = .listening
+            var voiceVisual: TalkifyVoiceVisual?
+            var hudScale: Double?
+            var flyingGhostShowsDraft: Bool?
+        }
+        var talkifyPresentation: TalkifyHUDSnapshot?
+        var talkifyRevealAfterRelocationSessionID: UUID?
         /// The display the island stands on, the display whose window draws the
         /// open page, and the geometry that page is measured for. This contract has
         /// one window, so the page is drawn by the island's own, at its own measure;
@@ -149,7 +166,9 @@ enum NotchMusicVisibilityTests {
                                      safeAreaTop: 32, cameraWidth: 180, compactSideRoom: 100)
         var expandedSize: CGSize { geometry.expanded }
         var capsuleSurfaceSize: CGSize? { nil }
-        var namedMusicWings: NotchNoticeWings?
+        /// Production computes the title's wings from what the strip shows. This
+        /// fixture rests: the strip names no song, and a write is ignored.
+        var namedMusicWings: NotchNoticeWings? { get { nil } set {} }
         var musicStripHeldSong: NotchPlaybackContext?
         var showsCopies = false
         var captureControlsLayout: NotchCaptureControlsLayout {
@@ -333,8 +352,11 @@ enum NotchMusicVisibilityTests {
                        "re-enabling music detects resume while paused playback occupies no wings")
             }
             service.awaitsTrackNotice = true
-            suite.expect(service.compactActivity == nil && service.idleContent == .none && service.surfaceSize == closed,
-                   "a new song waiting for its notice leaves the closed island at rest, cover included")
+            // The waiting song adds no strip and no wings: the island rests on
+            // its idle content alone, cover included, until the notice is told.
+            suite.expect(service.compactActivity == nil
+                   && service.surfaceSize == service.geometry.restingSize(showsContent: service.idleContent != .none),
+                   "a new song waiting for its notice leaves the island at rest on its idle content, cover included")
             service.awaitsTrackNotice = false
             suite.expect(service.compactActivity == .music, "once released, the playing song takes the strip")
             defaults.set(true, forKey: DefaultsKey.notchOpenOnHover)

@@ -85,6 +85,7 @@ enum NotchScreenRefreshContract {
     final class NSScreen {
         static var screens: [NSScreen] = []
         static var withMouse: NSScreen? { screens.first { $0.frame.contains(NSEvent.mouseLocation) } }
+        static var withMenuBar: NSScreen? { screens.first }
         let notchDisplayID: CGDirectDisplayID
         let frame: CGRect
         init(_ id: CGDirectDisplayID, _ frame: CGRect) { notchDisplayID = id; self.frame = frame }
@@ -128,6 +129,10 @@ enum NotchScreenRefreshContract {
     class State {
         var hiddenInFullscreen = false
         func fullscreenEnvironmentDidChange() {}
+        /// The relocation's closing act on the moved display; inert in the
+        /// fixture, which exercises the relocation plumbing, not Talkify's
+        /// presentation.
+        func finishTalkifyRelocationRevealIfNeeded() {}
         var running = true
         var suspended = false
         var expanded = false
@@ -654,6 +659,10 @@ enum NotchScreenRefreshContract {
 
         let hidden = island(visible: false)
         hidden.move(to: second)
+        // A non-visible relocation defers one turn, so a Talkify session
+        // acquiring the surface is installed before it replays its opening; the
+        // fixture's relocation reveal is inert, and the turn settles empty.
+        DispatchQueue.main.advance(0)
         suite.expect(hidden.displayID == 2 && hidden.presentations == 1 && hidden.mirrorHeldForArrival == nil
                      && hidden.windowHost?.orderOuts == 0 && hidden.windowHost?.orderFronts == 0
                      && hidden.waveReleases == 1 && DispatchQueue.main.pending == 0,

@@ -415,6 +415,10 @@ def main():
           + "extension ScreenshotAttachedCaptureTests {\nenum Engine {\n"
           + declaration("Sources/Vorssaint/Services/QuickTools/ScreenshotCaptureEngine.swift",
                         "    private static func composeAttached(").replace("private static", "static", 1)
+          # The compose's ScreenCaptureKit retries are fixture answers: the test
+          # runs the composition plan (which layers, in what order), not the SDK.
+          + "static func shareableContent() async -> SCShareableContent? { nil }\n"
+          + "static func captureImage(filter: SCContentFilter, configuration: SCStreamConfiguration) async -> CGImage? { nil }\n"
           + "}\n}\n")
     write("ScratchpadExport.swift", "import AppKit\nimport Foundation\n"
           + "extension ScratchpadExportContract {\nfinal class Service: Fixture {\n"

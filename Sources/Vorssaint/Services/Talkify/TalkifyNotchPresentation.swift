@@ -213,8 +213,6 @@ struct TalkifyHUDView: View {
     /// Settings previews deliberately avoid compiling/animating the Metal
     /// shaders used by the live HUD.
     var usesLiveEffects = true
-    /// Pause visual updates during collapse while retaining the shader-backed overlay.
-    var isAnimating = true
 
     @ObservedObject private var settings = TalkifySettings.shared
 
@@ -306,8 +304,7 @@ struct TalkifyHUDView: View {
                     TalkifyNotchEdgeGlowOverlay(
                         palette: palette,
                         level: level,
-                        sessionID: snapshot.sessionID,
-                        isAnimating: isAnimating
+                        sessionID: snapshot.sessionID
                     )
                     .frame(height: keepsDraftStage ? housingHeight + 40 : housingHeight)
                 } else if !usesLiveEffects {

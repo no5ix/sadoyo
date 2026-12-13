@@ -151,8 +151,7 @@ enum WindowEdgeSnapRuntimeTests {
         var windowLayoutVisibleFrame: CGRect {
             WindowStageManagerSupport.adjustedFrame(
                 visibleFrame: visibleFrame, screenFrame: frame, enabled: reserveStageManager,
-                stageManagerEnabled: true, autoHide: false, dockPosition: nil,
-                stripFrames: [CGRect(x: frame.minX + 8, y: frame.minY + 200, width: 120, height: 400)])
+                stageManagerEnabled: true, autoHide: false, dockPosition: nil)
         }
         init(frame: CGRect, visibleFrame: CGRect) {
             self.frame = frame

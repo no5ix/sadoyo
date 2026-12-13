@@ -162,7 +162,7 @@ enum NotchPresentationRefreshContract {
         }
         func present(size: CGSize, geometry: NotchGeometry, animated: Bool,
                      transitionContent: NotchContentTransition, quickAccess: NotchQuickAccessConfiguration?,
-                     revealFromHidden: Bool, usesGlass: Bool, steady: Bool) {
+                     revealFromHidden: Bool, usesGlass: Bool, steady: Bool, forceReveal: Bool = false) {
             transitions.append(transitionContent)
             self.steady = steady
             departsContent = transitionContent == .depart
@@ -187,6 +187,10 @@ enum NotchPresentationRefreshContract {
         /// Hidden until hover and set to show activity, as Settings has it.
         var hiddenShowsActivity = false
         var fullscreenCompact: Bool { hiddenInFullscreen && !expanded && !peeking }
+        /// Talkify's presentation as the island sees it: the open dictation HUD
+        /// is glass. This contract does not size it, only notes that it is up.
+        struct TalkifyHUDSnapshot {}
+        var talkifyPresentation: TalkifyHUDSnapshot?
         let objectWillChange = ObservableObjectPublisher()
         var running = true, suspended = false
         var mode = NotchTimerMode.timer

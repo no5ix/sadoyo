@@ -28,6 +28,10 @@ enum MouseSpacesGestureTapTests {
         var tap: CFMachPort?
         var mappings: [Int64: GlobalShortcut] = [:]
         var consumedButtons: Set<Int64> = []
+        /// Talkify's dictation buttons, as the service holds them: the buttons the
+        /// handler consumes, and the handler itself.
+        var talkifyConsumedButtons: Set<Int64> = []
+        var talkifyEventHandler: ((Int64, Bool) -> Bool)?
         var sideWheelGesture = MouseButtonShortcutSupport.SideWheelGestureGate()
         var spacesButton: Int64?
         var spacesGesture: SpacesGesturePress?

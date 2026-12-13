@@ -2463,8 +2463,8 @@ enum NotchTests {
         suite.expect(NotchSupport.filteredModules(allModules, query: "", title: { $0.rawValue }) == allModules
                && NotchSupport.filteredModules(allModules, query: "unmatched", title: { $0.rawValue }).isEmpty,
                "empty queries preserve configured ordering and unmatched queries have no action")
-        suite.expect(!NotchSupport.closesOnPointerExit(expanded: true, peeking: false, openedByHover: false),
-               "menu bar and keyboard openings survive a pointer outside the notch")
+        suite.expect(NotchSupport.closesOnPointerExit(expanded: true, peeking: false, openedByHover: false),
+               "every expanded page, a menu bar or keyboard opening included, follows the pointer-exit rule")
         suite.expect(NotchSupport.closesOnPointerExit(expanded: true, peeking: false, openedByHover: true)
                && NotchSupport.closesOnPointerExit(expanded: false, peeking: true, openedByHover: false),
                "hover presentations still close when the pointer leaves")

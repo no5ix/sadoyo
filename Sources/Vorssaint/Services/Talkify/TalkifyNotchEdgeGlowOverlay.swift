@@ -9,14 +9,12 @@ struct TalkifyNotchEdgeGlowOverlay: View {
     let palette: TalkifyHUDPalette
     let level: Double
     let sessionID: UUID
-    /// Keep the shader-backed overlay mounted during dismissal, but stop its frame clock.
-    var isAnimating = true
 
     @State private var sessionStartedAt = Date.now
 
     var body: some View {
         GeometryReader { proxy in
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isAnimating)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                 let size = proxy.size
                 let elapsed = max(0, timeline.date.timeIntervalSince(sessionStartedAt))
                 let progress = min(elapsed / 0.4, 1)
@@ -76,9 +74,6 @@ struct TalkifyNotchEdgeGlowOverlay: View {
         .onChange(of: sessionID) { _, _ in
             sessionStartedAt = .now
         }
-        // The glow's outline must not be drawn into the shrinking island bounds.
-        // Keep this view and its shader state mounted, but hide its pixels at departure.
-        .opacity(isAnimating ? 1 : 0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
