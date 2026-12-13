@@ -279,7 +279,7 @@ struct TalkifyHUDView: View {
                     if keepsDraftStage {
                         // The recent words overlay the combined housing and
                         // draft stage, as they do in Talkify's original HUD.
-                        Color.clear.frame(height: snapshot.liveTranslationEnabled ? 80 : 40)
+                        Color.clear.frame(height: snapshot.liveTranslationEnabled ? 80 * scale : 40)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -292,7 +292,7 @@ struct TalkifyHUDView: View {
                                 scale: scale,
                                 palette: palette
                             )
-                            .frame(height: 40)
+                            .frame(height: snapshot.liveTranslationEnabled ? 40 * scale : 40)
                             if snapshot.liveTranslationEnabled {
                                 TalkifyRecentDraftText(
                                     committed: snapshot.translatedText,
@@ -300,7 +300,7 @@ struct TalkifyHUDView: View {
                                     scale: scale,
                                     palette: palette
                                 )
-                                .frame(height: 40)
+                                .frame(height: 40 * scale)
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

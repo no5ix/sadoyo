@@ -35,6 +35,7 @@ final class TalkifyTranslationCoordinator {
   private(set) var isReady = false
   private(set) var liveTranslationState: TalkifyTranslationModelState = .none
   private var livePair: TalkifyTranslationPair?
+  private var liveInstallTask: Task<Bool, Never>?
   var translationDownloadPair: TalkifyTranslationPair? { installing }
   var liveTranslationDownloadPair: TalkifyTranslationPair? {
     liveTranslationState == .downloading ? livePair : nil
@@ -248,6 +249,8 @@ final class TalkifyTranslationCoordinator {
   }
 
   func updateLivePair(_ pair: TalkifyTranslationPair?) async {
+    liveInstallTask?.cancel()
+    liveInstallTask = nil
     livePair = pair
     await service.retain(Set([self.pair, pair].compactMap { $0 }))
     guard let pair else {
@@ -263,9 +266,13 @@ final class TalkifyTranslationCoordinator {
 
   func installLivePair() async {
     guard let pair = livePair else { return }
+    liveInstallTask?.cancel()
+    let task = Task { await service.awaitInstall(pair) }
+    liveInstallTask = task
     liveTranslationState = .downloading
-    let installed = await service.awaitInstall(pair)
-    guard livePair == pair else { return }
+    let installed = await task.value
+    guard livePair == pair, liveInstallTask == task else { return }
+    liveInstallTask = nil
     liveTranslationState = installed ? .ready : .needsDownload
   }
 
@@ -286,6 +293,8 @@ final class TalkifyTranslationCoordinator {
     isReady = false
     livePair = nil
     liveTranslationState = .none
+    liveInstallTask?.cancel()
+    liveInstallTask = nil
     installTask?.cancel()
     installTask = nil
     installing = nil
