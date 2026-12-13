@@ -196,29 +196,6 @@ struct TalkifyHUDSnapshot: Equatable {
     }
 }
 
-/// Limits microphone-driven HUD updates to a perceptually smooth rate.
-/// The audio tap can run faster than the display and must not enqueue one main
-/// actor task for every PCM buffer while the Notch is animating.
-struct TalkifyAudioLevelThrottle {
-    static let minimumInterval: TimeInterval = 1.0 / 24.0
-
-    private var lastPublication: TimeInterval?
-
-    mutating func shouldPublish(at uptime: TimeInterval) -> Bool {
-        guard let lastPublication else {
-            self.lastPublication = uptime
-            return true
-        }
-        guard uptime - lastPublication >= Self.minimumInterval else { return false }
-        self.lastPublication = uptime
-        return true
-    }
-
-    mutating func reset() {
-        lastPublication = nil
-    }
-}
-
 /// High-frequency microphone state is isolated from NotchService so audio
 /// buffers do not invalidate the entire Notch view hierarchy.
 final class TalkifyHUDLiveState: ObservableObject {
