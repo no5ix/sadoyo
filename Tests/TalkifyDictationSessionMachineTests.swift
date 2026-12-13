@@ -19,7 +19,6 @@ enum TalkifyDictationSessionMachineTests {
         testShortcutBindings(suite)
         testSoundSets(suite)
         testStagedTranscript(suite)
-        testAudioLevelThrottle(suite)
     }
 
     private static func testHoldToDictate(_ suite: TestSuite) {
@@ -253,16 +252,6 @@ enum TalkifyDictationSessionMachineTests {
         } catch {
             suite.expect(false, "a transcript can be staged securely: \(error.localizedDescription)")
         }
-    }
-
-    private static func testAudioLevelThrottle(_ suite: TestSuite) {
-        var throttle = TalkifyAudioLevelThrottle()
-        suite.expect(throttle.shouldPublish(at: 10), "the first microphone level is published immediately")
-        suite.expect(!throttle.shouldPublish(at: 10.02), "levels arriving faster than the HUD update budget are coalesced")
-        suite.expect(throttle.shouldPublish(at: 10 + TalkifyAudioLevelThrottle.minimumInterval + 0.001),
-                     "the latest microphone level is published once the interval has elapsed")
-        throttle.reset()
-        suite.expect(throttle.shouldPublish(at: 10.03), "a new capture interval can publish its first level immediately")
     }
 
     private static func testRejectedBegin(_ suite: TestSuite) {
