@@ -212,6 +212,9 @@ struct TalkifyHUDView: View {
     let snapshot: TalkifyHUDSnapshot
     @ObservedObject var liveState: TalkifyHUDLiveState
     var housingHeight: CGFloat = 52
+    /// The actual Notch surface width. The HUD window can grow independently
+    /// of the draft overlay's intrinsic layout, so pass the resolved width in.
+    var surfaceWidth: CGFloat = 0
     /// Settings previews deliberately avoid compiling/animating the Metal
     /// shaders used by the live HUD.
     var usesLiveEffects = true
@@ -303,8 +306,10 @@ struct TalkifyHUDView: View {
                                 .frame(height: 40 * scale)
                             }
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(.horizontal, 24 * scale)
+                        .frame(
+                            width: max(0, surfaceWidth > 0 ? surfaceWidth - 48 * scale : 0),
+                            maxHeight: .infinity
+                        )
                     }
                 }
                 .foregroundStyle(.white)
