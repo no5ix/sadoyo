@@ -18,6 +18,7 @@ final class TalkifyCoordinator: ObservableObject {
     @Published private(set) var isReadAloudSpeaking = false
     @Published private(set) var translationTargets: [TalkifyTranslationTarget] = []
     @Published private(set) var translationState: TalkifyTranslationModelState = .none
+    @Published private(set) var liveTranslationState: TalkifyTranslationModelState = .none
     @Published private(set) var isTranslating = false
     @Published private(set) var isTranscribingFile = false
     @Published private(set) var fileTranscriptionProgress: Double?
@@ -73,6 +74,12 @@ final class TalkifyCoordinator: ObservableObject {
         get { runtimeServices.readAloudController }
         set { runtimeServices.readAloudController = newValue }
     }
+
+    @available(macOS 26.0, *)
+    var translationDownloadPair: TalkifyTranslationPair? { translationCoordinator?.translationDownloadPair }
+
+    @available(macOS 26.0, *)
+    var liveTranslationDownloadPair: TalkifyTranslationPair? { translationCoordinator?.liveTranslationDownloadPair }
 
     @available(macOS 26.0, *)
     private var translationCoordinator: TalkifyTranslationCoordinator? {
@@ -243,8 +250,15 @@ final class TalkifyCoordinator: ObservableObject {
         let translationPair = settings.translationTargetLanguageIdentifier.map {
             TalkifyTranslationPair(source: locale.language, target: Locale.Language(identifier: $0))
         }
+        let livePair = settings.liveTranscriptTranslationTargetLanguageIdentifier.map {
+            TalkifyTranslationPair(source: locale.language, target: Locale.Language(identifier: $0))
+        }
         let translationRequest = translation.invalidate()
-        Task { await translation.apply(translationPair, from: locale, request: translationRequest) }
+        Task {
+            await translation.apply(translationPair, from: locale, request: translationRequest)
+            await translation.updateLivePair(livePair)
+            self.liveTranslationState = translation.liveTranslationState
+        }
         hudPresenter = hud
         readAloudController = readAloud
         settings.setEnabled(true)
@@ -323,6 +337,25 @@ final class TalkifyCoordinator: ObservableObject {
         let request = translationCoordinator.invalidate()
         await translationCoordinator.apply(pair, from: dictationLocale, request: request)
         updateShortcuts()
+    }
+
+    func updateLiveTranscriptTranslationTarget(_ identifier: String?) async {
+        settings.liveTranscriptTranslationTargetLanguageIdentifier = identifier
+        guard #available(macOS 26.0, *), let translationCoordinator, let dictationLocale else {
+            liveTranslationState = identifier == nil ? .none : .needsDownload
+            return
+        }
+        let pair = identifier.map {
+            TalkifyTranslationPair(source: dictationLocale.language, target: Locale.Language(identifier: $0))
+        }
+        await translationCoordinator.updateLivePair(pair)
+        liveTranslationState = translationCoordinator.liveTranslationState
+    }
+
+    func installLiveTranscriptTranslationModel() async {
+        guard #available(macOS 26.0, *), let translationCoordinator else { return }
+        await translationCoordinator.installLivePair()
+        liveTranslationState = translationCoordinator.liveTranslationState
     }
 
     func installTranslationModel() async {
@@ -457,6 +490,7 @@ final class TalkifyCoordinator: ObservableObject {
             translationCoordinator = nil
             translationTargets = []
             translationState = .none
+            liveTranslationState = .none
             modelDownloadProgress = nil
             modelDownloadLanguage = nil
             insertionService = nil
@@ -504,6 +538,7 @@ final class TalkifyCoordinator: ObservableObject {
             translationCoordinator = nil
             translationTargets = []
             translationState = .none
+            liveTranslationState = .none
             modelDownloadProgress = nil
             modelDownloadLanguage = nil
             insertionService = nil

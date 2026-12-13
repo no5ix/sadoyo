@@ -49,10 +49,9 @@ private actor TalkifyLiveTranslator {
   }
 
   private var sessions: [TalkifyTranslationPair: Held] = [:]
-  /// The one pair worth holding on to. A session that finishes on a pair
-  /// Settings has already moved past still needs its translation, but caching
-  /// it would leave that model resident with no later retain to evict it.
-  private var retained: TalkifyTranslationPair?
+  /// Only the selected-text and live-transcript pairs are retained. Sessions
+  /// for older targets are released after any in-flight translation completes.
+  private var retained: Set<TalkifyTranslationPair> = []
   private var isShuttingDown = false
   /// In-flight builds, so pressing the translate key while a model downloads
   /// joins that download instead of starting a second install of the same pair.
@@ -88,7 +87,7 @@ private actor TalkifyLiveTranslator {
     }
   }
 
-  /// Drops every held pair but this one, without cancelling what it drops.
+  /// Drops every held pair outside this small active set, without cancelling what it drops.
   ///
   /// Dropping, not cancelling, because a session this actor no longer wants
   /// can still be translating for a dictation session that snapshotted it at
@@ -98,11 +97,11 @@ private actor TalkifyLiveTranslator {
   /// deallocate once the translation using it returns, and a build task that
   /// completes after being dropped no longer owns its slot, so it cannot
   /// reinstall itself.
-  func retain(_ pair: TalkifyTranslationPair?) async {
+  func retain(_ pairs: Set<TalkifyTranslationPair>) async {
     guard !isShuttingDown else { return }
-    retained = pair
-    sessions = sessions.filter { $0.key == pair }
-    buildTasks = buildTasks.filter { $0.key == pair }
+    retained = pairs
+    sessions = sessions.filter { pairs.contains($0.key) }
+    buildTasks = buildTasks.filter { pairs.contains($0.key) }
   }
 
   /// Cancels everything, because the process is going away and there is no
@@ -163,7 +162,7 @@ private actor TalkifyLiveTranslator {
         // Built for the pair still wanted: keep it. Built for one a language
         // change has passed: hand it back and hold nothing, or the model stays
         // loaded until the next target change or the quit.
-        if retained == pair { sessions[pair] = built }
+        if retained.contains(pair) { sessions[pair] = built }
       }
       return built
     } catch {

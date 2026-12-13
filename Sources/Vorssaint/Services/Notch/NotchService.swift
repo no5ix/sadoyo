@@ -1570,9 +1570,9 @@ final class NotchService: ObservableObject {
             let scale = CGFloat(talkifyPresentation.hudScale ?? 1)
             let normalWidth = max(geometry.cameraWidth + 32, max(resting.width, geometry.cameraWidth + 112) * scale)
             return CGSize(
-                width: normalWidth * (isLivePhase ? 2 : 1),
+                width: normalWidth * (isLivePhase ? 2 : 1) * (talkifyPresentation.liveTranslationEnabled ? 2 : 1),
                 height: keepsDraftStage
-                    ? housingHeight + 40 * scale
+                    ? (housingHeight + 40 * scale) * (talkifyPresentation.liveTranslationEnabled ? 2 : 1)
                     : max(geometry.stripHeight, talkifyPresentation.phase == .transcriptReady ? 60 : 52)
             )
         }

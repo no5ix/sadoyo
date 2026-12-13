@@ -26,6 +26,15 @@ struct TalkifySettingsView: View {
     @State private var soundPreview = TalkifySoundFeedback()
     private let historyStore = TalkifyDictationHistoryStore()
 
+    private var liveTranscriptTranslationSelection: Binding<String> {
+        Binding(
+            get: { settings.liveTranscriptTranslationTargetLanguageIdentifier ?? "" },
+            set: { value in
+                Task { await coordinator.updateLiveTranscriptTranslationTarget(value.isEmpty ? nil : value) }
+            }
+        )
+    }
+
     private var translationTargetSelection: Binding<String> {
         Binding(
             get: { settings.translationTargetLanguageIdentifier ?? "" },
@@ -277,6 +286,29 @@ struct TalkifySettingsView: View {
             }
 
             Section("Translation") {
+                Picker("Live Transcript Translation", selection: liveTranscriptTranslationSelection) {
+                    Text("Off").tag("")
+                    ForEach(coordinator.translationTargets) { target in
+                        Text(target.label).tag(target.id)
+                    }
+                }
+                .disabled(!TalkifyRuntime.canEnable || !settings.isEnabled || coordinator.isPreparing)
+
+                switch coordinator.liveTranslationState {
+                case .none, .ready:
+                    EmptyView()
+                case .needsDownload:
+                    Button("Download Live Translation Model") {
+                        Task { await coordinator.installLiveTranscriptTranslationModel() }
+                    }
+                case .downloading:
+                    ProgressView("Downloading live translation model…")
+                case .failed:
+                    Text("Live transcript translation is unavailable for this language.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
                 Picker("Translate selected text to", selection: translationTargetSelection) {
                     Text("Choose a language").tag("")
                     ForEach(coordinator.translationTargets) { target in
@@ -526,6 +558,14 @@ struct TalkifySettingsView: View {
         }
         .formStyle(.grouped)
         .padding(20)
+        .background {
+            if #available(macOS 26.0, *) {
+                VStack(spacing: 0) {
+                    TalkifyTranslationDownloadTask(pair: coordinator.translationDownloadPair)
+                    TalkifyTranslationDownloadTask(pair: coordinator.liveTranslationDownloadPair)
+                }
+            }
+        }
         .onDisappear {
             soundPreviewTask?.cancel()
             soundPreview.stop()

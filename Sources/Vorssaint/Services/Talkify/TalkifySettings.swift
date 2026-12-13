@@ -22,6 +22,7 @@ final class TalkifySettings: ObservableObject {
         static let shapingPrompts = "talkify.shapingPrompts"
         static let saveDictationHistory = "talkify.saveDictationHistory"
         static let translationTargetLanguageIdentifier = "talkify.translationTargetLanguageIdentifier"
+        static let liveTranscriptTranslationTargetLanguageIdentifier = "talkify.liveTranscriptTranslationTargetLanguageIdentifier"
         static let historyFolderPath = "talkify.historyFolderPath"
         static let dropTranscriptionEnabled = "talkify.dropTranscriptionEnabled"
         static let transcriptDestination = "talkify.transcriptDestination"
@@ -98,6 +99,16 @@ final class TalkifySettings: ObservableObject {
                 defaults.set(translationTargetLanguageIdentifier, forKey: Key.translationTargetLanguageIdentifier)
             } else {
                 defaults.removeObject(forKey: Key.translationTargetLanguageIdentifier)
+            }
+        }
+    }
+
+    @Published var liveTranscriptTranslationTargetLanguageIdentifier: String? {
+        didSet {
+            if let liveTranscriptTranslationTargetLanguageIdentifier {
+                defaults.set(liveTranscriptTranslationTargetLanguageIdentifier, forKey: Key.liveTranscriptTranslationTargetLanguageIdentifier)
+            } else {
+                defaults.removeObject(forKey: Key.liveTranscriptTranslationTargetLanguageIdentifier)
             }
         }
     }
@@ -287,6 +298,7 @@ final class TalkifySettings: ObservableObject {
             rawValue: defaults.string(forKey: Key.insertionDestination) ?? ""
         ) ?? .insert
         translationTargetLanguageIdentifier = defaults.string(forKey: Key.translationTargetLanguageIdentifier)
+        liveTranscriptTranslationTargetLanguageIdentifier = defaults.string(forKey: Key.liveTranscriptTranslationTargetLanguageIdentifier)
         saveDictationHistory = defaults.bool(forKey: Key.saveDictationHistory)
         historyFolderPath = defaults.string(forKey: Key.historyFolderPath)
         promptShapingEnabled = defaults.bool(forKey: Key.promptShapingEnabled)

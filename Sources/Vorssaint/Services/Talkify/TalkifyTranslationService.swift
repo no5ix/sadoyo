@@ -22,7 +22,7 @@ struct TalkifyTranslationService: Sendable {
     /// Every language this Mac can translate into, before availability is
     /// known for any particular pair.
     var candidateTargets: @Sendable () async -> [Locale.Language]
-    var retain: @Sendable (TalkifyTranslationPair?) async -> Void
+    var retain: @Sendable (Set<TalkifyTranslationPair>) async -> Void
     var shutDown: @Sendable () async -> Void
   }
 
@@ -141,8 +141,8 @@ struct TalkifyTranslationService: Sendable {
     }
   }
 
-  func retain(_ pair: TalkifyTranslationPair?) async {
-    await client.retain(pair)
+  func retain(_ pairs: Set<TalkifyTranslationPair>) async {
+    await client.retain(pairs)
   }
 
   func shutDown() async {

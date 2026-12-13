@@ -48,6 +48,11 @@ final class TalkifyDirectDictationController {
     private var sessionShapingPrompt: TalkifyShapingPrompt?
     /// Translation settings are immutable for the lifetime of a dictation session.
     private var sessionTranslationTargetLanguageIdentifier: String?
+    private var sessionLiveTranslationPair: TalkifyTranslationPair?
+    private var pendingLiveTranslationText = ""
+    private var liveTranslatedText = ""
+    private var liveTranslationGeneration = 0
+    private var liveTranslationTask: Task<Void, Never>?
     private var startTask: Task<Void, Never>?
     private var finishTask: Task<Void, Never>?
     private var cancellationTask: Task<Void, Never>?
@@ -286,6 +291,12 @@ final class TalkifyDirectDictationController {
         sessionShapingEnabled = settings.promptShapingEnabled
         sessionShapingPrompt = settings.shapingPrompts.first { $0.id == settings.selectedShapingPromptID }
         sessionTranslationTargetLanguageIdentifier = settings.translationTargetLanguageIdentifier
+        sessionLiveTranslationPair = settings.liveTranscriptTranslationTargetLanguageIdentifier.map {
+            TalkifyTranslationPair(source: (sessionLocale ?? locale).language, target: Locale.Language(identifier: $0))
+        }
+        pendingLiveTranslationText = ""
+        liveTranslatedText = ""
+        liveTranslationGeneration += 1
         if sessionShapingEnabled, settings.shapingPrompts.count > 1 {
             promptArrowHotkeys.onPrevious = { [weak self] in self?.cycleShapingPrompt(direction: -1) }
             promptArrowHotkeys.onNext = { [weak self] in self?.cycleShapingPrompt(direction: 1) }
@@ -350,7 +361,51 @@ final class TalkifyDirectDictationController {
         guard activeSessionID == sessionID else { return }
         committedText = update.finalizedText
         volatileText = update.volatileText
+        if sessionLiveTranslationPair != nil {
+            scheduleLiveTranslation(update.displayText, for: sessionID)
+        }
         send(.updateReceived(hasVisibleText: !update.displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+    }
+
+    private func scheduleLiveTranslation(_ text: String, for sessionID: UUID) {
+        pendingLiveTranslationText = text
+        liveTranslationGeneration += 1
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            liveTranslatedText = ""
+            updatePresentation(phase: NotchService.shared.talkifyPresentation?.phase ?? .listening)
+            return
+        }
+        guard liveTranslationTask == nil else { return }
+        liveTranslationTask = Task { [weak self, translationCoordinator = self.translationCoordinator] in
+            while !Task.isCancelled {
+                guard let self, self.activeSessionID == sessionID,
+                      let pair = self.sessionLiveTranslationPair else { break }
+                let generation = self.liveTranslationGeneration
+                let text = self.pendingLiveTranslationText
+                do {
+                    try await Task.sleep(for: .milliseconds(450))
+                } catch {
+                    break
+                }
+                guard !Task.isCancelled else { break }
+                guard generation == self.liveTranslationGeneration else { continue }
+                do {
+                    let translated = try await translationCoordinator.translateLive(text, with: pair)
+                    guard !Task.isCancelled, self.activeSessionID == sessionID else { break }
+                    if generation == self.liveTranslationGeneration {
+                        self.liveTranslatedText = translated
+                        self.updatePresentation(phase: NotchService.shared.talkifyPresentation?.phase ?? .listening)
+                    }
+                } catch {
+                    // Keep the last successful translation visible. A later
+                    // transcript update can retry without interrupting speech.
+                }
+                if generation == self.liveTranslationGeneration { break }
+            }
+            if let self, self.activeSessionID == sessionID {
+                self.liveTranslationTask = nil
+            }
+        }
     }
 
     private func receiveAudioLevel(_ level: Float, for sessionID: UUID) {
@@ -511,6 +566,12 @@ final class TalkifyDirectDictationController {
         sessionShapingEnabled = false
         sessionShapingPrompt = nil
         sessionTranslationTargetLanguageIdentifier = nil
+        liveTranslationTask?.cancel()
+        liveTranslationTask = nil
+        liveTranslationGeneration += 1
+        sessionLiveTranslationPair = nil
+        pendingLiveTranslationText = ""
+        liveTranslatedText = ""
         startTask = nil
         finishTask = nil
         cancellationTask = nil
@@ -531,6 +592,8 @@ final class TalkifyDirectDictationController {
         snapshot.hudShowsTranscript = settings.hudShowsTranscript
         snapshot.hudScale = settings.hudScale
         snapshot.flyingGhostShowsDraft = settings.flyingGhostShowsDraft
+        snapshot.liveTranslationEnabled = sessionLiveTranslationPair != nil
+        snapshot.translatedText = liveTranslatedText
         snapshot.hudClearsMenuBar = settings.hudClearsMenuBar
         snapshot.revealStyle = settings.revealStyle
         guard NotchService.shared.acquireTalkifyPresentation(sessionID: sessionID, on: target?.displayID) else {
@@ -548,6 +611,8 @@ final class TalkifyDirectDictationController {
         snapshot.caption = sessionShapingPrompt.map { "Prompt: \($0.name)" }
         snapshot.committedText = committedText
         snapshot.volatileText = volatileText
+        snapshot.liveTranslationEnabled = sessionLiveTranslationPair != nil
+        snapshot.translatedText = liveTranslatedText
         NotchService.shared.updateTalkifyPresentation(sessionID: sessionID, snapshot: snapshot)
     }
 

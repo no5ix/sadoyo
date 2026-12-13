@@ -33,6 +33,12 @@ final class TalkifyTranslationCoordinator {
   /// which refuses the translate key rather than letting someone speak into
   /// a rescue path.
   private(set) var isReady = false
+  private(set) var liveTranslationState: TalkifyTranslationModelState = .none
+  private var livePair: TalkifyTranslationPair?
+  var translationDownloadPair: TalkifyTranslationPair? { installing }
+  var liveTranslationDownloadPair: TalkifyTranslationPair? {
+    liveTranslationState == .downloading ? livePair : nil
+  }
 
   /// How an install ended, which is not a yes or no: a language change while
   /// the model downloaded makes it nobody's business what the setting says.
@@ -115,7 +121,7 @@ final class TalkifyTranslationCoordinator {
     if let installing, installing != pair {
       stopInstalling()
     }
-    await service.retain(pair)
+    await service.retain(Set([pair, livePair].compactMap { $0 }))
     guard request == self.request else { return }
     discoverTargets(from: source, for: request)
 
@@ -241,6 +247,35 @@ final class TalkifyTranslationCoordinator {
     await service.availability(of: pair) == .installed
   }
 
+  func updateLivePair(_ pair: TalkifyTranslationPair?) async {
+    livePair = pair
+    await service.retain(Set([self.pair, pair].compactMap { $0 }))
+    guard let pair else {
+      liveTranslationState = .none
+      return
+    }
+    switch await service.availability(of: pair) {
+    case .installed: liveTranslationState = .ready
+    case .downloadable: liveTranslationState = .needsDownload
+    case .unsupported: liveTranslationState = .failed
+    }
+  }
+
+  func installLivePair() async {
+    guard let pair = livePair else { return }
+    liveTranslationState = .downloading
+    let installed = await service.awaitInstall(pair)
+    guard livePair == pair else { return }
+    liveTranslationState = installed ? .ready : .needsDownload
+  }
+
+  func translateLive(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
+    guard livePair == pair, await service.availability(of: pair) == .installed else {
+      throw TalkifyTranslationFailure.unsupported
+    }
+    return try await service.translate(text, with: pair)
+  }
+
   func translate(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
     try await service.translate(text, with: pair)
   }
@@ -249,6 +284,8 @@ final class TalkifyTranslationCoordinator {
     request += 1
     pair = nil
     isReady = false
+    livePair = nil
+    liveTranslationState = .none
     installTask?.cancel()
     installTask = nil
     installing = nil

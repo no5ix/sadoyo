@@ -158,6 +158,8 @@ struct TalkifyHUDSnapshot: Equatable {
     var phase: TalkifyHUDPhase
     var committedText = ""
     var volatileText = ""
+    var liveTranslationEnabled = false
+    var translatedText = ""
     var caption: String?
     var message: String?
     var transcriptURL: URL?
@@ -277,24 +279,37 @@ struct TalkifyHUDView: View {
                     if keepsDraftStage {
                         // The recent words overlay the combined housing and
                         // draft stage, as they do in Talkify's original HUD.
-                        Color.clear.frame(height: 40)
+                        Color.clear.frame(height: snapshot.liveTranslationEnabled ? 80 : 40)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .overlay {
                     if keepsDraftStage && showsTranscript {
-                        TalkifyRecentDraftText(
-                            committed: snapshot.committedText,
-                            volatile: snapshot.volatileText,
-                            scale: scale,
-                            palette: palette
-                        )
+                        VStack(spacing: snapshot.liveTranslationEnabled ? 2 : 0) {
+                            TalkifyRecentDraftText(
+                                committed: snapshot.committedText,
+                                volatile: snapshot.volatileText,
+                                scale: scale,
+                                palette: palette
+                            )
+                            .frame(height: 40)
+                            if snapshot.liveTranslationEnabled {
+                                TalkifyRecentDraftText(
+                                    committed: snapshot.translatedText,
+                                    volatile: "",
+                                    scale: scale,
+                                    palette: palette
+                                )
+                                .frame(height: 40)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding(.horizontal, 24 * scale)
                     }
                 }
                 .foregroundStyle(.white)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel([snapshot.title, snapshot.caption, snapshot.transcript]
+                .accessibilityLabel([snapshot.title, snapshot.caption, snapshot.transcript, snapshot.liveTranslationEnabled ? snapshot.translatedText : nil]
                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". "))
             }
         }
@@ -306,7 +321,7 @@ struct TalkifyHUDView: View {
                         level: level,
                         sessionID: snapshot.sessionID
                     )
-                    .frame(height: keepsDraftStage ? housingHeight + 40 : housingHeight)
+                    .frame(height: keepsDraftStage ? (housingHeight + 40 * scale) * (snapshot.liveTranslationEnabled ? 2 : 1) : housingHeight)
                 } else if !usesLiveEffects {
                     TalkifyHUDPreviewVisual(
                         voiceVisual: voiceVisual,
@@ -316,7 +331,7 @@ struct TalkifyHUDView: View {
                     )
                     .frame(height: voiceVisual == .waveform || voiceVisual == .compact
                         ? housingHeight
-                        : (keepsDraftStage ? housingHeight + 40 : housingHeight))
+                        : (keepsDraftStage ? (housingHeight + 40 * scale) * (snapshot.liveTranslationEnabled ? 2 : 1) : housingHeight))
                 }
             }
         }
