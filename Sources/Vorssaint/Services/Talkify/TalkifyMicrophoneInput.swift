@@ -96,9 +96,11 @@ final class TalkifyMicrophoneInput: @unchecked Sendable {
   private var recoveryPending = false
   private let analyzerContinuation: AsyncStream<AnalyzerInput>.Continuation
   private let failureHandler: @Sendable (InputError) -> Void
-  /// Normalized microphone level (0–1) per tap buffer, for the HUD's
-  /// voice-reactive visual. Called on the audio thread.
+  /// Normalized microphone level (0–1) for the HUD's voice-reactive visual.
+  /// The input tap can produce more buffers than the display can present, so
+  /// publish at most 24 levels per second rather than flooding the main actor.
   private let levelHandler: (@Sendable (Float) -> Void)?
+  private var levelThrottle = TalkifyAudioLevelThrottle()
   private let stateLock = NSLock()
 
   private var running = false
@@ -323,7 +325,8 @@ final class TalkifyMicrophoneInput: @unchecked Sendable {
   private func publishLevel(of buffer: AVAudioPCMBuffer) {
     guard let levelHandler,
        let samples = buffer.floatChannelData?[0],
-       buffer.frameLength > 0
+       buffer.frameLength > 0,
+       levelThrottle.shouldPublish(at: ProcessInfo.processInfo.systemUptime)
     else { return }
 
     let rms = vDSP.rootMeanSquare(
