@@ -307,7 +307,8 @@ struct TalkifyHUDView: View {
                             }
                         }
                         .frame(
-                            width: max(0, surfaceWidth > 0 ? surfaceWidth - 48 * scale : 0),
+                            width: surfaceWidth > 0 ? max(0, surfaceWidth - 48 * scale) : nil,
+                            maxWidth: surfaceWidth > 0 ? nil : .infinity,
                             maxHeight: .infinity
                         )
                     }
