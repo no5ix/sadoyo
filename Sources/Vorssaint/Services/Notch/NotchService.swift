@@ -3686,7 +3686,12 @@ final class NotchService: ObservableObject {
         // HUD must do the same: otherwise its conditional SwiftUI subtree,
         // live transcript and Metal-backed visuals are all created in the same
         // refresh that starts the Notch's shape animation.
-        let shouldPrepareReveal = talkifyRevealAfterRelocationSessionID != sessionID
+        let restingSize = geometry.restingSize(showsContent: true)
+        let hostIsParked = windowHost == nil
+            || (windowHost?.targetSize == restingSize && windowHost?.isShapeAnimating == false)
+        // Do not force a temporary collapse if Talkify takes over while the
+        // user is already hovering the expanded Notch or its spring is moving.
+        let shouldPrepareReveal = talkifyRevealAfterRelocationSessionID != sessionID && hostIsParked
         if shouldPrepareReveal {
             talkifyRevealPreparationSessionID = sessionID
             refreshPresentation(animated: false)
