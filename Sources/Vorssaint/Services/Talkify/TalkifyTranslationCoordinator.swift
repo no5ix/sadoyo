@@ -277,7 +277,7 @@ final class TalkifyTranslationCoordinator {
   }
 
   func translateLive(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
-    guard livePair == pair, await service.availability(of: pair) == .installed else {
+    guard await service.availability(of: pair) == .installed else {
       throw TalkifyTranslationFailure.unsupported
     }
     return try await service.translate(text, with: pair)
