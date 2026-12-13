@@ -2,60 +2,8 @@
 // Copyright (c) 2026 Tornike Gomareli. Licensed under the MIT License.
 // See ThirdPartyNotices/Talkify-MIT-LICENSE.
 
-import NaturalLanguage
+import AppKit
 import SwiftUI
-
-/// The visible suffix of a live draft. Stable token identities let only new
-/// and departing words animate, matching Talkify's Edge Glow + Draft HUD.
-struct TalkifyRecentDraftWindow: Equatable {
-    static let wordLimit = 8
-
-    struct VisibleToken: Equatable, Identifiable {
-        let id: Int
-        let text: String
-    }
-
-    let tokenCount: Int
-    let evictionOffset: Int
-    let visibleTokens: [VisibleToken]
-
-    func advances(from previous: Self) -> Bool {
-        tokenCount > previous.tokenCount || evictionOffset > previous.evictionOffset
-    }
-
-    init(committed: String, volatile: String) {
-        let joined = committed + volatile
-        guard !joined.isEmpty else {
-            tokenCount = 0
-            evictionOffset = 0
-            visibleTokens = []
-            return
-        }
-
-        let tokenizer = NLTokenizer(unit: .word)
-        tokenizer.string = joined
-        var tokens: [Range<String.Index>] = []
-        tokenizer.enumerateTokens(in: joined.startIndex..<joined.endIndex) { range, _ in
-            tokens.append(range)
-            return true
-        }
-        tokenCount = tokens.count
-
-        let firstVisible = max(0, tokens.count - Self.wordLimit)
-        let start = tokens.isEmpty ? joined.startIndex : tokens[firstVisible].lowerBound
-        if tokens.isEmpty {
-            visibleTokens = [VisibleToken(id: 0, text: joined)]
-        } else {
-            visibleTokens = (firstVisible..<tokens.count).map { index in
-                let sliceStart = index == firstVisible ? start : tokens[index].lowerBound
-                let sliceEnd = index + 1 < tokens.count ? tokens[index + 1].lowerBound : joined.endIndex
-                return VisibleToken(id: index, text: String(joined[sliceStart..<sliceEnd]))
-            }
-        }
-        evictionOffset = joined.distance(from: joined.startIndex, to: start)
-    }
-
-}
 
 /// Places words at their ideal widths. Overflow clips the oldest words as one
 /// line, rather than compressing each token into its own ellipsis.
@@ -90,9 +38,11 @@ private struct TalkifyRecentDraftLineLayout: Layout {
     }
 }
 
-/// Talkify's original 24-point, eight-word live draft. New words enter from
-/// the trailing edge; words pushed out of the window leave through the leading
-/// edge. Volatile corrections update in place without restarting the motion.
+/// Talkify's 24-point live draft: eight words in its original fixed surface,
+/// and as many of the newest words as fit once the island reports a wider row.
+/// New words enter from the trailing edge; words pushed out of the window leave
+/// through the leading edge. Volatile corrections update in place without
+/// restarting the motion.
 struct TalkifyRecentDraftText: View {
     private static let pointSize: CGFloat = 24
 
@@ -101,15 +51,32 @@ struct TalkifyRecentDraftText: View {
     var scale: CGFloat = 1
     /// The live-draft text follows the same colors as the selected Glow palette.
     var palette: TalkifyHUDPalette = .intelligence
+    /// The width the island gives this row. Zero keeps Talkify's fixed, eight
+    /// word window; a wider HUD draws more of the draft, not wider words.
+    var availableWidth: CGFloat = 0
 
     private var textColors: [Color] {
         palette.glowColors
     }
 
+    /// The font the tokens are drawn in, measured for the width budget.
+    private var draftFont: NSFont {
+        NSFont.systemFont(ofSize: Self.pointSize * scale, weight: .medium)
+    }
+
     @State private var lastWindow: TalkifyRecentDraftWindow?
 
     private var window: TalkifyRecentDraftWindow {
-        TalkifyRecentDraftWindow(committed: committed, volatile: volatile)
+        TalkifyRecentDraftWindow(
+            committed: committed,
+            volatile: volatile,
+            maxTokens: TalkifyLiveDraftFitting.tokenLimit(
+                committed: committed,
+                volatile: volatile,
+                font: draftFont,
+                availableWidth: availableWidth
+            )
+        )
     }
 
     var body: some View {

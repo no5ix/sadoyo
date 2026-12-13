@@ -362,7 +362,8 @@ private struct TalkifyLiveTranscriptOverlay: View {
             committed: committedText,
             volatile: volatileText,
             scale: scale,
-            palette: palette
+            palette: palette,
+            availableWidth: draftWidth
         )
         .frame(height: showsTranslation ? 40 * scale : 40)
         .frame(maxWidth: .infinity)
@@ -373,10 +374,18 @@ private struct TalkifyLiveTranscriptOverlay: View {
             committed: translatedText,
             volatile: "",
             scale: scale,
-            palette: palette
+            palette: palette,
+            availableWidth: draftWidth
         )
         .frame(height: 40 * scale)
         .frame(maxWidth: .infinity)
+    }
+
+    /// The width both rows draw in: the island's live width, so a wider HUD
+    /// draws more of the draft. Settings previews report no width and keep
+    /// Talkify's fixed window.
+    private var draftWidth: CGFloat {
+        overlayWidth ?? 0
     }
 
     private var overlayWidth: CGFloat? {

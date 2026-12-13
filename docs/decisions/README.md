@@ -58,3 +58,4 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0023. A panel paste is delivered to the application, not to the keyboard focus
 - 0024. Talkify is a feature inside SADOYO, not a second application
 - 0025. Dictation opens and closes the island like every other presentation
+- 0026. The live draft's words follow the island's width

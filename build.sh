@@ -608,6 +608,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Talkify/TalkifyTranscriptDestination.swift
         Sources/Vorssaint/Services/Talkify/TalkifyStagedTranscript.swift
         Sources/Vorssaint/Services/Talkify/TalkifyInputMonitor.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyLiveDraftFitting.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyLiveDraftWindow.swift
         Sources/Vorssaint/Services/WindowLayout/WindowLayoutSupport.swift
         Sources/Vorssaint/Services/WindowLayout/WindowStageManagerSupport.swift
         Sources/Vorssaint/Core/WindowStageManagerStrings.swift

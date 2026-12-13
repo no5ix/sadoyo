@@ -86,6 +86,7 @@ enum NotchMusicVisibilityTests {
             var voiceVisual: TalkifyVoiceVisual?
             var hudScale: Double?
             var flyingGhostShowsDraft: Bool?
+            var liveTranslationEnabled = false
         }
         var talkifyPresentation: TalkifyHUDSnapshot?
         var talkifyRevealAfterRelocationSessionID: UUID?
