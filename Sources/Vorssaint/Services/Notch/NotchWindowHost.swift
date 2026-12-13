@@ -134,6 +134,15 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         if panel.ignoresMouseEvents != effective { panel.ignoresMouseEvents = effective }
     }
 
+    /// Commits the currently mounted SwiftUI surface before its shape starts
+    /// moving. Talkify uses this to render its live HUD and effects in the
+    /// collapsed notch first, rather than paying their initial layout/render
+    /// cost on the first frame of the expansion.
+    func commitPresentationFrame() {
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.displayIfNeeded()
+    }
+
     func setOutline(enabled: Bool, color: NSColor) {
         canvas.setOutline(enabled: enabled, color: color)
     }
