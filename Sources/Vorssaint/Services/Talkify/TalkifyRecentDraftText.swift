@@ -124,8 +124,17 @@ struct TalkifyRecentDraftText: View {
 
     @ViewBuilder
     private func tinted(_ line: some View) -> some View {
-        LinearGradient(colors: textColors, startPoint: .leading, endPoint: .trailing)
-            .mask { line }
+        // The gradient must take the row's proposed width before the mask is
+        // applied. Otherwise SwiftUI sizes the gradient to the mask's intrinsic
+        // text width, so a wider HUD still clips the draft at its old width.
+        GeometryReader { geometry in
+            LinearGradient(colors: textColors, startPoint: .leading, endPoint: .trailing)
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .mask {
+                    line
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+        }
     }
 
     private func line(_ window: TalkifyRecentDraftWindow) -> some View {
