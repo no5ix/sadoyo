@@ -101,6 +101,7 @@ final class TalkifyMicrophoneInput: @unchecked Sendable {
   /// publish at most 24 levels per second rather than flooding the main actor.
   private let levelHandler: (@Sendable (Float) -> Void)?
   private var levelThrottle = TalkifyAudioLevelThrottle()
+  private let levelThrottleLock = NSLock()
   private let stateLock = NSLock()
 
   private var running = false
@@ -325,9 +326,12 @@ final class TalkifyMicrophoneInput: @unchecked Sendable {
   private func publishLevel(of buffer: AVAudioPCMBuffer) {
     guard let levelHandler,
        let samples = buffer.floatChannelData?[0],
-       buffer.frameLength > 0,
-       levelThrottle.shouldPublish(at: ProcessInfo.processInfo.systemUptime)
+       buffer.frameLength > 0
     else { return }
+    let shouldPublish = levelThrottleLock.withLock {
+      levelThrottle.shouldPublish(at: ProcessInfo.processInfo.systemUptime)
+    }
+    guard shouldPublish else { return }
 
     let rms = vDSP.rootMeanSquare(
       UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength))
