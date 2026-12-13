@@ -288,28 +288,14 @@ struct TalkifyHUDView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .overlay {
                     if keepsDraftStage && showsTranscript {
-                        VStack(spacing: snapshot.liveTranslationEnabled ? 2 : 0) {
-                            TalkifyRecentDraftText(
-                                committed: snapshot.committedText,
-                                volatile: snapshot.volatileText,
-                                scale: scale,
-                                palette: palette
-                            )
-                            .frame(height: snapshot.liveTranslationEnabled ? 40 * scale : 40)
-                            if snapshot.liveTranslationEnabled {
-                                TalkifyRecentDraftText(
-                                    committed: snapshot.translatedText,
-                                    volatile: "",
-                                    scale: scale,
-                                    palette: palette
-                                )
-                                .frame(height: 40 * scale)
-                            }
-                        }
-                        .frame(
-                            width: surfaceWidth > 0 ? max(0, surfaceWidth - 48 * scale) : nil,
-                            maxWidth: surfaceWidth > 0 ? nil : .infinity,
-                            maxHeight: .infinity
+                        TalkifyLiveTranscriptOverlay(
+                            committedText: snapshot.committedText,
+                            volatileText: snapshot.volatileText,
+                            translatedText: snapshot.translatedText,
+                            showsTranslation: snapshot.liveTranslationEnabled,
+                            scale: scale,
+                            palette: palette,
+                            surfaceWidth: surfaceWidth
                         )
                     }
                 }
@@ -342,6 +328,58 @@ struct TalkifyHUDView: View {
             }
         }
         .transition((snapshot.revealStyle ?? settings.revealStyle).transition)
+    }
+}
+
+
+/// Keeps the live transcript rows in a separate view so the HUD's main
+/// presentation body remains easy for Swift's type checker to resolve.
+private struct TalkifyLiveTranscriptOverlay: View {
+    let committedText: String
+    let volatileText: String
+    let translatedText: String
+    let showsTranslation: Bool
+    let scale: CGFloat
+    let palette: TalkifyHUDPalette
+    let surfaceWidth: CGFloat
+
+    var body: some View {
+        VStack(spacing: showsTranslation ? 2 : 0) {
+            originalTranscript
+            if showsTranslation {
+                translatedTranscript
+            }
+        }
+        .frame(
+            width: overlayWidth,
+            maxWidth: surfaceWidth > 0 ? nil : .infinity,
+            maxHeight: .infinity
+        )
+    }
+
+    private var originalTranscript: some View {
+        TalkifyRecentDraftText(
+            committed: committedText,
+            volatile: volatileText,
+            scale: scale,
+            palette: palette
+        )
+        .frame(height: showsTranslation ? 40 * scale : 40)
+    }
+
+    private var translatedTranscript: some View {
+        TalkifyRecentDraftText(
+            committed: translatedText,
+            volatile: "",
+            scale: scale,
+            palette: palette
+        )
+        .frame(height: 40 * scale)
+    }
+
+    private var overlayWidth: CGFloat? {
+        guard surfaceWidth > 0 else { return nil }
+        return max(0, surfaceWidth - 48 * scale)
     }
 }
 
