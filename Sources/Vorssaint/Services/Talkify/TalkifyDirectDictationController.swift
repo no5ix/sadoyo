@@ -56,6 +56,7 @@ final class TalkifyDirectDictationController {
     private var startTask: Task<Void, Never>?
     private var finishTask: Task<Void, Never>?
     private var cancellationTask: Task<Void, Never>?
+    private var audioRestoreTask: Task<Void, Never>?
     private var noSpeechTask: Task<Void, Never>?
     private let usageTracker = TalkifyUsageTracker.shared
     private let historyStore = TalkifyDictationHistoryStore()
@@ -151,6 +152,9 @@ final class TalkifyDirectDictationController {
         if let cancellationTask {
             await cancellationTask.value
         }
+        audioRestoreTask?.cancel()
+        audioRestoreTask = nil
+        audioDuckingSession.restore()
 
         if let activeSessionID {
             NotchService.shared.releaseTalkifyPresentation(sessionID: activeSessionID)
@@ -166,6 +170,8 @@ final class TalkifyDirectDictationController {
         promptArrowHotkeys.stop()
         MouseButtonShortcutService.shared.setTalkifyEventHandler(nil)
         soundFeedback.stop()
+        audioRestoreTask?.cancel()
+        audioRestoreTask = nil
         audioDuckingSession.restore()
         startTask?.cancel()
         finishTask?.cancel()
@@ -317,6 +323,11 @@ final class TalkifyDirectDictationController {
         }
 
         let recognitionLocale = sessionLocale ?? locale
+        // A new dictation owns a fresh ducking interval; never let a pending
+        // restore from the previous session fire during this recording.
+        audioRestoreTask?.cancel()
+        audioRestoreTask = nil
+        audioDuckingSession.restore()
         if sessionDucksOtherAudio { audioDuckingSession.duck() }
         startTask = Task { [weak self, speechService] in
             do {
@@ -447,6 +458,7 @@ final class TalkifyDirectDictationController {
         pendingLiveTranslationText = ""
         liveTranslatedText = ""
         releasePresentation()
+        scheduleAudioRestore()
 
         finishTask = Task { [weak self, speechService, insertionService, shapingService, historyStore, translationCoordinator] in
             do {
@@ -538,6 +550,9 @@ final class TalkifyDirectDictationController {
 
     private func cancelRecognition() {
         guard let sessionID = activeSessionID else { return }
+        audioRestoreTask?.cancel()
+        audioRestoreTask = nil
+        audioDuckingSession.restore()
         cancellationTask?.cancel()
         cancellationTask = Task { [weak self, speechService] in
             await speechService.cancel()
@@ -551,7 +566,6 @@ final class TalkifyDirectDictationController {
 
     private func endSession(_ sessionID: UUID) {
         guard activeSessionID == sessionID else { return }
-        audioDuckingSession.restore()
         soundFeedback.play(.finish, enabled: sessionSoundsEnabled, volume: sessionSoundVolume)
         releasePresentation()
         clearSession(sessionID)
@@ -560,7 +574,6 @@ final class TalkifyDirectDictationController {
 
     private func clearSession(_ sessionID: UUID) {
         guard activeSessionID == sessionID else { return }
-        audioDuckingSession.restore()
         promptArrowHotkeys.stop()
         promptArrowHotkeys.onPrevious = nil
         promptArrowHotkeys.onNext = nil
@@ -646,6 +659,20 @@ final class TalkifyDirectDictationController {
         settings.selectedShapingPromptID = prompt.id
         let phase = NotchService.shared.talkifyPresentation?.phase ?? .listening
         updatePresentation(phase: phase)
+    }
+
+    private func scheduleAudioRestore() {
+        audioRestoreTask?.cancel()
+        audioRestoreTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(1))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.audioDuckingSession.restore()
+            self.audioRestoreTask = nil
+        }
     }
 
     private func startNoSpeechTimer() {
