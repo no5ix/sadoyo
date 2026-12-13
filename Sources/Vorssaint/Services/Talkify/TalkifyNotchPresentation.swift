@@ -350,8 +350,8 @@ private struct TalkifyLiveTranscriptOverlay: View {
                 translatedTranscript
             }
         }
+        .frame(width: overlayWidth)
         .frame(
-            width: overlayWidth,
             maxWidth: surfaceWidth > 0 ? nil : .infinity,
             maxHeight: .infinity
         )
