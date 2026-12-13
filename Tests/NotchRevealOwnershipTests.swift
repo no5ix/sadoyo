@@ -9,14 +9,16 @@ import Foundation
 /// collapse, a strip's menu-bar room measured a beat after the app it pasted
 /// into took the menu bar, and the reveal of an island on a display it has just
 /// moved to all arrive as requests into a shape that is mid-spring. Each is
-/// answered so the shape keeps its frames: a measured room waits for the spring
-/// that owns the shape, a retarget carries on at the island's speed instead of
-/// starting a second spring from the size on screen, and the springs the island
-/// installs are stamped so a retarget can read the motion already on screen.
+/// answered so the shape keeps its frames: a measured room is left to the spring
+/// that owns the shape and settles with it, a retarget carries on at the
+/// island's speed instead of starting a second spring from the size on screen,
+/// and the springs the island installs are stamped so a retarget can read the
+/// motion already on screen.
 struct NotchRevealOwnershipTests {
     static func run(_ suite: TestSuite) {
-        measuredRoomWaitsForTheSpring(suite)
-        onlyTheMeasuredRoomWaits(suite)
+        measuredRoomYieldsToTheSpring(suite)
+        measuredRoomAtRestLandsAsksed(suite)
+        onlyTheMeasuredRoomYields(suite)
         measuredRoomIsNeutralMidSpring(suite)
         measuredRoomAnimatesAtRest(suite)
         everyShapeAnimationIsStampedWithItsStart(suite)
@@ -25,21 +27,27 @@ struct NotchRevealOwnershipTests {
     /// The strip's menu-bar room is answered when its accessibility read
     /// finishes, which can be inside the spring of a dictation leaving the
     /// island. A dictation whose paste made a new app own the menu bar restarted
-    /// its own collapse for that reading; the room lands when the shape has
-    /// settled, and the closing spring keeps its frames.
-    private static func measuredRoomWaitsForTheSpring(_ suite: TestSuite) {
-        suite.expect(NotchRevealOwnership.measurementWaitsForSpring(isAnimating: true),
-                     "a room measured while a spring is drawing the shape waits for that spring")
+    /// its own collapse for that reading; the spring settles at the room
+    /// instead, and the closing island keeps its frames.
+    private static func measuredRoomYieldsToTheSpring(_ suite: TestSuite) {
+        suite.expect(NotchRevealOwnership.measurementYieldsToShapeAnimation(isAnimating: true, measuring: true),
+                     "a measured room that arrives mid-spring is left to the spring that owns the shape")
     }
 
-    /// The deferral belongs to the measured room alone. A notice placed while
-    /// the island is moving, a file leaving a drag the island was drawing, and a
-    /// surface the strip is not are requests: an island that swallowed them
-    /// would sit in a state nobody asked for, at a size its own state has
-    /// already moved past.
-    private static func onlyTheMeasuredRoomWaits(_ suite: TestSuite) {
-        suite.expect(!NotchRevealOwnership.measurementWaitsForSpring(isAnimating: false),
-                     "a room measured with the shape at rest lands at once")
+    /// With no spring running, the strip owns its own room and takes it as asked.
+    private static func measuredRoomAtRestLandsAsksed(_ suite: TestSuite) {
+        suite.expect(!NotchRevealOwnership.measurementYieldsToShapeAnimation(isAnimating: false, measuring: true),
+                     "a measured room with the shape at rest lands at once")
+    }
+
+    /// The yield belongs to the measurement alone. A notice placed while the
+    /// island is moving, a file leaving a drag the island was drawing, a surface
+    /// the strip is not, and every request that brings its own animation are not
+    /// measurements: a swallowed request keeps an animation nobody asked for,
+    /// and leaves the island at a size its own state has already moved past.
+    private static func onlyTheMeasuredRoomYields(_ suite: TestSuite) {
+        suite.expect(!NotchRevealOwnership.measurementYieldsToShapeAnimation(isAnimating: true, measuring: false),
+                     "an ordinary request is applied while a shape animation runs, as asked")
     }
 
     /// A measured reading of the room the strip needs stays neutral while a

@@ -22,17 +22,22 @@ enum NotchContentTransition { case none, reveal, dismiss, depart, replace }
 /// was clean. A measurement waits for the spring, and a retarget of a shape
 /// already moving carries the motion on at the speed it had.
 enum NotchRevealOwnership {
-    /// Whether a measured reading of the room the strip needs waits for the
-    /// shape animation running now.
+    /// Whether a measurement of the room the strip needs yields to the shape
+    /// animation whose spring is running: keep the measurement's size and
+    /// geometry, and let the spring's own settle apply them.
     ///
-    /// The reading arrives when its accessibility read finishes, which can be
-    /// inside the spring of a presentation leaving the island. That spring owns
-    /// the shape: the measured room lands when the shape has settled into it.
-    /// An unanimated move started from the size already on screen lands as a
-    /// hitch in the middle of the motion. A presentation of a notice, of a file
-    /// leaving the island, of a surface the strip is not, is a request and is
-    /// never deferred here - it lands under the island's own rules.
-    static func measurementWaitsForSpring(isAnimating: Bool) -> Bool { isAnimating }
+    /// The measurement arrives when its accessibility read finishes, which can
+    /// be inside the spring of a presentation leaving the island. That spring
+    /// owns the shape and settles at the room just measured; an unanimated move
+    /// started from the size on screen lands as a hitch in the middle of the
+    /// motion, and a second spring asked for at the settle moves the island
+    /// twice. Only a request that measures the strip's room defers: a notice, a
+    /// file leaving a drag, a surface the strip is not, and every request that
+    /// brings its own animation, a reveal, a hide, or a content transition are
+    /// applied as asked.
+    static func measurementYieldsToShapeAnimation(isAnimating: Bool, measuring: Bool) -> Bool {
+        isAnimating && measuring
+    }
 
     /// Whether a measured reading of the room the strip needs animates the island.
     ///

@@ -168,7 +168,8 @@ enum NotchPresentationRefreshContract {
         }
         func present(size: CGSize, geometry: NotchGeometry, animated: Bool,
                      transitionContent: NotchContentTransition, quickAccess: NotchQuickAccessConfiguration?,
-                     revealFromHidden: Bool, usesGlass: Bool, steady: Bool, forceReveal: Bool = false) {
+                     revealFromHidden: Bool, usesGlass: Bool, steady: Bool, forceReveal: Bool = false,
+                     measuring: Bool = false) {
             transitions.append(transitionContent)
             self.steady = steady
             departsContent = transitionContent == .depart

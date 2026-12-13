@@ -263,7 +263,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     func present(size: CGSize, geometry: NotchGeometry, animated: Bool, transitionContent: NotchContentTransition = .none,
                  quickAccess: NotchQuickAccessConfiguration? = nil, revealFromHidden: Bool = false,
                  hideWhenSettled: Bool = false, usesGlass: Bool = false, steady: Bool = false,
-                 forceReveal: Bool = false) {
+                 forceReveal: Bool = false, measuring: Bool = false) {
         // A coordinated departure owns this short interval. Neutral refreshes
         // must not retarget the spring midway through it; the next full
         // presentation runs after the departure has settled.
@@ -332,6 +332,20 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
             currentGeometry = geometry
             configureQuickAccess()
             if !isAnimating { quickAccessContainer?.motion.setVisible(quickAccessConfiguration != nil, animated: canAnimate) }
+            return
+        }
+        // The shape spring running now owns the shape. The room the closed strip
+        // fits in is a measurement, and it lands when the shape has settled into
+        // it: the reading arrives when its accessibility read finishes, which can
+        // be inside the spring of a presentation leaving the island, and a second
+        // move started from the size on screen is the hitch a closing island
+        // looks like. The measurement keeps its size and geometry here, so the
+        // spring's own settle lands on the room just measured.
+        if NotchRevealOwnership.measurementYieldsToShapeAnimation(isAnimating: isAnimating,
+                                                                 measuring: measuring) {
+            targetSize = size
+            currentGeometry = geometry
+            configureQuickAccess()
             return
         }
         if canAnimate { canvas.transitionContent(revealing ? .reveal : transitionContent) }
@@ -452,7 +466,11 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
             carriedBegin: carried?.begin,
             withdrawing: withdrawing ? installedAt + NotchQuickAccessLayout.withdrawalDuration : nil,
             at: installedAt)
-        if carried != nil || withdrawing { animation.fillMode = .backwards }
+        // The animation begins at a stamped moment, so its fill keeps the first
+        // frame of the motion on screen until that moment arrives. Left at the
+        // default, the layer shows the model path - the size the motion is
+        // heading for - in the interval before its begin time.
+        animation.fillMode = .backwards
         animation.delegate = self
         animation.setValue(generation, forKey: "notchGeneration")
         isAnimating = true
@@ -846,6 +864,8 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     /// The moves of the shape motion running now: a retarget that carries the
     /// shape on adds one, and a retarget that starts a second spring does not.
     var motionProbeLegs: Int? { canvas.motionProbeLegs }
+    /// The size of the silhouette on screen now, as Core Animation drew it.
+    var motionProbeDrawn: CGSize? { canvas.visibleSize }
     var backdropProbeContour: Path { canvas.backdropPresentation.contour }
     var backdropProbeUsesGlass: Bool { canvas.usesGlass }
     var backdropProbeOpenness: Double { canvas.backdropPresentation.openness }

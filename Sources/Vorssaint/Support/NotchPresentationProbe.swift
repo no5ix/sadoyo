@@ -422,6 +422,43 @@ enum NotchPresentationProbe {
         host.close()
         return failures
     }
+    /// An animated presentation shows the shape it started from in the frame it
+    /// is asked for, not the shape it is headed for. The spring is installed
+    /// with the moment it reaches the screen, and a shape stamped with a moment
+    /// of its own must keep its first frame until that moment arrives: shown
+    /// for a frame at its own end, an island opening for dictation flashes its
+    /// expanded page before the spring has begun, and that is the jitter.
+    private static func checkOpeningIslandShowsItsShapeAsItStarts(screen: NSScreen) -> [String] {
+        var failures: [String] = []
+        let geometry = NotchGeometry(screen: screen.frame, safeAreaTop: screen.safeAreaInsets.top,
+                                     cameraWidth: screen.safeAreaInsets.top > 0 ? 210 : 0)
+        func advance(_ seconds: TimeInterval) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
+        let host = NotchWindowHost(content: AnyView(Color.clear), geometry: geometry, size: geometry.collapsed,
+                                   background: surface)
+        host.panel.alphaValue = 0
+        host.panel.ignoresMouseEvents = true
+        host.panel.orderFrontRegardless()
+        host.present(size: geometry.collapsed, geometry: geometry, animated: false)
+        advance(0.05)
+        host.present(size: geometry.expanded, geometry: geometry, animated: true, transitionContent: .reveal)
+        let opened = geometry.expanded
+        let start = geometry.collapsed
+        // The window has its frame for the new page at once; the shape on screen
+        // is the one the spring starts from.
+        if let drawn = host.motionProbeDrawn,
+           abs(drawn.height - start.height) > 1.5 || abs(drawn.width - start.width) > 1.5 {
+            let reading = "drawn \(drawn), started from \(start), headed for \(opened)"
+            failures.append("an animated presentation showed its target for a frame before its spring began: "
+                            + reading)
+        }
+        advance(0.7)
+        if host.targetSize != opened {
+            failures.append("the island did not settle at the page it was asked to open: \(host.targetSize)")
+        }
+        checkBackdrop(host, failures: &failures)
+        host.close()
+        return failures
+    }
     private static func runMissionControlAndExit() -> Never {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
@@ -635,6 +672,7 @@ enum NotchPresentationProbe {
         host.panel.orderFrontRegardless()
         var failures = checkHiddenReveal(screen: screen) + checkRelocation(screen: screen)
             + checkClosingIslandKeepsItsMotion(screen: screen)
+            + checkOpeningIslandShowsItsShapeAsItStarts(screen: screen)
         for height: CGFloat in [16, 24, 32, 64] {
             let path = NotchShape(attached: true, radius: NotchLayout.surfaceRadius(height: height))
                 .path(in: CGRect(x: 0, y: 0, width: 180, height: height)).cgPath
