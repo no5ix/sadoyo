@@ -92,6 +92,10 @@ final class TalkifyDirectDictationController {
 
     func start(translationReady: Bool = true) {
         guard TalkifyRuntime.canEnable, settings.isEnabled else { return }
+        // Opened off the dictation that plays them: the paste and finish chimes
+        // sound in the turn that installs the island's closing spring, and
+        // opening a sound reads its file.
+        soundFeedback.warm(settings.soundSet)
         inputMonitor.onEvent = { [weak self] event in
             self?.handle(event)
         }
@@ -107,6 +111,8 @@ final class TalkifyDirectDictationController {
     }
 
     func updateShortcuts(translationReady: Bool = true) {
+        // A sound set chosen in Settings is opened here, off the dictation.
+        soundFeedback.warm(settings.soundSet)
         inputMonitor.updateShortcuts(
             triggerKey: settings.triggerKey,
             secondaryTriggerKey: settings.effectiveSecondaryTriggerKey,
@@ -166,7 +172,9 @@ final class TalkifyDirectDictationController {
         promptArrowHotkeys.stop()
         MouseButtonShortcutService.shared.setTalkifyEventHandler(nil)
         soundFeedback.stop()
-        audioDuckingSession.restore()
+        // Answered on this thread: a queue left with the process would leave
+        // the output device ducked for the apps that outlive it.
+        audioDuckingSession.close()
         startTask?.cancel()
         finishTask?.cancel()
         cancellationTask?.cancel()

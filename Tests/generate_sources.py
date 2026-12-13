@@ -1613,6 +1613,7 @@ def main():
               .replace("NotchNoticeRouting.shows($0.event, on: displayID ?? 0, expandedDisplayID: expansion.owner)", "_ in true")
               .replace("NotchSupport.coversMenus()", "UserDefaults.standard.coversMenus")
           + declaration(notch, "    private func applyMenuSpace(").replace("private func", "func", 1)
+          + declaration(notch, "    private func applyMeasuredRoom(").replace("private func", "func", 1)
           + declaration(notch, "    func presentCapture(")
               .replace("content: AnyView, actions: AnyView? = nil", "content: Bool, actions: Bool? = nil")
               .replace("NotchSupport.routes(.capture)", "routesCaptures")

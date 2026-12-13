@@ -3624,17 +3624,43 @@ enum NotchMotion {
         return sides.isEmpty ? 0 : time
     }
 
+    /// Twice the slowest spring the motion runs, and the centre's spring when
+    /// the centre travels: past it every side has finished its swing and only
+    /// decays toward its target, so a side settled by then stays settled.
+    static func settlingHorizon(from: CGSize, to: CGSize, steady: Bool = false, offsetting: Bool = false) -> TimeInterval {
+        var durations: [TimeInterval] = []
+        if from.width != to.width {
+            durations.append(spring(from: from.width, to: to.width, width: true, steady: steady).duration)
+        }
+        if from.height != to.height {
+            durations.append(spring(from: from.height, to: to.height, width: false, steady: steady).duration)
+        }
+        if offsetting {
+            durations.append(from.width == to.width
+                ? steadyWidth.duration
+                : spring(from: from.width, to: to.width, width: true, steady: steady).duration)
+        }
+        return 2 * (durations.max() ?? growingWidth.duration)
+    }
+
     /// When the size and centre stay within `settledDistance` of their targets for good.
     static func settlingTime(from: CGSize, to: CGSize, steady: Bool = false, offset startOffset: CGFloat = 0) -> TimeInterval {
         let step = 1.0 / 240
         var settled = step
         var time = step
+        // A settled sample past the horizon ends the scan. It ran every sample
+        // to the two second ceiling for every presentation: 480 samples of a
+        // spring that ended a third of the way in, in the turn that asks the
+        // island to close, on the thread a closing island's material follows.
+        let horizon = settlingHorizon(from: from, to: to, steady: steady, offsetting: startOffset != 0)
         while time < 2 {
             let size = size(at: time, from: from, to: to, steady: steady)
             let offset = offset(at: time, from: from, to: to, start: startOffset, steady: steady)
             if abs(size.width - to.width) > settledDistance || abs(size.height - to.height) > settledDistance
                 || abs(offset) > settledDistance {
                 settled = time + step
+            } else if time >= horizon {
+                break
             }
             time += step
         }
@@ -3648,6 +3674,20 @@ enum NotchMotion {
         guard start != 0 else { return 0 }
         let spring = from.width == to.width ? steadyWidth : spring(from: from.width, to: to.width, width: true, steady: steady)
         return start * CGFloat(1 - spring.progress(at: time))
+    }
+
+    /// The moment the material of a moving island aims at, from the clock of
+    /// the display link driving it.
+    ///
+    /// SwiftUI's drawing of what is set now reaches the screen the frame after
+    /// the one being prepared, so the material aims one frame further. The lead
+    /// is one frame, not the interval the link reports: a dropped tick's
+    /// interval spans two frames of a silhouette that kept moving on the render
+    /// server, so aiming two frames past it made the material jump ahead and
+    /// snap back on the next tick. The material is the edge of the island the
+    /// eye reads, and that jump is a closing island's jitter.
+    static func backdropAim(target: CFTimeInterval, timestamp: CFTimeInterval, interval: CFTimeInterval) -> CFTimeInterval {
+        target + min(max(target - timestamp, 0), max(interval, 0))
     }
 
     /// Sizes at a steady rate, ending exactly at `to`, and where each falls
@@ -3697,6 +3737,9 @@ struct NotchMotionTimeline: Equatable {
     /// When its latest move began, and the size there.
     private(set) var begin: CFTimeInterval
     private(set) var start: CGSize
+    /// The moves this motion is made of: one for the move it began with, and one
+    /// more for every target that moved on the way it was already going.
+    var legCount: Int { width.count + height.count }
     /// A width easing without a swing, and how far the centre still sat from
     /// its new one. A motion with either is never carried on.
     let steady: Bool
@@ -3747,6 +3790,20 @@ struct NotchMotionTimeline: Equatable {
         return next
     }
 
+    /// Twice each leg's spring, from the moment that leg begins: past the
+    /// latest of them no leg swings again, so the size they add only settles.
+    private static func settlingHorizon(from begin: CFTimeInterval, widthLegs: [Leg], heightLegs: [Leg],
+                                        steady: Bool) -> CFTimeInterval {
+        func farthest(_ legs: [Leg], _ width: Bool) -> CFTimeInterval {
+            legs.reduce(0) { total, leg in
+                guard leg.from != leg.to else { return total }
+                let spring = NotchMotion.spring(from: leg.from, to: leg.to, width: width, steady: steady)
+                return max(total, (leg.begin - begin) + 2 * spring.duration)
+            }
+        }
+        return max(farthest(widthLegs, true), farthest(heightLegs, false))
+    }
+
     /// Sizes at a steady rate from its latest move until every side stays
     /// within `settledDistance` of its target, ending exactly there.
     func frames() -> (sizes: [CGSize], keyTimes: [Double], duration: TimeInterval) {
@@ -3754,11 +3811,17 @@ struct NotchMotionTimeline: Equatable {
         let step = 1.0 / 240
         var duration = step
         var time = step
+        // A settled sample past every leg's swing ends the scan, as the size
+        // can only settle from there. It scanned to the two second ceiling for
+        // every retarget, on the frame a moving island is asked for a new one.
+        let horizon = Self.settlingHorizon(from: begin, widthLegs: width, heightLegs: height, steady: steady)
         while time < 2 {
             let size = size(at: begin + time)
             if abs(size.width - target.width) > NotchMotion.settledDistance
                 || abs(size.height - target.height) > NotchMotion.settledDistance {
                 duration = time + step
+            } else if time >= horizon {
+                break
             }
             time += step
         }

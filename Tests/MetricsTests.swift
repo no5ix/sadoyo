@@ -139,6 +139,7 @@ struct MetricsTests {
                 NotchSplashTests.run(suite)
                 NotchCapsuleTests.run(suite)
                 NotchRevealOwnershipTests.run(suite)
+                NotchMotionCollapseTests.run(suite)
                 PlainTextLineMoverTests.run(suite)
                 NotchVolumeKeyTests.run(suite)
                 NotchSettingsTabRowTests.run(suite)
@@ -229,6 +230,7 @@ struct MetricsTests {
             ("talkify", {
                 TalkifyDictationSessionMachineTests.run(suite)
                 TalkifyAudioDuckingTests.run(suite)
+                TalkifySoundFeedbackTests.run(suite)
                 TalkifyLiveDraftWidthTests.run(suite)
             }),
             ("vim-keyboard", {

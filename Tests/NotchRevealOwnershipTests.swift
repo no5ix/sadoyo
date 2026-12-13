@@ -5,73 +5,73 @@ import Foundation
 
 /// Who owns the island's shape while a shape animation runs.
 ///
-/// The rule protects the first dictation on a display the island has just
-/// moved to. That display's menu-bar room is measured a beat after the move,
-/// and the neutral, unanimated refresh carrying it used to settle the island at
-/// its expanded size in the middle of the expansion spring: the expanded island
-/// flashed once while the animation ran, and the second dictation on that
-/// display - whose room was already measured - was clean. It covers every
-/// shape animation, not only reveals: dictation opens and closes with the
-/// island's standard expansion and collapse springs.
+/// The rules protect the frames of a shape already moving. A dictation's
+/// collapse, a strip's menu-bar room measured a beat after the app it pasted
+/// into took the menu bar, and the reveal of an island on a display it has just
+/// moved to all arrive as requests into a shape that is mid-spring. Each is
+/// answered so the shape keeps its frames: a measured room waits for the spring
+/// that owns the shape, a retarget carries on at the island's speed instead of
+/// starting a second spring from the size on screen, and the springs the island
+/// installs are stamped so a retarget can read the motion already on screen.
 struct NotchRevealOwnershipTests {
     static func run(_ suite: TestSuite) {
-        measuredRoomYieldsToTheSpring(suite)
-        refreshesTheSpringOwns(suite)
-        exitsAreNeverSwallowed(suite)
-        ruleOnlyAppliesWhileAShapeAnimates(suite)
+        measuredRoomWaitsForTheSpring(suite)
+        onlyTheMeasuredRoomWaits(suite)
+        measuredRoomIsNeutralMidSpring(suite)
+        measuredRoomAnimatesAtRest(suite)
+        everyShapeAnimationIsStampedWithItsStart(suite)
     }
 
-    /// A refresh is a neutral, unanimated refresh: the shape the spring is
-    /// drawing is left to the spring, which settles on the measured size.
-    private static func measuredRoomYieldsToTheSpring(_ suite: TestSuite) {
-        suite.expect(NotchRevealOwnership.yieldsToShapeAnimation(isAnimating: true, animated: false,
-                                                                 forceReveal: false, hideWhenSettled: false,
-                                                                 transitionContent: .none),
-                     "a measured room that arrives mid-spring does not settle the expanded island")
+    /// The strip's menu-bar room is answered when its accessibility read
+    /// finishes, which can be inside the spring of a dictation leaving the
+    /// island. A dictation whose paste made a new app own the menu bar restarted
+    /// its own collapse for that reading; the room lands when the shape has
+    /// settled, and the closing spring keeps its frames.
+    private static func measuredRoomWaitsForTheSpring(_ suite: TestSuite) {
+        suite.expect(NotchRevealOwnership.measurementWaitsForSpring(isAnimating: true),
+                     "a room measured while a spring is drawing the shape waits for that spring")
     }
 
-    /// A request that brings its own animation, a fresh reveal, and a reveal
-    /// asked for after a relocation all own the shape, and run.
-    private static func refreshesTheSpringOwns(_ suite: TestSuite) {
-        suite.expect(!NotchRevealOwnership.yieldsToShapeAnimation(isAnimating: true, animated: true,
-                                                                  forceReveal: false, hideWhenSettled: false,
-                                                                  transitionContent: .none),
-                     "an animated refresh keeps its own spring")
-        suite.expect(!NotchRevealOwnership.yieldsToShapeAnimation(isAnimating: true, animated: true,
-                                                                  forceReveal: true, hideWhenSettled: false,
-                                                                  transitionContent: .reveal),
-                     "the reveal of a relocated island runs, and is not swallowed by an earlier one")
-        suite.expect(!NotchRevealOwnership.yieldsToShapeAnimation(isAnimating: true, animated: false,
-                                                                  forceReveal: true, hideWhenSettled: false,
-                                                                  transitionContent: .none),
-                     "a reveal asked for by name is never swallowed")
+    /// The deferral belongs to the measured room alone. A notice placed while
+    /// the island is moving, a file leaving a drag the island was drawing, and a
+    /// surface the strip is not are requests: an island that swallowed them
+    /// would sit in a state nobody asked for, at a size its own state has
+    /// already moved past.
+    private static func onlyTheMeasuredRoomWaits(_ suite: TestSuite) {
+        suite.expect(!NotchRevealOwnership.measurementWaitsForSpring(isAnimating: false),
+                     "a room measured with the shape at rest lands at once")
     }
 
-    /// Leaving the island outranks the running spring: a swallowed dismiss or
-    /// depart would leave an island open that the user has already closed.
-    private static func exitsAreNeverSwallowed(_ suite: TestSuite) {
-        for content: NotchContentTransition in [.dismiss, .depart, .replace, .reveal] {
-            suite.expect(!NotchRevealOwnership.yieldsToShapeAnimation(isAnimating: true, animated: false,
-                                                                      forceReveal: false, hideWhenSettled: false,
-                                                                      transitionContent: content),
-                         "a \(content) content transition is applied, not deferred")
-        }
-        suite.expect(!NotchRevealOwnership.yieldsToShapeAnimation(isAnimating: true, animated: false,
-                                                                  forceReveal: false, hideWhenSettled: true,
-                                                                  transitionContent: .none),
-                     "a refresh that asks the island to leave leaves, even mid-spring")
+    /// A measured reading of the room the strip needs stays neutral while a
+    /// spring owns the shape: the spring already running is the one that moves.
+    private static func measuredRoomIsNeutralMidSpring(_ suite: TestSuite) {
+        suite.expect(!NotchRevealOwnership.measurementAnimates(isAnimating: true, animates: true),
+                     "a strip room measured inside a closing spring does not restart it")
+        suite.expect(!NotchRevealOwnership.measurementAnimates(isAnimating: true, animates: false),
+                     "a shrinking reading stays neutral mid-spring")
     }
 
-    /// The rule is about the running spring, not about neutral refreshes in
-    /// general: a settled island takes the measured room as it always did,
-    /// whether the animation that just ran was a reveal or an ordinary
-    /// expansion like dictation's.
-    private static func ruleOnlyAppliesWhileAShapeAnimates(_ suite: TestSuite) {
-        for animating in [false, true] {
-            suite.expect(NotchRevealOwnership.yieldsToShapeAnimation(isAnimating: animating, animated: false,
-                                                                     forceReveal: false, hideWhenSettled: false,
-                                                                     transitionContent: .none) == animating,
-                         "a neutral refresh yields only while a shape animation is drawing the shape")
-        }
+    /// With no spring running the strip owns its own room: a strip that gains a
+    /// menu bar's worth of room moves to it, and a strip that loses one settles
+    /// into it.
+    private static func measuredRoomAnimatesAtRest(_ suite: TestSuite) {
+        suite.expect(NotchRevealOwnership.measurementAnimates(isAnimating: false, animates: true),
+                     "a strip that gains room at rest grows to it")
+        suite.expect(!NotchRevealOwnership.measurementAnimates(isAnimating: false, animates: false),
+                     "a strip that loses room settles into it")
+    }
+
+    /// Only a motion already on screen is timed from the moment it reached the
+    /// screen. Every other motion is stamped with the moment it is installed, so
+    /// a request arriving inside it carries on at the island's speed instead of
+    /// starting a second spring from the size on screen.
+    private static func everyShapeAnimationIsStampedWithItsStart(_ suite: TestSuite) {
+        suite.expect(NotchRevealOwnership.shapeAnimationBeginTime(carriedBegin: 40, withdrawing: nil, at: 60) == 40,
+                     "a motion carried on screen keeps the moment it reached the screen")
+        suite.expect(NotchRevealOwnership.shapeAnimationBeginTime(carriedBegin: nil, withdrawing: 75, at: 60) == 75,
+                     "a floating control's withdrawal begins once the control has left")
+        let stamped = NotchRevealOwnership.shapeAnimationBeginTime(carriedBegin: nil, withdrawing: nil, at: 60)
+        suite.expect(stamped == 60, "an ordinary spring is stamped with the moment it is installed")
+        suite.expect(stamped > 0, "a stamped spring reports a begin time a retarget can carry on from")
     }
 }

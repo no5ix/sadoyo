@@ -5138,12 +5138,30 @@ final class NotchService: ObservableObject {
 
     private func applyMenuSpace(_ room: CGFloat?) {
         guard geometry.compactSideRoom != room else { return }
-        let previousSize = surfaceSize
         let grows = (room ?? 0) > (geometry.compactSideRoom ?? 0)
         geometry.compactSideRoom = room
         // Losing a safe center must also hide an unchanged bare cutout.
-        if previousSize != surfaceSize || panel?.isVisible != true || room == nil {
-            refreshPresentation(animated: grows)
+        // The reading arrives when its accessibility read finishes, which can be
+        // inside the spring of a presentation leaving the island. A dictation
+        // closing while the app it pasted into lays its menus out restarted its
+        // own collapse for that reading; the closing spring keeps its frames,
+        // and the measured room lands once the shape has settled into it.
+        if NotchRevealOwnership.measurementWaitsForSpring(isAnimating: windowHost?.isAnimating == true) {
+            windowHost?.whenSettled { [weak self] in self?.applyMeasuredRoom(grows: grows) }
+            return
+        }
+        applyMeasuredRoom(grows: grows)
+    }
+
+    /// Draw the room the strip measured, by the island's own rules: a strip
+    /// gaining a menu bar's worth of room moves to it, a strip losing one
+    /// settles into it, and mid-spring the reading stays neutral so the spring
+    /// already running is the one that moves.
+    private func applyMeasuredRoom(grows: Bool) {
+        let previousSize = surfaceSize
+        if previousSize != surfaceSize || panel?.isVisible != true || geometry.compactSideRoom == nil {
+            refreshPresentation(animated: NotchRevealOwnership.measurementAnimates(
+                isAnimating: windowHost?.isAnimating == true, animates: grows))
         }
     }
 

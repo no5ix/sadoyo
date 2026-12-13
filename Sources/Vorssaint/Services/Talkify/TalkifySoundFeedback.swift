@@ -27,7 +27,31 @@ final class TalkifySoundFeedback {
         }
     }
 
+    /// Every moment of a sound set, so a set can be opened ahead of the
+    /// dictation that plays it.
+    static let allMoments: [Moment] = [.begin, .finish, .paste]
+
     private var playingSound: NSSound?
+
+    /// The set's recordings, opened ahead of the dictation that plays them.
+    private var chimes = TalkifyChimeCache<NSSound>()
+
+    private let load: (_ resourceName: String, _ moment: Moment) -> NSSound?
+
+    init(load: @escaping (_ resourceName: String, _ moment: Moment) -> NSSound? = { resourceName, moment in
+        if let url = Bundle.main.url(forResource: resourceName, withExtension: "wav", subdirectory: "TalkifySounds") {
+            return NSSound(contentsOf: url, byReference: true)
+        }
+        return NSSound(named: moment.fallbackName)
+    }) {
+        self.load = load
+    }
+
+    /// Open a set's sounds ahead of the dictation that plays them, so the
+    /// begin, paste, and finish chimes never pay for their file on screen.
+    func warm(_ soundSet: TalkifySoundSet) {
+        for moment in Self.allMoments { _ = sound(for: moment, soundSet: soundSet) }
+    }
 
     @discardableResult
     func play(_ moment: Moment, settings: TalkifySettings) -> TimeInterval {
@@ -38,19 +62,15 @@ final class TalkifySoundFeedback {
     func play(_ moment: Moment, enabled: Bool, volume: Double, soundSet: TalkifySoundSet = .chime) -> TimeInterval {
         guard enabled else { return 0 }
         playingSound?.stop()
-        let resourceName = soundSet.rawValue + moment.suffix
-        let sound: NSSound?
-        if let url = Bundle.main.url(forResource: resourceName, withExtension: "wav", subdirectory: "TalkifySounds") {
-            sound = NSSound(contentsOf: url, byReference: true)
-        } else {
-            sound = NSSound(named: moment.fallbackName)
-        }
-        guard let sound else {
+        guard let sound = sound(for: moment, soundSet: soundSet) else {
             NSSound.beep()
             return 0
         }
         sound.volume = Float(min(max(volume, 0), 1))
         playingSound = sound
+        // A kept sound has played to its end: rewind it, so the new play
+        // starts at the top without opening the file again.
+        sound.currentTime = 0
         sound.play()
         return sound.duration
     }
@@ -58,5 +78,11 @@ final class TalkifySoundFeedback {
     func stop() {
         playingSound?.stop()
         playingSound = nil
+    }
+
+    /// The sound for a moment of a set, opened once.
+    private func sound(for moment: Moment, soundSet: TalkifySoundSet) -> NSSound? {
+        let name = TalkifyChimeCache<NSSound>.resourceName(soundSet, suffix: moment.suffix)
+        return chimes.sound(named: name) { load(name, moment) }
     }
 }

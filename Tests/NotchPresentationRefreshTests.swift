@@ -116,6 +116,12 @@ enum NotchPresentationRefreshContract {
         var desktopReadings = 0
         var mouseEventsBeforeHide: Bool?
         var hidesWhenSettled = false
+        /// Whether a shape animation owns the island's shape. A measured room
+        /// arriving while it does is neutral, and lands when the shape settles.
+        var isAnimating = false
+        /// The actions the service asks to run once a shape animation has
+        /// settled. The double has no animation, so a settle is now.
+        func whenSettled(_ action: @escaping () -> Void) { action() }
         var restoringFromMissionControl = false
         var fadeCompletion: (() -> Void)?
         func fadeMissionControl(to alpha: CGFloat, completion: (() -> Void)? = nil) {

@@ -25,7 +25,10 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     private var currentGeometry: NotchGeometry
     private var appliedFrame = CGRect.zero
     private var animationGeneration = 0
-    private var isAnimating = false
+    /// Whether a shape animation owns the island's shape right now. A service
+    /// that measures room asks this before it animates the island: while a
+    /// spring draws the shape, a measurement is neutral and yields to it.
+    private(set) var isAnimating = false
     private var hidesWhenSettled = false
     private var targetUsesGlass = false
     private var mouseEventsBeforeHide: Bool?
@@ -331,18 +334,6 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
             if !isAnimating { quickAccessContainer?.motion.setVisible(quickAccessConfiguration != nil, animated: canAnimate) }
             return
         }
-        // The shape spring running now owns the shape. A neutral, unanimated
-        // refresh that measures new room must not settle the expanded island a
-        // frame early and cancel the spring; it keeps its size and geometry
-        // here, so the spring's own settle lands on the measured room.
-        if NotchRevealOwnership.yieldsToShapeAnimation(isAnimating: isAnimating, animated: animated,
-                                                       forceReveal: forceReveal, hideWhenSettled: hideWhenSettled,
-                                                       transitionContent: transitionContent) {
-            targetSize = size
-            currentGeometry = geometry
-            configureQuickAccess()
-            return
-        }
         if canAnimate { canvas.transitionContent(revealing ? .reveal : transitionContent) }
         else if animated && changesFrame && (revealing || transitionContent == .reveal) {
             // Reduce Motion, or a panel that was ordered out, puts the island
@@ -391,7 +382,9 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         let carried = isAnimating && !revealing && !steady && !withdrawing && startOffset == 0
             ? canvas.carriedMotion(to: size, at: CACurrentMediaTime()) : nil
         let start = carried?.start ?? drawn
-        let motion = carried?.frames() ?? NotchMotion.frames(from: start, to: size, steady: steady, offset: startOffset)
+        let carriedFrames = carried?.frames()
+        let motion = carriedFrames ?? NotchMotion.frames(from: start, to: size, steady: steady,
+                                                  offset: startOffset)
         let offsets = motion.keyTimes.map {
             $0 == 1 ? 0 : NotchMotion.offset(at: motion.duration * $0, from: start, to: size, start: startOffset, steady: steady)
         }
@@ -444,15 +437,22 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         animation.keyTimes = motion.keyTimes.map { NSNumber(value: $0) }
         animation.calculationMode = .linear
         animation.duration = motion.duration
-        if let carried {
-            // Timed from the moment it was taken, however long content drawn
-            // in the same pass keeps it off the screen.
-            animation.beginTime = carried.begin
-            animation.fillMode = .backwards
-        } else if withdrawing {
-            animation.beginTime = CACurrentMediaTime() + NotchQuickAccessLayout.withdrawalDuration
-            animation.fillMode = .backwards
-        }
+        // A motion already on screen is timed from the moment it was taken,
+        // however long content drawn in the same pass keeps it off the screen,
+        // and a withdrawal begins once the floating control has left. Every
+        // other motion is stamped with the moment it is installed: Core
+        // Animation leaves an unstamped animation at begin time 0, which the
+        // carried motion below reads as a shape that never reached the screen,
+        // so a request arriving inside a running spring was refused and a
+        // second spring started from the size already on screen. The closing
+        // island restarted its own collapse when the strip's menu-bar room was
+        // measured halfway down its spring.
+        let installedAt = CACurrentMediaTime()
+        animation.beginTime = NotchRevealOwnership.shapeAnimationBeginTime(
+            carriedBegin: carried?.begin,
+            withdrawing: withdrawing ? installedAt + NotchQuickAccessLayout.withdrawalDuration : nil,
+            at: installedAt)
+        if carried != nil || withdrawing { animation.fillMode = .backwards }
         animation.delegate = self
         animation.setValue(generation, forKey: "notchGeneration")
         isAnimating = true
@@ -843,6 +843,9 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     var outlineProbeAllRound: Bool { canvas.outlineProbeAllRound }
     /// The size the running resize started from.
     var motionProbeStart: CGSize? { canvas.motionProbeStart }
+    /// The moves of the shape motion running now: a retarget that carries the
+    /// shape on adds one, and a retarget that starts a second spring does not.
+    var motionProbeLegs: Int? { canvas.motionProbeLegs }
     var backdropProbeContour: Path { canvas.backdropPresentation.contour }
     var backdropProbeUsesGlass: Bool { canvas.usesGlass }
     var backdropProbeOpenness: Double { canvas.backdropPresentation.openness }
@@ -1176,10 +1179,12 @@ private final class NotchQuickAccessContainer: NSView {
 private final class NotchBackdropTick: NSObject {
     weak var canvas: NotchCanvas?
     init(canvas: NotchCanvas) { self.canvas = canvas }
-    /// SwiftUI's drawing of what is set now reaches the screen the frame after
-    /// the one being prepared, so the material aims one frame further.
+    /// The material aims one frame ahead of the tick, bounded by one frame so a
+    /// dropped tick cannot push it past the silhouette it follows.
     @objc func fire(_ sender: CADisplayLink) {
-        canvas?.advanceBackdrop(to: sender.targetTimestamp + (sender.targetTimestamp - sender.timestamp))
+        canvas?.advanceBackdrop(to: NotchMotion.backdropAim(target: sender.targetTimestamp,
+                                                            timestamp: sender.timestamp,
+                                                            interval: sender.duration))
     }
 }
 
@@ -1517,6 +1522,8 @@ private final class NotchCanvas: NSView {
     /// frame about to be shown rather than the one already on screen.
     private var motionTimeline: NotchMotionTimeline?
     var motionProbeStart: CGSize? { motionTimeline?.start }
+    /// The moves of the resize the silhouette is running.
+    var motionProbeLegs: Int? { motionTimeline?.legCount }
 
     /// The running resize headed for `size` from `time` on, as Core Animation
     /// times it, or nil when it has not reached the screen or cannot carry on.

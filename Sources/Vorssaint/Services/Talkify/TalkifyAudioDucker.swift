@@ -59,41 +59,94 @@ enum TalkifyAudioDucker {
 
 /// A single owned duck. The device is captured at start because the default
 /// output can change while dictation is active.
-final class TalkifyAudioDuckingSession {
-    private var ducked: (device: AudioDeviceID, original: Float, applied: Float)?
+///
+/// The CoreAudio property calls are round trips to the audio driver: on a USB
+/// or Bluetooth output they can hold the calling thread for tens of
+/// milliseconds. Direct Dictation restores its duck in the same turn that
+/// installs the island's closing spring, on the thread that spring's material
+/// follows and its settle is answered, so the device work is handed to
+/// `schedule` and runs off the caller. The volume written is the volume this
+/// session last applied, and ducking and restoring keep their order.
+final class TalkifyAudioDuckingSession: @unchecked Sendable {
+    /// One serial queue for every device reading and writing, so a restore
+    /// asked for by a finished session is answered before the next session's
+    /// duck is applied.
+    private static let driverQueue = DispatchQueue(label: "com.sadoyo.talkify.audio-ducking", qos: .utility)
 
+    private let lock = NSLock()
+    private let schedule: (@escaping () -> Void) -> Void
+    private let drain: () -> Void
     private let defaultDevice: () -> AudioDeviceID?
     private let readVolume: (AudioDeviceID) -> Float?
     private let writeVolume: (AudioDeviceID, Float) -> Bool
+    private var ducked: (device: AudioDeviceID, original: Float, applied: Float)?
+    private var closed = false
 
     init(
         defaultDevice: @escaping () -> AudioDeviceID? = TalkifyAudioDucker.defaultOutputDevice,
         readVolume: @escaping (AudioDeviceID) -> Float? = TalkifyAudioDucker.volume(of:),
         writeVolume: @escaping (AudioDeviceID, Float) -> Bool = { device, value in
             TalkifyAudioDucker.setVolume(value, of: device)
-        }
+        },
+        schedule: @escaping (@escaping () -> Void) -> Void = { work in
+            TalkifyAudioDuckingSession.driverQueue.async(execute: work)
+        },
+        drain: @escaping () -> Void = { TalkifyAudioDuckingSession.driverQueue.sync { } }
     ) {
         self.defaultDevice = defaultDevice
         self.readVolume = readVolume
         self.writeVolume = writeVolume
+        self.schedule = schedule
+        self.drain = drain
     }
 
-    var isDucked: Bool { ducked != nil }
+    var isDucked: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return ducked != nil
+    }
 
     func duck(to fraction: Float = TalkifyAudioDucker.duckedFraction) {
-        guard ducked == nil,
-              let device = defaultDevice(),
-              let current = readVolume(device),
-              current > 0 else { return }
-        let target = current * min(max(fraction, 0), 1)
-        guard writeVolume(device, target) else { return }
-        ducked = (device, current, target)
+        schedule { [self] in
+            guard let device = defaultDevice(), let current = readVolume(device), current > 0 else { return }
+            let target = current * min(max(fraction, 0), 1)
+            lock.lock()
+            // Claimed here so a session that ended before this ran cannot
+            // lower a volume its own restore has already put back, and a session
+            // that has closed never ducks at all.
+            let claims = !closed && ducked == nil
+            lock.unlock()
+            guard claims, writeVolume(device, target) else { return }
+            lock.lock()
+            ducked = (device, current, target)
+            lock.unlock()
+        }
     }
 
-    func restore() {
-        guard let ducked else { return }
+    func restore() { schedule { [self] in restoreNow() } }
+
+    /// Ends the session for good, answering the device on the calling thread.
+    /// A duck belongs to a session: work a queue still holds for it is refused
+    /// from here, and the work already queued is emptied on this thread before
+    /// the volume is answered. A duck that lands after the restore is a volume
+    /// left low for every app that outlives the process, and a process that is
+    /// ending cannot wait for a queue that never runs again.
+    func close() {
+        lock.lock()
+        closed = true
+        lock.unlock()
+        drain()
+        restoreNow()
+    }
+
+    /// Restores on the calling thread. A process that is ending cannot wait
+    /// for a queue: a volume left low outlives the process that lowered it, so
+    /// the duck of a session ended by termination is answered here.
+    func restoreNow() {
+        lock.lock()
+        let ducked = self.ducked
         self.ducked = nil
-        guard let current = readVolume(ducked.device),
+        lock.unlock()
+        guard let ducked, let current = readVolume(ducked.device),
               abs(current - ducked.applied) < 0.001 else { return }
         _ = writeVolume(ducked.device, ducked.original)
     }

@@ -360,6 +360,68 @@ enum NotchPresentationProbe {
     /// the window server animates every frame change of a window on screen,
     /// smearing the island's settled pixels over its reserved bounds; the host
     /// must apply its frames there as immediately as it does on the desktop.
+    /// The island's springs carry a retarget that moves on the way the shape
+    /// was already going. A page closing toward the strip, a strip whose
+    /// menu-bar room is measured a beat after the app that received the
+    /// dictated text took the menu bar, and a live transcript whose width is
+    /// measured as its lines land all arrive inside a spring already drawing
+    /// the shape. Started again from the size on screen, that second spring is
+    /// the stall a closing island looks like; a retarget that left the island
+    /// frozen at the size it was found at is the same hitch from the other
+    /// side, and the settle must land on the target set mid-spring.
+    private static func checkClosingIslandKeepsItsMotion(screen: NSScreen) -> [String] {
+        var failures: [String] = []
+        let geometry = NotchGeometry(screen: screen.frame, safeAreaTop: screen.safeAreaInsets.top,
+                                     cameraWidth: screen.safeAreaInsets.top > 0 ? 210 : 0)
+        func advance(_ seconds: TimeInterval) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
+        let opened = geometry.expanded
+        let closing = geometry.peek
+        // A page closing toward the strip, retargeted to a page a little
+        // smaller on both sides: the motion keeps heading the way it was going,
+        // which is the case its springs were built to carry on.
+        let narrower = CGSize(width: max(geometry.collapsed.width + 4, geometry.peek.width - 24),
+                              height: max(geometry.collapsed.height + 4, geometry.peek.height - 8))
+        let host = NotchWindowHost(content: AnyView(Color.clear), geometry: geometry, size: geometry.collapsed,
+                                   background: surface)
+        host.panel.alphaValue = 0
+        host.panel.ignoresMouseEvents = true
+        host.panel.orderFrontRegardless()
+        host.present(size: opened, geometry: geometry, animated: false)
+        advance(0.05)
+        host.present(size: closing, geometry: geometry, animated: true)
+        advance(0.08)
+        let closingLegs = host.motionProbeLegs ?? 0
+        let drawn = host.visibleFrame.size
+        if closingLegs < 1 || narrower.width >= closing.width || narrower.height >= closing.height {
+            failures.append("the probe's closing sizes do not shrink on the display under test")
+            host.close()
+            return failures
+        }
+        host.present(size: narrower, geometry: geometry, animated: true)
+        advance(0.02)
+        let carried = host.motionProbeLegs ?? 0
+        if carried <= closingLegs {
+            let message = "a target that moves on the way a closing island was going started a second spring"
+                + " (legs \(closingLegs) -> \(carried))"
+            failures.append(message)
+        }
+        advance(0.05)
+        let moving = host.visibleFrame.size
+        if abs(moving.width - drawn.width) < 0.25 && abs(moving.height - drawn.height) < 0.25 {
+            failures.append("a closing island stopped at the size a retarget found it at: \(drawn)")
+        }
+        var settled = false
+        host.whenSettled { settled = true }
+        advance(1.0)
+        if !settled || host.targetSize != narrower {
+            let resting = "\(host.targetSize) of \(narrower), settled \(settled)"
+            failures.append("the closing spring did not settle at the target set mid-spring: "
+                            + resting)
+        }
+        checkBackdrop(host, failures: &failures)
+        host.close()
+        return failures
+    }
     private static func runMissionControlAndExit() -> Never {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
@@ -572,6 +634,7 @@ enum NotchPresentationProbe {
         host.panel.ignoresMouseEvents = true
         host.panel.orderFrontRegardless()
         var failures = checkHiddenReveal(screen: screen) + checkRelocation(screen: screen)
+            + checkClosingIslandKeepsItsMotion(screen: screen)
         for height: CGFloat in [16, 24, 32, 64] {
             let path = NotchShape(attached: true, radius: NotchLayout.surfaceRadius(height: height))
                 .path(in: CGRect(x: 0, y: 0, width: 180, height: height)).cgPath
