@@ -4183,6 +4183,11 @@ final class NotchService: ObservableObject {
         guard let sessionID = talkifyRevealAfterRelocationSessionID,
               talkifyPresentationSessionID == sessionID,
               talkifyPresentation?.sessionID == sessionID else { return }
+        // The relocated panel has now been ordered back on screen while its
+        // Talkify subtree is still parked at the resting size. Commit that
+        // mounted frame before the shape spring starts, just as the original
+        // Talkify HUDStage does for its reveal.
+        windowHost?.commitPresentationFrame()
         talkifyRevealAfterRelocationSessionID = nil
         // The standard opening, like every other presentation: the spring
         // grows from the strip the relocated island settled at. The new
