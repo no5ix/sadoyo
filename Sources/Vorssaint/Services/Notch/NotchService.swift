@@ -150,6 +150,10 @@ final class NotchService: ObservableObject {
     /// A display move temporarily orders the island out; replay the first
     /// Talkify expansion after it returns, with the island's standard spring.
     private var talkifyRevealAfterRelocationSessionID: UUID?
+    /// Mount Talkify at the resting size for one committed frame before asking
+    /// the Notch host to animate its expansion. This mirrors Talkify's original
+    /// HUDStage, which commits its parked frame before changing isRevealed.
+    private var talkifyRevealPreparationSessionID: UUID?
 
     @Published private(set) var geometry = NotchGeometry(
         screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 0, cameraWidth: 0)
@@ -1551,7 +1555,8 @@ final class NotchService: ObservableObject {
         // relocation refresh consumes the size change before the reveal spring
         // can run, which makes the first dictation on that display appear
         // without an expansion animation.
-        if talkifyRevealAfterRelocationSessionID != nil {
+        if talkifyRevealAfterRelocationSessionID != nil
+            || talkifyRevealPreparationSessionID != nil {
             return geometry.restingSize(showsContent: true)
         }
         if let talkifyPresentation {
@@ -3675,7 +3680,27 @@ final class NotchService: ObservableObject {
         }
 
         talkifyPresentation = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
-        refreshPresentation(transitionContent: isReversingDeparture ? .reveal : .none)
+
+        // The original Talkify HUD mounts at its parked size, forces one layout
+        // and display pass, and only then flips its reveal state. The integrated
+        // HUD must do the same: otherwise its conditional SwiftUI subtree,
+        // live transcript and Metal-backed visuals are all created in the same
+        // refresh that starts the Notch's shape animation.
+        let shouldPrepareReveal = talkifyRevealAfterRelocationSessionID != sessionID
+        if shouldPrepareReveal {
+            talkifyRevealPreparationSessionID = sessionID
+            refreshPresentation(animated: false)
+            DispatchQueue.main.async { [weak self] in
+                guard let self,
+                      self.talkifyPresentationSessionID == sessionID,
+                      self.talkifyRevealPreparationSessionID == sessionID else { return }
+                self.windowHost?.commitPresentationFrame()
+                self.talkifyRevealPreparationSessionID = nil
+                self.refreshPresentation(transitionContent: isReversingDeparture ? .reveal : .none)
+            }
+        } else {
+            refreshPresentation(transitionContent: isReversingDeparture ? .reveal : .none)
+        }
         return true
     }
 
@@ -3701,6 +3726,7 @@ final class NotchService: ObservableObject {
     func releaseTalkifyPresentation(sessionID: UUID) {
         guard talkifyPresentationSessionID == sessionID else { return }
         if talkifyRevealAfterRelocationSessionID == sessionID { talkifyRevealAfterRelocationSessionID = nil }
+        if talkifyRevealPreparationSessionID == sessionID { talkifyRevealPreparationSessionID = nil }
         talkifyPresentationSessionID = nil
         talkifyPresentation = nil
         talkifyLiveState.audioLevel = 0
