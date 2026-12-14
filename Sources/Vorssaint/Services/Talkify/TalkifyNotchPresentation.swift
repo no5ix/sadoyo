@@ -146,6 +146,8 @@ enum TalkifyHUDPhase: Equatable {
     /// The HUD has its final live dimensions, but microphone services have not started.
     case preparing
     case listening
+    /// The live transcript fades away before the Notch begins its native collapse.
+    case hidingTranscript
     /// Audio is stopped; the retained HUD is being carried through the shared Notch collapse.
     case collapsing
     case latched
@@ -187,7 +189,7 @@ struct TalkifyHUDSnapshot: Equatable {
         switch phase {
         case .preparing: "Starting…"
         case .listening: "Listening"
-        case .collapsing: "Finishing…"
+        case .hidingTranscript, .collapsing: "Finishing…"
         case .latched: "Listening"
         case .transcribing: "Transcribing"
         case .finalizing: "Finalizing…"
@@ -237,6 +239,7 @@ struct TalkifyHUDView: View {
         let showsTranscript = snapshot.hudShowsTranscript ?? settings.hudShowsTranscript
         let voiceVisual = snapshot.voiceVisual ?? settings.voiceVisual
         let isLivePhase = (snapshot.phase == .listening
+            || snapshot.phase == .hidingTranscript
             || snapshot.phase == .collapsing
             || snapshot.phase == .latched
             || snapshot.phase == .transcribing
@@ -304,6 +307,8 @@ struct TalkifyHUDView: View {
                             palette: palette,
                             surfaceWidth: surfaceWidth
                         )
+                        .opacity(snapshot.phase == .hidingTranscript ? 0 : 1)
+                        .animation(.easeOut(duration: 0.18), value: snapshot.phase == .hidingTranscript)
                     }
                 }
                 .foregroundStyle(.white)
