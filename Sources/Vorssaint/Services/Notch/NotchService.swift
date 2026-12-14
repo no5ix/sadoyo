@@ -997,8 +997,7 @@ final class NotchService: ObservableObject {
             // figure, so the island keeps its size as the reading crosses an
             // hour, a minute, or a second.
             let size = NotchTimerSupport.stripTextSize(height: height)
-            let mark = NotchCapsuleLayout.timerMarkWidth(countsUp: NotchTimerService.shared.session.countsUp,
-                                                         font: NSFont.monospacedDigitSystemFont(ofSize: size,
+            let mark = NotchCapsuleLayout.timerMarkWidth(countsUp: NotchTimerService.shared.session.countsUp,                                                         font: NSFont.monospacedDigitSystemFont(ofSize: size,
                                                                                                weight: .medium))
             return mark + provisional.compactActivityEdgeInset(boxHeight: size * 0.72, radius: 0)
         default:
@@ -1997,8 +1996,7 @@ final class NotchService: ObservableObject {
         hotkey.unregister()
         if shortcutRegistrationFailed { shortcutRegistrationFailed = false }
         NotchLyricsService.shared.stop()
-        NotchFileToolsService.shared.stop()
-        AgentUsageService.shared.stop()
+        NotchFileToolsService.shared.stop()        AgentUsageService.shared.stop()
         guard running else { return }
         running = false
         NotchTimerService.shared.stop()
@@ -2997,8 +2995,7 @@ final class NotchService: ObservableObject {
         // The controls wait compact around the camera, clear of what is being
         // captured, and open while the pointer rests on them.
         captureControlsCollapsed = true
-        captureSelectionInProgress = false
-        options.onSelectionProgressChange = { [weak self, weak options] active in
+        captureSelectionInProgress = false        options.onSelectionProgressChange = { [weak self, weak options] active in
             guard let self, let options, self.captureControls === options else { return }
             self.setCaptureSelectionInProgress(active)
         }
@@ -3652,7 +3649,7 @@ final class NotchService: ObservableObject {
     /// presentation lifecycle, geometry, and display selection.
     @discardableResult
     func acquireTalkifyPresentation(sessionID: UUID, on requestedDisplayID: CGDirectDisplayID? = nil,
-                                    onExpanded: @escaping (UUID) -> Void) -> Bool {
+                                    onExpanded: @escaping (UUID) -> Void = { _ in }) -> Bool {
         guard TalkifyRuntime.canEnable else { return false }
         if let activeSessionID = talkifyPresentationSessionID, activeSessionID != sessionID {
             return false
@@ -3997,8 +3994,7 @@ final class NotchService: ObservableObject {
         if fullscreenCompact, !hoverOpeningEnabled {
             hoverWork?.cancel(); hoverWork = nil
             removeHoverExitMonitors()
-        }
-        guard running, !suspended, watchesHiddenHover, windowHost != nil else {
+        }        guard running, !suspended, watchesHiddenHover, windowHost != nil else {
             removeHiddenHoverMonitors()
             return
         }
@@ -4998,7 +4994,6 @@ final class NotchService: ObservableObject {
         let frame = geometry.frame(for: surfaceSize)
         return CGRect(x: frame.minX + area.minX, y: frame.maxY - area.maxY, width: area.width, height: area.height)
     }
-
     private func syncScreenEdgeClicks() {
         guard screenEdgeClickArea != nil else { removeScreenEdgeClickMonitors(); return }
         guard screenEdgeClickMonitors.isEmpty else { return }
@@ -5997,8 +5992,7 @@ final class NotchService: ObservableObject {
         switch event {
         case .finished(let provider, let duration, let cost, _, _):
             show(NotchNotice(event: .agents, title: text.finished(provider.displayName),
-                             detail: [AgentFormat.duration(duration, locale: locale), cost > 0 ? AgentFormat.cost(cost) : ""]
-                                .filter { !$0.isEmpty }.joined(separator: " · "),
+                             detail: [AgentFormat.duration(duration, locale: locale), cost > 0 ? AgentFormat.cost(cost) : ""]                                .filter { !$0.isEmpty }.joined(separator: " · "),
                              symbol: provider.symbol, agent: provider))
             // After the notice, the companion cheers the finished task.
             reactMascot(.celebrate)
