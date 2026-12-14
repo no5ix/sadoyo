@@ -1563,6 +1563,7 @@ final class NotchService: ObservableObject {
             let voiceVisual = talkifyPresentation.voiceVisual ?? .edgeGlowDraft
             let isLivePhase = talkifyPresentation.phase == .preparing
                 || talkifyPresentation.phase == .listening
+                || talkifyPresentation.phase == .hidingTranscript
                 || talkifyPresentation.phase == .latched
                 || talkifyPresentation.phase == .transcribing
                 || talkifyPresentation.phase == .finalizing
