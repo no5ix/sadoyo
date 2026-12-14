@@ -1573,8 +1573,15 @@ final class NotchService: ObservableObject {
             let keepsDraftStage = isLivePhase && showsDraftStage
             let scale = CGFloat(talkifyPresentation.hudScale ?? 1)
             let normalWidth = max(geometry.cameraWidth + 32, max(resting.width, geometry.cameraWidth + 112) * scale)
+            // Collapse directly to the Notch's actual resting width. Treating
+            // `.collapsing` as a normal (non-live) phase used `normalWidth`
+            // first, then removing the HUD switched to `resting.width`, creating
+            // a second abrupt width change after the spring had finished.
+            let targetWidth = talkifyPresentation.phase == .collapsing
+                ? resting.width
+                : normalWidth * (isLivePhase ? 2 : 1) * (talkifyPresentation.liveTranslationEnabled ? 2 : 1)
             return CGSize(
-                width: normalWidth * (isLivePhase ? 2 : 1) * (talkifyPresentation.liveTranslationEnabled ? 2 : 1),
+                width: targetWidth,
                 height: keepsDraftStage
                     ? (housingHeight + 40 * scale) * (talkifyPresentation.liveTranslationEnabled ? 2 : 1)
                     : max(geometry.stripHeight, talkifyPresentation.phase == .transcriptReady ? 60 : 52)
