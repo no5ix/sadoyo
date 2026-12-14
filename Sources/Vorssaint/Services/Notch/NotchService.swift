@@ -145,6 +145,9 @@ final class NotchService: ObservableObject {
     @Published private(set) var talkifyPresentation: TalkifyHUDSnapshot?
     let talkifyLiveState = TalkifyHUDLiveState()
     private var talkifyPresentationSessionID: UUID?
+    /// Completion is delivered by the Notch host after its native shape animation settles.
+    private var talkifyExpansionCompletion: ((UUID) -> Void)?
+    private var talkifyDismissalSessionID: UUID?
     /// Temporarily prefer the display containing the focused dictation target.
     private var talkifyDisplayOverride: CGDirectDisplayID?
     /// A display move temporarily orders the island out; replay the first
@@ -1558,7 +1561,8 @@ final class NotchService: ObservableObject {
             let resting = geometry.restingSize(showsContent: true)
             let housingHeight = max(geometry.stripHeight, geometry.safeContentTop)
             let voiceVisual = talkifyPresentation.voiceVisual ?? .edgeGlowDraft
-            let isLivePhase = talkifyPresentation.phase == .listening
+            let isLivePhase = talkifyPresentation.phase == .preparing
+                || talkifyPresentation.phase == .listening
                 || talkifyPresentation.phase == .latched
                 || talkifyPresentation.phase == .transcribing
                 || talkifyPresentation.phase == .finalizing
@@ -3647,13 +3651,16 @@ final class NotchService: ObservableObject {
     /// No window or panel is created: NotchService remains the sole owner of
     /// presentation lifecycle, geometry, and display selection.
     @discardableResult
-    func acquireTalkifyPresentation(sessionID: UUID, on requestedDisplayID: CGDirectDisplayID? = nil) -> Bool {
+    func acquireTalkifyPresentation(sessionID: UUID, on requestedDisplayID: CGDirectDisplayID? = nil,
+                                    onExpanded: @escaping (UUID) -> Void) -> Bool {
         guard TalkifyRuntime.canEnable else { return false }
         if let activeSessionID = talkifyPresentationSessionID, activeSessionID != sessionID {
             return false
         }
         let isReversingDeparture = windowHost?.departsContent == true
         talkifyDisplayOverride = nil
+        talkifyDismissalSessionID = nil
+        talkifyExpansionCompletion = onExpanded
         talkifyPresentationSessionID = sessionID
         talkifyLiveState.audioLevel = 0
 
@@ -3674,8 +3681,14 @@ final class NotchService: ObservableObject {
             }
         }
 
-        talkifyPresentation = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
+        // Prepare the complete live HUD geometry first, but do not mount its
+        // microphone-driven visuals or start speech recognition yet. The same
+        // NotchWindowHost/NotchMotion path used by hover owns this expansion.
+        talkifyPresentation = TalkifyHUDSnapshot(sessionID: sessionID, phase: .preparing)
         refreshPresentation(transitionContent: isReversingDeparture ? .reveal : .none)
+        if talkifyRevealAfterRelocationSessionID == nil {
+            completeTalkifyExpansionWhenSettled(sessionID: sessionID)
+        }
         return true
     }
 
@@ -3699,27 +3712,32 @@ final class NotchService: ObservableObject {
     /// Releases only the matching Talkify session. A stale completion cannot
     /// dismiss a newer session's HUD.
     func releaseTalkifyPresentation(sessionID: UUID) {
-        guard talkifyPresentationSessionID == sessionID else { return }
+        guard talkifyPresentationSessionID == sessionID,
+              talkifyPresentation?.sessionID == sessionID else { return }
         if talkifyRevealAfterRelocationSessionID == sessionID { talkifyRevealAfterRelocationSessionID = nil }
         talkifyPresentationSessionID = nil
-        talkifyPresentation = nil
+        talkifyExpansionCompletion = nil
+        talkifyDismissalSessionID = sessionID
         talkifyLiveState.audioLevel = 0
-        // Close like every other presentation: the shape springs back to the
-        // strip while the resting content fades in, and the HUD leaves the
-        // view tree with this refresh. The coordinated departure kept the
-        // Metal-backed glow mounted and removed it exactly at the frame the
-        // shape animation settled, which hitched the collapse there.
-        refreshPresentation(transitionContent: .dismiss)
-        if let override = talkifyDisplayOverride {
-            // The island gives up the dictation display once its closing
-            // spring has settled, as it did when the departure completed; a
-            // later refresh moves it back, ordered out so no pixels slide.
-            windowHost?.whenSettled { [weak self] in
-                guard let self, self.talkifyPresentationSessionID == nil,
-                      self.talkifyDisplayOverride == override else { return }
-                self.talkifyDisplayOverride = nil
-            }
+        // Keep the HUD subtree alive while the shared Notch host runs its
+        // ordinary collapse spring. The collapsing phase changes only the
+        // target dimensions; it does not add a second content transition.
+        var snapshot = talkifyPresentation!
+        snapshot.phase = .collapsing
+        talkifyPresentation = snapshot
+        refreshPresentation(transitionContent: .none)
+        let finish = { [weak self] in
+            guard let self,
+                  self.talkifyDismissalSessionID == sessionID,
+                  self.talkifyPresentationSessionID == nil,
+                  self.talkifyPresentation?.sessionID == sessionID else { return }
+            self.talkifyPresentation = nil
+            self.talkifyDismissalSessionID = nil
+            if self.talkifyDisplayOverride != nil { self.talkifyDisplayOverride = nil }
+            self.refreshPresentation(animated: false)
         }
+        if let windowHost { windowHost.whenSettled(finish) }
+        else { DispatchQueue.main.async(execute: finish) }
     }
 
     func refreshPresentation(animated: Bool = true, transitionContent: NotchContentTransition = .none,
@@ -4165,6 +4183,26 @@ final class NotchService: ObservableObject {
         // carried, or a neutral refresh yields to it, so the spring runs its
         // course instead of restarting or settling early.
         refreshPresentation(transitionContent: .reveal)
+        completeTalkifyExpansionWhenSettled(sessionID: sessionID)
+    }
+
+    /// Starts microphone work only after the exact Core Animation shape spring
+    /// used by ordinary hover expansion has completed.
+    private func completeTalkifyExpansionWhenSettled(sessionID: UUID) {
+        let completion = { [weak self] in
+            guard let self,
+                  self.talkifyPresentationSessionID == sessionID,
+                  self.talkifyPresentation?.sessionID == sessionID else { return }
+            var snapshot = self.talkifyPresentation!
+            snapshot.phase = .listening
+            self.talkifyPresentation = snapshot
+            self.refreshPresentation(animated: false)
+            let callback = self.talkifyExpansionCompletion
+            self.talkifyExpansionCompletion = nil
+            callback?(sessionID)
+        }
+        if let windowHost { windowHost.whenSettled(completion) }
+        else { DispatchQueue.main.async(execute: completion) }
     }
 
     private func cancelRelocation() {
