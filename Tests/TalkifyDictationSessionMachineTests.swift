@@ -33,8 +33,9 @@ enum TalkifyDictationSessionMachineTests {
             .setEscapeCapture(true),
             .showListening(latched: false),
             .notifyRecording(true),
-            .beginRecognition,
-        ], "an approved hold begins one listening session")
+        ], "an approved hold presents the HUD before starting recognition")
+        suite.expect(machine.reduce(.presentationReady) == [.beginRecognition],
+                     "recognition starts only after the Notch expansion settles")
 
         let recordingStart = start.advanced(by: .milliseconds(20))
         suite.expect(machine.reduce(.recognitionStarted(now: recordingStart)) == [.startNoSpeechTimer],
@@ -61,6 +62,7 @@ enum TalkifyDictationSessionMachineTests {
         var machine = TalkifyDictationSessionMachine()
         _ = machine.reduce(.triggerPressed(now: start))
         _ = machine.reduce(.beginApproved)
+        _ = machine.reduce(.presentationReady)
 
         suite.expect(machine.reduce(.triggerReleased(now: start.advanced(by: .milliseconds(100))))
                          == [.showLatched],
@@ -84,6 +86,8 @@ enum TalkifyDictationSessionMachineTests {
         _ = machine.reduce(.beginApproved)
 
         _ = machine.reduce(.triggerReleased(now: start.advanced(by: .milliseconds(80))))
+        suite.expect(machine.reduce(.presentationReady) == [.beginRecognition],
+                     "the microphone waits until the expansion settles even after an early release")
         let started = machine.reduce(.recognitionStarted(now: start.advanced(by: .milliseconds(500))))
         suite.expect(started == [.startNoSpeechTimer],
                      "a quick release during startup remains latched when recognition becomes ready")
@@ -92,10 +96,21 @@ enum TalkifyDictationSessionMachineTests {
     }
 
     private static func testEscapeCancellation(_ suite: TestSuite) {
+        let pendingStart = ContinuousClock().now
+        var pending = TalkifyDictationSessionMachine()
+        _ = pending.reduce(.triggerPressed(now: pendingStart))
+        _ = pending.reduce(.beginApproved)
+        let pendingCancel = pending.reduce(.escapePressed)
+        suite.expect(pendingCancel.contains(.cancelStartTask) && pendingCancel.contains(.hideHUD),
+                     "Escape cancels a session while the shared Notch expansion is still running")
+        suite.expect(pending.reduce(.presentationReady).isEmpty,
+                     "a cancelled expansion cannot start microphone recognition")
+
         let start = ContinuousClock().now
         var machine = TalkifyDictationSessionMachine()
         _ = machine.reduce(.triggerPressed(now: start))
         _ = machine.reduce(.beginApproved)
+        _ = machine.reduce(.presentationReady)
         _ = machine.reduce(.recognitionStarted(now: start.advanced(by: .milliseconds(300))))
 
         let effects = machine.reduce(.escapePressed)
@@ -111,6 +126,7 @@ enum TalkifyDictationSessionMachineTests {
         var machine = TalkifyDictationSessionMachine()
         _ = machine.reduce(.triggerPressed(now: start))
         _ = machine.reduce(.beginApproved)
+        _ = machine.reduce(.presentationReady)
         _ = machine.reduce(.recognitionStarted(now: start.advanced(by: .milliseconds(300))))
 
         let timeout = machine.reduce(.noSpeechTimedOut)
@@ -120,6 +136,7 @@ enum TalkifyDictationSessionMachineTests {
         var spoken = TalkifyDictationSessionMachine()
         _ = spoken.reduce(.triggerPressed(now: start))
         _ = spoken.reduce(.beginApproved)
+        _ = spoken.reduce(.presentationReady)
         _ = spoken.reduce(.recognitionStarted(now: start.advanced(by: .milliseconds(300))))
         suite.expect(spoken.reduce(.updateReceived(hasVisibleText: true)).contains(.stopNoSpeechTimer),
                      "visible speech stops the no-speech timer")
