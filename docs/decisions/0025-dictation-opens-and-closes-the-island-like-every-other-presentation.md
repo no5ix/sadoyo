@@ -22,9 +22,11 @@ shape animation settled, hitching the collapse.
   an animated presentation from the strip the relocated window settled at,
   carried by a mid-spring animated refresh and never restarted. No forced
   reveal remains on this path.
-- Dictation's collapse uses the island's standard dismiss spring, but retains
-  the Talkify HUD subtree while the shape retracts. The surface resolves to its
-  resting dimensions during the spring; the last Talkify snapshot and its
+- Dictation's collapse uses the island's standard shape spring and retains
+  the Talkify HUD subtree while the shape retracts. It does not run a separate
+  content fade or arrival-blur animation during that spring. The Edge Glow
+  timeline and shader passes pause while the subtree remains mounted; the
+  surface resolves to its resting dimensions, and the last Talkify snapshot and
   Metal-backed visuals remain mounted until the host settles and a short
   post-settle compositing grace period passes. Only then is the subtree removed
   without another animated resize. The coordinated `.depart` interval belongs
