@@ -154,6 +154,10 @@ final class NotchService: ObservableObject {
     /// the Notch host to animate its expansion. This mirrors Talkify's original
     /// HUDStage, which commits its parked frame before changing isRevealed.
     private var talkifyRevealPreparationSessionID: UUID?
+    /// Keep the Talkify subtree mounted while the shared Notch spring retracts.
+    /// The snapshot is cleared only after the host settles and a short compositing
+    /// grace period passes, so Metal-backed visuals are not destroyed mid-spring.
+    private var talkifyDismissalSessionID: UUID?
 
     @Published private(set) var geometry = NotchGeometry(
         screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 0, cameraWidth: 0)
@@ -1550,6 +1554,11 @@ final class NotchService: ObservableObject {
 
     var surfaceSize: CGSize {
         if fullscreenCompact { return geometry.bareCutout }
+        // Keep the Talkify subtree mounted for the entire retract animation,
+        // but let the shared Notch host animate to its normal resting size.
+        if talkifyDismissalSessionID != nil {
+            return geometry.restingSize(showsContent: true)
+        }
         // During a Talkify display move, keep the destination window collapsed
         // until it has been ordered back on screen. Expanding it in the hidden
         // relocation refresh consumes the size change before the reveal spring
@@ -2025,6 +2034,7 @@ final class NotchService: ObservableObject {
         cancelRelocation()
         musicDepartureWork?.cancel(); musicDepartureWork = nil
         talkifyPresentationSessionID = nil
+        talkifyDismissalSessionID = nil
         talkifyDisplayOverride = nil
         talkifyPresentation = nil
         talkifyLiveState.audioLevel = 0
@@ -3659,6 +3669,8 @@ final class NotchService: ObservableObject {
         }
         let isReversingDeparture = windowHost?.departsContent == true
         talkifyDisplayOverride = nil
+        // A new presentation supersedes any pending post-collapse cleanup.
+        talkifyDismissalSessionID = nil
         talkifyPresentationSessionID = sessionID
         talkifyLiveState.audioLevel = 0
 
@@ -3732,24 +3744,43 @@ final class NotchService: ObservableObject {
         guard talkifyPresentationSessionID == sessionID else { return }
         if talkifyRevealAfterRelocationSessionID == sessionID { talkifyRevealAfterRelocationSessionID = nil }
         if talkifyRevealPreparationSessionID == sessionID { talkifyRevealPreparationSessionID = nil }
+
+        // Revoke the live session immediately, but retain its last rendered
+        // snapshot. surfaceSize switches to the resting dimensions while the
+        // existing TalkifyHUDView (including its warmed Metal subtree) remains
+        // mounted inside the shrinking Notch surface.
         talkifyPresentationSessionID = nil
-        talkifyPresentation = nil
+        talkifyDismissalSessionID = sessionID
         talkifyLiveState.audioLevel = 0
-        // Close like every other presentation: the shape springs back to the
-        // strip while the resting content fades in, and the HUD leaves the
-        // view tree with this refresh. The coordinated departure kept the
-        // Metal-backed glow mounted and removed it exactly at the frame the
-        // shape animation settled, which hitched the collapse there.
         refreshPresentation(transitionContent: .dismiss)
-        if let override = talkifyDisplayOverride {
-            // The island gives up the dictation display once its closing
-            // spring has settled, as it did when the departure completed; a
-            // later refresh moves it back, ordered out so no pixels slide.
-            windowHost?.whenSettled { [weak self] in
-                guard let self, self.talkifyPresentationSessionID == nil,
-                      self.talkifyDisplayOverride == override else { return }
-                self.talkifyDisplayOverride = nil
+
+        let finishDismissal = { [weak self] in
+            guard let self,
+                  self.talkifyDismissalSessionID == sessionID,
+                  self.talkifyPresentationSessionID == nil else { return }
+
+            // Do not tear down the Metal-backed view in the same transaction
+            // that reports the spring settled. Let the final frame composite
+            // before removing the subtree.
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(120)) { [weak self] in
+                guard let self,
+                      self.talkifyDismissalSessionID == sessionID,
+                      self.talkifyPresentationSessionID == nil else { return }
+                self.talkifyPresentation = nil
+                self.talkifyDismissalSessionID = nil
+                if self.talkifyDisplayOverride != nil {
+                    // Return to the display of record only after the retained
+                    // HUD is gone, so it cannot be moved during its tail frame.
+                    self.talkifyDisplayOverride = nil
+                }
+                self.refreshPresentation(animated: false)
             }
+        }
+
+        if let windowHost {
+            windowHost.whenSettled(finishDismissal)
+        } else {
+            DispatchQueue.main.async(execute: finishDismissal)
         }
     }
 
