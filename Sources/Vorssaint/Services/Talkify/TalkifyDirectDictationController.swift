@@ -226,10 +226,13 @@ final class TalkifyDirectDictationController {
         case .cancelStartTask:
             if let startTask {
                 startTask.cancel()
-            } else {
-                // The Notch may still be expanding, before the Speech task exists.
-                // Cancel the pending presentation through the same session teardown.
-                cancelRecognition()
+            } else if let sessionID = activeSessionID {
+                // No microphone or SpeechAnalyzer has started yet. Revoke the
+                // pending presentation and reset this session without starting
+                // a needless Speech-service cancellation task.
+                releasePresentation()
+                clearSession(sessionID)
+                send(.sessionEnded)
             }
         case .setEscapeCapture:
             // Escape is observed by the non-consuming input monitor for the
