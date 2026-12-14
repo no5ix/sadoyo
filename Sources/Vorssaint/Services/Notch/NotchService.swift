@@ -3764,18 +3764,31 @@ final class NotchService: ObservableObject {
             refreshPresentation()
         }
 
-        let didExpand: () -> Void = { [weak self] in
+        completeTalkifyExpansionWhenSettled(sessionID: sessionID)
+    }
+
+    /// The host dispatches settle callbacks onto the main queue. A new resize
+    /// can begin before that callback runs, so re-check ownership and animation
+    /// state before allowing the microphone pipeline to start.
+    private func completeTalkifyExpansionWhenSettled(sessionID: UUID) {
+        guard talkifyPresentationSessionID == sessionID,
+              talkifyPresentation?.sessionID == sessionID else { return }
+        let didSettle: () -> Void = { [weak self] in
             guard let self,
                   self.talkifyPresentationSessionID == sessionID,
                   self.talkifyPresentation?.sessionID == sessionID else { return }
+            if self.windowHost?.isShapeAnimating == true {
+                self.completeTalkifyExpansionWhenSettled(sessionID: sessionID)
+                return
+            }
             let completion = self.talkifyExpansionCompletion
             self.talkifyExpansionCompletion = nil
             completion?(sessionID)
         }
         if let windowHost {
-            windowHost.whenSettled(didExpand)
+            windowHost.whenSettled(didSettle)
         } else {
-            DispatchQueue.main.async(execute: didExpand)
+            DispatchQueue.main.async(execute: didSettle)
         }
     }
 
