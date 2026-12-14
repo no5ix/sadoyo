@@ -236,8 +236,7 @@ struct TalkifyHUDView: View {
         let scale = CGFloat(snapshot.hudScale ?? settings.hudScale)
         let showsTranscript = snapshot.hudShowsTranscript ?? settings.hudShowsTranscript
         let voiceVisual = snapshot.voiceVisual ?? settings.voiceVisual
-        let isLivePhase = (snapshot.phase == .preparing
-            || snapshot.phase == .listening
+        let isLivePhase = (snapshot.phase == .listening
             || snapshot.phase == .collapsing
             || snapshot.phase == .latched
             || snapshot.phase == .transcribing
