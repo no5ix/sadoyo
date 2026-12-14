@@ -143,7 +143,11 @@ enum TalkifyLongDraftStyle: String, CaseIterable, Identifiable, Equatable {
 }
 
 enum TalkifyHUDPhase: Equatable {
+    /// The HUD has its final live dimensions, but microphone services have not started.
+    case preparing
     case listening
+    /// Audio is stopped; the retained HUD is being carried through the shared Notch collapse.
+    case collapsing
     case latched
     case transcribing
     case finalizing
@@ -181,7 +185,9 @@ struct TalkifyHUDSnapshot: Equatable {
 
     var title: String {
         switch phase {
+        case .preparing: "Starting…"
         case .listening: "Listening"
+        case .collapsing: "Finishing…"
         case .latched: "Listening"
         case .transcribing: "Transcribing"
         case .finalizing: "Finalizing…"
