@@ -3732,13 +3732,47 @@ final class NotchService: ObservableObject {
         talkifyExpansionCompletion = nil
         talkifyDismissalSessionID = sessionID
         talkifyLiveState.audioLevel = 0
-        // Keep the HUD subtree alive while the shared Notch host runs its
-        // ordinary collapse spring. The collapsing phase changes only the
-        // target dimensions; it does not add a second content transition.
+
         var snapshot = talkifyPresentation!
+        let hasLiveTranscript: Bool
+        switch snapshot.phase {
+        case .listening, .latched, .transcribing, .finalizing, .shaping:
+            hasLiveTranscript = true
+        case .preparing, .collapsing, .message, .transcriptReady, .hidingTranscript:
+            hasLiveTranscript = false
+        }
+
+        if hasLiveTranscript {
+            // Keep the expanded geometry and HUD mounted while only the live
+            // transcript fades. The Notch must not begin shrinking underneath it.
+            snapshot.phase = .hidingTranscript
+            talkifyPresentation = snapshot
+            refreshPresentation(animated: false, transitionContent: .none)
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
+                guard let self,
+                      self.talkifyDismissalSessionID == sessionID,
+                      self.talkifyPresentationSessionID == nil,
+                      self.talkifyPresentation?.sessionID == sessionID,
+                      self.talkifyPresentation?.phase == .hidingTranscript else { return }
+                self.beginTalkifyCollapse(sessionID: sessionID)
+            }
+        } else {
+            beginTalkifyCollapse(sessionID: sessionID)
+        }
+    }
+
+    /// Starts the existing native Notch collapse only after the live transcript
+    /// has disappeared. The HUD remains mounted until that shape animation settles.
+    private func beginTalkifyCollapse(sessionID: UUID) {
+        guard talkifyDismissalSessionID == sessionID,
+              talkifyPresentationSessionID == nil,
+              var snapshot = talkifyPresentation,
+              snapshot.sessionID == sessionID else { return }
         snapshot.phase = .collapsing
         talkifyPresentation = snapshot
         refreshPresentation(transitionContent: .none)
+
         let finish = { [weak self] in
             guard let self,
                   self.talkifyDismissalSessionID == sessionID,
