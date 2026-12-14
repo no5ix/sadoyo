@@ -224,7 +224,13 @@ final class TalkifyDirectDictationController {
         case .cancelRecognition:
             cancelRecognition()
         case .cancelStartTask:
-            startTask?.cancel()
+            if let startTask {
+                startTask.cancel()
+            } else {
+                // The Notch may still be expanding, before the Speech task exists.
+                // Cancel the pending presentation through the same session teardown.
+                cancelRecognition()
+            }
         case .setEscapeCapture:
             // Escape is observed by the non-consuming input monitor for the
             // controller's lifetime; the reducer decides whether it matters.
@@ -623,7 +629,11 @@ final class TalkifyDirectDictationController {
         snapshot.translatedText = liveTranslatedText
         snapshot.hudClearsMenuBar = settings.hudClearsMenuBar
         snapshot.revealStyle = settings.revealStyle
-        guard NotchService.shared.acquireTalkifyPresentation(sessionID: sessionID, on: target?.displayID) else {
+        guard NotchService.shared.acquireTalkifyPresentation(
+            sessionID: sessionID,
+            on: target?.displayID,
+            onExpanded: { [weak self] in self?.send(.presentationReady) }
+        ) else {
             send(.recognitionFailed(wasCancelled: false))
             return
         }
