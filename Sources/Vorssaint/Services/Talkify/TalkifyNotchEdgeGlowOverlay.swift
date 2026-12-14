@@ -9,12 +9,13 @@ struct TalkifyNotchEdgeGlowOverlay: View {
     let palette: TalkifyHUDPalette
     let level: Double
     let sessionID: UUID
+    let isPaused: Bool
 
     @State private var sessionStartedAt = Date.now
 
     var body: some View {
         GeometryReader { proxy in
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isPaused)) { timeline in
                 let size = proxy.size
                 let elapsed = max(0, timeline.date.timeIntervalSince(sessionStartedAt))
                 let progress = min(elapsed / 0.4, 1)
@@ -50,7 +51,7 @@ struct TalkifyNotchEdgeGlowOverlay: View {
                                 .float(Float(1.8 + 1.2 * voice)),
                                 .float(Float(progress))
                             ),
-                            isEnabled: progress > 0
+                            isEnabled: !isPaused && progress > 0
                         )
                         .layerEffect(
                             ShaderLibrary.ripple(
@@ -62,7 +63,7 @@ struct TalkifyNotchEdgeGlowOverlay: View {
                                 .float(1200)
                             ),
                             maxSampleOffset: CGSize(width: 4, height: 4),
-                            isEnabled: elapsed > 0 && elapsed < 1.2
+                            isEnabled: !isPaused && elapsed > 0 && elapsed < 1.2
                         )
 
                 }
