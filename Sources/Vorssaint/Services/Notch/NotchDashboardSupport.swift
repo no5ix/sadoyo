@@ -378,10 +378,13 @@ enum NotchDashboardLayout {
     /// never listed twice: using a control on the card below the first sends
     /// that player a command, and the cards stay where they were.
     ///
-    /// Only a player with media being heard is on the page. A player paused,
-    /// stopped, or holding a recording with nothing running is left out, so a
-    /// card is a thing happening now and not a session from the last hour, and
-    /// a player in effect that has gone quiet does not lead a page of nothing.
+    /// The player in effect keeps its card while it is paused, as long as it
+    /// names a recording: the card is the page's own transport for that player,
+    /// and a pause tapped on it must leave the control that resumes, not flash
+    /// the card off the page. Every other player is on the page only while
+    /// media is being heard from it, so an app left paused in the background is
+    /// not a card, and a player that names no recording - stopped, silent, or
+    /// playing with nothing to play - has nothing to draw and is left out.
     /// With more than one playing, the order is fixed: the one in effect, then
     /// the rest as the adapter named them, which is the same answer every time
     /// the same players are reported.
@@ -389,7 +392,7 @@ enum NotchDashboardLayout {
                           limit: Int = NotchDashboardLayout.maxPlayers) -> [Int] {
         var ids: [Int] = []
         if let inEffectPID, inEffectPID > 0,
-           sources.contains(where: { Int($0.pid) == inEffectPID && $0.isActivelyPlaying }) {
+           sources.contains(where: { Int($0.pid) == inEffectPID && $0.hasTrack }) {
             ids.append(inEffectPID)
         }
         for source in sources where source.isActivelyPlaying {

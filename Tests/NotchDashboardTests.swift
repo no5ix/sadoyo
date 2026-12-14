@@ -832,12 +832,16 @@ enum NotchDashboardTests {
                          "the controls sit inside the card's own edge")
         }
 
-        suite.run("a card is for playing, and for nothing else") {
-            // A card is a thing happening now. A session that is paused,
-            // stopped, interrupted, changed, disclosed, or of no known state is
-            // not happening, and gets no card; a session that is playing with
-            // nothing to play has nothing to draw. These are the states the
-            // adapter reports, and the page asks the adapter's own question.
+        suite.run("a card is for playing, and for the player in effect") {
+            // A card is a thing happening now: a session that is stopped,
+            // interrupted, changed, disclosed, or of no known state is not
+            // happening, and gets no card; a session that is playing with
+            // nothing to play has nothing to draw. The one player in effect
+            // keeps its card while paused, for the card carries the transport
+            // the page drives, and a pause tapped on it must leave the control
+            // that resumes rather than flash the card off the page. These are
+            // the states the adapter reports, and the page asks the adapter's
+            // own question.
             func source(_ pid: Int32, _ bundle: String, playing: Bool, track: Bool,
                         name: String? = nil) -> NotchPlaybackSource {
                 NotchPlaybackSource(pid: pid, bundleIdentifier: bundle, isMusicApp: true,
@@ -848,16 +852,21 @@ enum NotchDashboardTests {
             let noTrack = source(41, "com.apple.Music", playing: true, track: false, name: "Music")
             suite.expect(playing.isActivelyPlaying && !paused.isActivelyPlaying && !noTrack.isActivelyPlaying,
                          "a playing session with a recording is the only session that is live")
-            suite.expect(NotchDashboardLayout.playerIDs(sources: [paused], inEffectPID: 31) == [],
-                         "a paused song keeps no card on the page")
+            suite.expect(NotchDashboardLayout.playerIDs(sources: [paused], inEffectPID: 31) == [31],
+                         "a paused song in effect keeps its card, the control that resumes it")
+            suite.expect(NotchDashboardLayout.playerIDs(sources: [paused], inEffectPID: 31)
+                             == NotchDashboardLayout.playerIDs(sources: [
+                                source(31, "com.spotify.client", playing: true, track: true, name: "Spotify")
+                             ], inEffectPID: 31),
+                         "the card of the player in effect is the same card across a pause and a resume")
             suite.expect(NotchDashboardLayout.playerIDs(sources: [noTrack], inEffectPID: 41) == [],
                          "a player that says it is playing with nothing to play has no card")
-            suite.expect(NotchDashboardLayout.playerIDs(sources: [paused, playing], inEffectPID: 31) == [21],
-                         "a paused app that leads the page does not lead it: the playing app's card is the page")
+            suite.expect(NotchDashboardLayout.playerIDs(sources: [paused, playing], inEffectPID: 31) == [31, 21],
+                         "the paused app in effect keeps its place at the head, and the playing app follows")
             suite.expect(NotchDashboardLayout.playerIDs(sources: [paused, playing], inEffectPID: nil) == [21],
                          "with no app in effect, only the playing app is on the page")
-            suite.expect(NotchDashboardLayout.playerIDs(sources: [paused, noTrack], inEffectPID: 31).isEmpty,
-                         "nothing playing leaves no card, and the section asks for no height")
+            suite.expect(NotchDashboardLayout.playerIDs(sources: [paused, noTrack], inEffectPID: 31) == [31],
+                         "the paused app in effect keeps its card, and the player with nothing to play has none")
             // More than one app playing: the one in effect leads, the rest keep
             // the order they were reported in, and the answer is the same every
             // time the same players are reported - never the order of a
@@ -963,20 +972,21 @@ enum NotchDashboardTests {
             let silent = NotchPlaybackSource(pid: 51, bundleIdentifier: "com.apple.Music", isMusicApp: true,
                                              isPlaying: false, hasTrack: false)
             let reported = [netease, safari, spotify, silent]
-            // A card is media being heard. The player in effect leads, and a
+            // A card is media being heard, and the player in effect keeps its
+            // card while it is paused. The player in effect leads, and a
             // browser that is playing is a player like any other; a player
-            // paused with its track still named, and a process with nothing at
-            // all, are not on the page.
+            // paused that is not in effect, and a process with nothing at all,
+            // are not on the page.
             suite.expect(NotchDashboardLayout.playerIDs(sources: reported, inEffectPID: 31) == [31, 21],
                          "the player in effect, then the others that are playing, and no paused session")
             suite.expect(NotchDashboardLayout.playerIDs(sources: reported, inEffectPID: nil) == [31, 21],
                          "with none in effect, every player playing now is on the page")
             suite.expect(NotchDashboardLayout.playerIDs(sources: reported, inEffectPID: 21) == [21, 31],
                          "the card above is the first, and the rest keep their order")
-            suite.expect(NotchDashboardLayout.playerIDs(sources: reported, inEffectPID: 41) == [31, 21],
-                         "a player in effect that has paused leads no card of its own")
-            suite.expect(NotchDashboardLayout.playerIDs(sources: [spotify], inEffectPID: 41).isEmpty,
-                         "a lone paused player leaves the page with no player card")
+            suite.expect(NotchDashboardLayout.playerIDs(sources: reported, inEffectPID: 41) == [41, 31, 21],
+                         "the paused player in effect keeps its own card and leads the page")
+            suite.expect(NotchDashboardLayout.playerIDs(sources: [spotify], inEffectPID: 41) == [41],
+                         "a lone paused player in effect keeps its card, so its pause can be undone")
             // A page of four players is the whole list, and the fifth is not asked.
             let many = reported + [NotchPlaybackSource(pid: 61, bundleIdentifier: "com.apple.podcast",
                                                        isMusicApp: true, isPlaying: true, hasTrack: true)]
