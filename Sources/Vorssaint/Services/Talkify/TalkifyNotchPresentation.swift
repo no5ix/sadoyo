@@ -215,6 +215,8 @@ struct TalkifyHUDView: View {
     /// The actual Notch surface width. The HUD window can grow independently
     /// of the draft overlay's intrinsic layout, so pass the resolved width in.
     var surfaceWidth: CGFloat = 0
+    /// Freeze continuous visual updates while the enclosing Notch retracts.
+    var isDismissing = false
     /// Settings previews deliberately avoid compiling/animating the Metal
     /// shaders used by the live HUD.
     var usesLiveEffects = true
@@ -311,7 +313,8 @@ struct TalkifyHUDView: View {
                     TalkifyNotchEdgeGlowOverlay(
                         palette: palette,
                         level: level,
-                        sessionID: snapshot.sessionID
+                        sessionID: snapshot.sessionID,
+                        isPaused: isDismissing
                     )
                     .frame(height: keepsDraftStage ? (housingHeight + 40 * scale) * (snapshot.liveTranslationEnabled ? 2 : 1) : housingHeight)
                 } else if !usesLiveEffects {
