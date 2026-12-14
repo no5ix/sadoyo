@@ -3687,7 +3687,6 @@ final class NotchService: ObservableObject {
         if let activeSessionID = talkifyPresentationSessionID, activeSessionID != sessionID {
             return false
         }
-        let isReversingDeparture = windowHost?.departsContent == true
         talkifyDisplayOverride = nil
         // A new presentation supersedes any pending post-collapse cleanup.
         talkifyDismissalSessionID = nil
