@@ -10,9 +10,12 @@ import Foundation
 /// `Tests/generate_sources.py` compiles the production functions verbatim into
 /// `Service` below: `acquireTalkifyPresentation`, `updateTalkifyPresentation`,
 /// `updateTalkifyAudioLevel`, `whenTalkifyPresentationSettled`,
-/// `beginTalkifyDeparture`, `finishTalkifyDeparture`, `retireTalkifyPresentation`,
+/// `whenTalkifyPresentationClosed`, `beginTalkifyDeparture`, `finishTalkifyDeparture`,
+/// `retireTalkifyPresentation`,
 /// `releaseTalkifyPresentation`, `finishTalkifyRelocationRevealIfNeeded`, and the
-/// surface's `isTalkifyDeparting`, `talkifySurfaceIsUp`, `usesGlassSurface`.
+/// surface's `isTalkifyDeparting`, `talkifySurfaceIsUp`, `talkifyHUDLayoutWidth`,
+/// `usesGlassSurface`. Dictation's post-close services enter through
+/// `whenTalkifyPresentationClosed`.
 ///
 /// The host double answers as `NotchWindowHost` does: a presentation request
 /// reports the content transition it asked for, an animated change of size
@@ -148,6 +151,8 @@ enum TalkifyNotchPresentationContract {
         var talkifyLifecycle = TalkifyPresentationLifecycle()
         var talkifyDepartingSessionID: UUID?
         var talkifyExpansionActions: [UUID: () -> Void] = [:]
+        var talkifyDepartureActions: [UUID: () -> Void] = [:]
+        var talkifyDepartureSurfaceWidth: CGFloat?
         let talkifyLiveState = TalkifyHUDLiveState()
 
         /// Overridden by the production 'usesGlassSurface' in Service: the
@@ -214,6 +219,10 @@ enum TalkifyNotchPresentationTests {
         hudStaysMountedThroughTheCollapse(suite)
         newSessionSupersedesAPendingCleanup(suite)
         updatesLeaveADepartingHudAlone(suite)
+        deferredServicesRideTheSettledCollapse(suite)
+        servicesWithNoSpringRunAtOnce(suite)
+        takeoverPaysTheDepartingSession(suite)
+        departingHudKeepsItsMeasuredWidth(suite)
         relocationDefersTheRevealAndKeepsTheCompletion(suite)
         openingRunsToTheMeasuredHudSize(suite)
         translationDoublesTheOpeningTarget(suite)
@@ -518,6 +527,101 @@ enum TalkifyNotchPresentationTests {
             suite.expect(service.talkifyPresentation == nil, "the surface is gone at once")
             host.settle()
             suite.expect(!started, "a torn-down session starts no dictation")
+        }
+    }
+
+    /// 12. The session's post-close services - the ducker's restoration and
+    /// its end sound - run on the closing spring's completion, not in the
+    /// turn that asks for the collapse: the closing spring's frames belong
+    /// to the island, as the opening's belong to it before dictation starts.
+    private static func deferredServicesRideTheSettledCollapse(_ suite: TestSuite) {
+        suite.run("post-close services ride the settled collapse") {
+            let service = makeService()
+            let host = service.windowHost!
+            let session = UUID()
+            var restored = false
+
+            _ = service.acquireTalkifyPresentation(sessionID: session)
+            host.settle()
+            _ = service.retireTalkifyPresentation(sessionID: session)
+            service.whenTalkifyPresentationClosed(sessionID: session) { restored = true }
+            suite.expect(!restored, "the closing spring's frames are the island's own")
+            suite.expect(service.talkifyPresentation?.sessionID == session,
+                         "the HUD is mounted while the collapse runs")
+
+            host.settle()
+            suite.expect(restored, "the collapse's completion pays the session")
+            suite.expect(service.talkifyPresentation == nil,
+                         "the HUD left when the spring settled")
+        }
+    }
+
+    /// 13. A session released with no spring to wait for is paid at once:
+    /// no settle will come for it, and none is waited for.
+    private static func servicesWithNoSpringRunAtOnce(_ suite: TestSuite) {
+        suite.run("a release with no spring pays the session at once") {
+            let service = makeService()
+            let session = UUID()
+            var restored = false
+
+            _ = service.acquireTalkifyPresentation(sessionID: session)
+            service.releaseTalkifyPresentation(sessionID: session)
+            service.whenTalkifyPresentationClosed(sessionID: session) { restored = true }
+            suite.expect(restored, "with no collapse to settle, the work is owed in this turn")
+        }
+    }
+
+    /// 14. A new session taking the surface from a departing one runs the
+    /// departing session's owed services at the takeover: the ducked volume
+    /// is restored before the new session can duck the output again.
+    private static func takeoverPaysTheDepartingSession(_ suite: TestSuite) {
+        suite.run("a takeover pays the departing session") {
+            let service = makeService()
+            let host = service.windowHost!
+            let old = UUID()
+            let fresh = UUID()
+            var restored = false
+
+            _ = service.acquireTalkifyPresentation(sessionID: old)
+            host.settle()
+            _ = service.retireTalkifyPresentation(sessionID: old)
+            service.whenTalkifyPresentationClosed(sessionID: old) { restored = true }
+            suite.expect(!restored, "the departing session waits for its spring")
+            suite.expect(service.acquireTalkifyPresentation(sessionID: fresh),
+                         "a new session takes the surface from the departing one")
+            suite.expect(restored, "the takeover pays the departing session's restoration")
+            host.settle()
+            suite.expect(service.talkifyPresentation?.sessionID == fresh,
+                         "the new session's opening stands")
+        }
+    }
+
+    /// 15. The departing HUD keeps the width it was measured at: the shape
+    /// closes to the strip while the surface lays out at the size it opened
+    /// with, so the closing spring runs no transcript re-fit and no glow
+    /// re-layout at the strip's narrow width.
+    private static func departingHudKeepsItsMeasuredWidth(_ suite: TestSuite) {
+        suite.run("the departing HUD keeps its measured width") {
+            let service = makeService()
+            let host = service.windowHost!
+            let session = UUID()
+            let resting = service.geometry.restingSize(showsContent: true)
+
+            _ = service.acquireTalkifyPresentation(sessionID: session)
+            host.settle()
+            let measured = service.talkifyHUDLayoutWidth
+            suite.expect(measured == service.talkifySurfaceSize.width,
+                         "the open HUD lays out at the surface's width")
+
+            _ = service.retireTalkifyPresentation(sessionID: session)
+            suite.expect(host.sizes.last == resting,
+                         "the shape closes to the resting strip's size")
+            suite.expect(service.talkifyHUDLayoutWidth == measured,
+                         "the mounted content keeps the width it opened with")
+
+            host.settle()
+            suite.expect(service.talkifyHUDLayoutWidth == service.surfaceSize.width,
+                         "at the settle the island is the strip's size again")
         }
     }
 }

@@ -2,7 +2,12 @@
 
 ## Status
 
-Accepted
+Accepted, with its closing paragraph superseded by ADR 0028.
+
+The opening rules, the completion-not-duration rule, and the session keying
+stand. Dictation's main-thread restoration - the ducked output volume's
+restoration and its end sound - now rides the closing spring's completion
+under ADR 0028, as the microphone's start rides the opening's.
 
 ## Context
 

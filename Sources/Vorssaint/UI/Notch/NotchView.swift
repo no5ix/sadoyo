@@ -126,7 +126,7 @@ struct NotchView: View {
             // the closing spring.
             TalkifyHUDView(snapshot: talkify, liveState: service.talkifyLiveState,
                           housingHeight: max(service.geometry.stripHeight, service.geometry.safeContentTop),
-                          surfaceWidth: service.surfaceSize.width,
+                          surfaceWidth: service.talkifyHUDLayoutWidth,
                           isDeparting: service.isTalkifyDeparting)
         } else if let options = service.captureControls {
             if service.captureControlsCollapsed, floats {

@@ -1632,6 +1632,7 @@ def main():
           + declaration(notch, "    func updateTalkifyPresentation(")
           + declaration(notch, "    func updateTalkifyAudioLevel(")
           + declaration(notch, "    func whenTalkifyPresentationSettled(")
+          + declaration(notch, "    func whenTalkifyPresentationClosed(")
           + declaration(notch, "    func beginTalkifyDeparture(")
           + declaration(notch, "    private func finishTalkifyDeparture(").replace("private func", "func", 1)
           + declaration(notch, "    func retireTalkifyPresentation(")
@@ -1639,6 +1640,7 @@ def main():
           + declaration(notch, "    private func finishTalkifyRelocationRevealIfNeeded(").replace("private func", "func", 1)
           + declaration(notch, "    var talkifySurfaceIsUp:")
           + declaration(notch, "    var isTalkifyDeparting:")
+          + declaration(notch, "    var talkifyHUDLayoutWidth:")
           + declaration(notch, "    var usesGlassSurface:").replace("    var usesGlassSurface:", "    override var usesGlassSurface:", 1)
           + "}\n}\n")
     metric_view = "Sources/Vorssaint/UI/MenuPanel/MetricDetailView.swift"

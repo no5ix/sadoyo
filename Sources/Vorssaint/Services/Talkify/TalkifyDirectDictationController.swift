@@ -236,7 +236,7 @@ final class TalkifyDirectDictationController {
         case .showFinalizing:
             updatePresentation(phase: .finalizing)
         case .hideHUD:
-            releasePresentation()
+            releasePresentation(closeSound: false)
         case .notifyRecording:
             break
         case .triggerReadAloud:
@@ -563,16 +563,26 @@ final class TalkifyDirectDictationController {
 
     private func endSession(_ sessionID: UUID) {
         guard activeSessionID == sessionID else { return }
-        audioDuckingSession.restore()
-        soundFeedback.play(.finish, enabled: sessionSoundsEnabled, volume: sessionSoundVolume)
-        releasePresentation()
-        clearSession(sessionID)
+        // Read the session's sound settings before clearSession resets them.
+        let soundsEnabled = sessionSoundsEnabled
+        let soundVolume = sessionSoundVolume
+        // The island closes first. The ducker's restoration - a synchronous
+        // CoreAudio write - and the session's end sound are dictation's own
+        // services, and like the microphone's start they ride the island's
+        // animation completion, not a frame of its closing spring.
+        releasePresentation(closeSound: true, soundsEnabled: soundsEnabled, soundVolume: soundVolume)
+        // The deferred completion owns the volume restoration on this path.
+        clearSession(sessionID, restoreAudio: false)
         send(.sessionEnded)
     }
 
-    private func clearSession(_ sessionID: UUID) {
+    /// Clears the session's settings and state. `restoreAudio` keeps the
+    /// ducked output volume's restoration for paths that end with no closing
+    /// animation to ride: `endSession` defers it to the island's completion
+    /// and clears with the flag off.
+    private func clearSession(_ sessionID: UUID, restoreAudio: Bool = true) {
         guard activeSessionID == sessionID else { return }
-        audioDuckingSession.restore()
+        if restoreAudio { audioDuckingSession.restore() }
         promptArrowHotkeys.stop()
         promptArrowHotkeys.onPrevious = nil
         promptArrowHotkeys.onNext = nil
@@ -643,14 +653,25 @@ final class TalkifyDirectDictationController {
     }
 
     /// Phase A of the shutdown, then the island's own close: the dictation's
-    /// work stops first - capture, levels, live translation - and only then
-    /// does the island ask for the collapse a hover leaving asks for, with the
-    /// HUD left mounted while the shape closes around it. Removing the HUD is
-    /// the island's work on that animation's completion, not a timer.
-    private func releasePresentation() {
+    /// work stops first - capture, levels, live translation, off the main
+    /// thread where they are expensive - and only then does the island ask
+    /// for the collapse a hover leaving asks for, with the HUD left mounted
+    /// while the shape closes around it. Removing the HUD is the island's work
+    /// on that animation's completion, not a timer. The session's main-thread
+    /// restoration - the ducked volume, its end sound - is asked of the same
+    /// completion: the closing spring's frames belong to the island, as the
+    /// opening's belong to it before the microphone starts.
+    private func releasePresentation(closeSound: Bool, soundsEnabled: Bool = true,
+                                     soundVolume: Double = 0.5) {
         guard let sessionID = activeSessionID else { return }
         stopDictationProcessing()
         NotchService.shared.retireTalkifyPresentation(sessionID: sessionID)
+        NotchService.shared.whenTalkifyPresentationClosed(sessionID: sessionID) { [weak self] in
+            self?.audioDuckingSession.restore()
+            if closeSound {
+                self?.soundFeedback.play(.finish, enabled: soundsEnabled, volume: soundVolume)
+            }
+        }
     }
 
     /// Stops what the dictation feeds the island's surface: microphone capture

@@ -309,6 +309,12 @@ final class TalkifyTextInsertionService {
     }
 
     let systemWideElement = AXUIElementCreateSystemWide()
+    // A fresh system-wide reference carries the framework's long default
+    // timeout. Bound it like the paste path does: this synchronous query runs
+    // on the main thread in the same turn that asks the island to close, and
+    // an unresponsive accessibility client would stall the app and the
+    // collapse's first frames behind it.
+    AXUIElementSetMessagingTimeout(systemWideElement, 0.35)
     var value: CFTypeRef?
 
     guard AXUIElementCopyAttributeValue(

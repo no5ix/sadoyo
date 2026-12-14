@@ -159,6 +159,17 @@ final class NotchService: ObservableObject {
     /// A dictation start waiting for the opening to settle. Keyed by session,
     /// and dropped the moment that session is no longer the island's.
     private var talkifyExpansionActions: [UUID: () -> Void] = [:]
+    /// The departing session's own services, owed once its closing spring
+    /// settles: the ducked output volume's restoration and the session's end
+    /// sound. Keyed by session, they run at the settle, at an immediate
+    /// release, when a newer session takes the surface from one already
+    /// leaving, and at teardown. None of them rides the spring.
+    private var talkifyDepartureActions: [UUID: () -> Void] = [:]
+    /// The HUD's measured width, taken the moment the island begins to close
+    /// with it mounted. The shape springs to the strip while the content
+    /// keeps the layout it opened with: the closing spring runs no transcript
+    /// re-fit and no glow re-layout at the strip's narrow width.
+    private var talkifyDepartureSurfaceWidth: CGFloat?
 
     @Published private(set) var geometry = NotchGeometry(
         screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 0, cameraWidth: 0)
@@ -1552,6 +1563,20 @@ final class NotchService: ObservableObject {
         return talkifyDepartingSessionID == talkifyPresentation.sessionID
     }
 
+    /// The width the Talkify HUD lays out at. While the island closes with
+    /// the HUD mounted the shape is the strip's, but the content keeps the
+    /// measured width it opened with: it is fading out, and re-laying it at
+    /// the strip's size measures the whole draft again and re-compiles the
+    /// glow at a width it never shows. The window is reserved at the union
+    /// of the transition's bounds, so the frozen layout is drawn, masked by
+    /// the closing silhouette, exactly as the measured one was.
+    var talkifyHUDLayoutWidth: CGFloat {
+        guard isTalkifyDeparting, let width = talkifyDepartureSurfaceWidth else {
+            return surfaceSize.width
+        }
+        return width
+    }
+
     var usesGlassSurface: Bool {
         // The Command Bar keeps the island black, as its drop is: it changes
         // height with every keystroke, and the glass is drawn a frame behind
@@ -2056,6 +2081,12 @@ final class NotchService: ObservableObject {
         talkifyDepartingSessionID = nil
         talkifyLifecycle = TalkifyPresentationLifecycle()
         talkifyExpansionActions.removeAll()
+        talkifyDepartureSurfaceWidth = nil
+        // Teardown leaves no state behind: every session owed its post-close
+        // services is paid in this turn.
+        let owedDepartures = Array(talkifyDepartureActions.values)
+        talkifyDepartureActions.removeAll()
+        owedDepartures.forEach { $0() }
         talkifyLiveState.audioLevel = 0
         screenRefreshWork?.cancel(); screenRefreshWork = nil
         stopAppFullscreenMonitoring()
@@ -3700,6 +3731,13 @@ final class NotchService: ObservableObject {
         // one owns the surface, and the departing one's completions, from here.
         let requestsReveal = talkifyLifecycle.requestExpansion(sessionID: sessionID)
         talkifyExpansionActions.removeAll()
+        // The older session is gone with this takeover; its owed services -
+        // the volume it ducked, its end sound - run now, before this session
+        // may duck the output again.
+        if let departing = talkifyDepartingSessionID,
+           let owed = talkifyDepartureActions.removeValue(forKey: departing) {
+            owed()
+        }
         talkifyDepartingSessionID = nil
         talkifyDisplayOverride = nil
         talkifyPresentationSessionID = sessionID
@@ -3814,11 +3852,30 @@ final class NotchService: ObservableObject {
         }
     }
 
+    /// Dictation's own post-close services: the island's closing spring runs
+    /// them, as its opening spring runs the microphone's start. The ducked
+    /// volume's restoration and the session's end sound asked here land on
+    /// the settle, never on a frame of the spring.
+    ///
+    /// A departing session registers and waits. A session that is not
+    /// departing - released at once by the feature's disablement, an
+    /// application termination, a missing window, a surface that never
+    /// opened - is owed the work now, and gets it in this turn.
+    func whenTalkifyPresentationClosed(sessionID: UUID, _ action: @escaping () -> Void) {
+        guard talkifyDepartingSessionID == sessionID else {
+            action()
+            return
+        }
+        talkifyDepartureActions[sessionID] = action
+    }
+
     /// Asks the island to close for `sessionID` - the same collapse a hover
     /// leaving asks for - keeping the HUD mounted while the shape closes around
-    /// it, and removing it only when that spring settles. Dictation services
-    /// are stopped by the caller first, so nothing of the microphone, the
-    /// analyzer, or the levels rides on the animation.
+    /// it, and removing it only when that spring settles. What dictation feeds
+    /// the surface - capture, the analyzer, the levels, live translation - is
+    /// stopped by the caller first, off the main thread where it is expensive,
+    /// and the main-thread restoration rides the spring's completion through
+    /// `whenTalkifyPresentationClosed`.
     ///
     /// Returns whether the close was asked for. A repeated stop, and a stop of
     /// a session the island no longer presents, ask for nothing.
@@ -3830,14 +3887,22 @@ final class NotchService: ObservableObject {
         // A completion of the opening is stale from here: a session stopped
         // before its island finished opening starts no dictation.
         talkifyExpansionActions.removeAll()
+        // Record the HUD's measured width before the surface flips to the
+        // strip, so the mounted content rides out at the layout it opened
+        // with - no draft re-fit, no glow re-layout on the closing spring.
+        talkifyDepartureSurfaceWidth = surfaceSize.width
         talkifyDepartingSessionID = sessionID
-        talkifyLiveState.audioLevel = 0
-        if let snapshot = talkifyPresentation {
-            // Publish the snapshot unchanged so the HUD hears that the island
-            // is closing and rests its Metal-backed effects for the collapse.
-            talkifyPresentation = snapshot
+        // The departing publish rides the animation-disabling transaction,
+        // as the opening's mutation does: the install turn is one SwiftUI
+        // pass, and the closing spring is not retargeted by a publish.
+        mutatePresentation(transitionContent: .depart) {
+            talkifyLiveState.audioLevel = 0
+            if let snapshot = talkifyPresentation {
+                // Publish the snapshot unchanged so the HUD hears that the island
+                // is closing and rests its Metal-backed effects for the collapse.
+                talkifyPresentation = snapshot
+            }
         }
-        mutatePresentation(transitionContent: .depart) { }
         if let windowHost {
             windowHost.whenSettled { [weak self] in self?.finishTalkifyDeparture(sessionID: sessionID) }
         } else {
@@ -3857,8 +3922,15 @@ final class NotchService: ObservableObject {
         talkifyPresentation = nil
         talkifyLiveState.audioLevel = 0
         talkifyExpansionActions.removeAll()
+        talkifyDepartureSurfaceWidth = nil
         talkifyDisplayOverride = nil
         mutatePresentation(transitionContent: .dismiss) { }
+        // The spring has settled and the strip's content is arriving: this
+        // session's restoration - the ducked volume, its end sound - runs in
+        // this turn, not on a frame of the closing spring.
+        if let owed = talkifyDepartureActions.removeValue(forKey: sessionID) {
+            owed()
+        }
     }
 
     /// The way a Talkify surface leaves: the island's own collapse with the
@@ -3879,6 +3951,7 @@ final class NotchService: ObservableObject {
         guard talkifyPresentationSessionID == sessionID else { return }
         _ = talkifyLifecycle.release(sessionID: sessionID)
         talkifyExpansionActions.removeAll()
+        talkifyDepartureSurfaceWidth = nil
         talkifyRevealAfterRelocationSessionID = nil
         talkifyDepartingSessionID = nil
         talkifyPresentationSessionID = nil
@@ -3897,6 +3970,11 @@ final class NotchService: ObservableObject {
                       self.talkifyDisplayOverride == override else { return }
                 self.talkifyDisplayOverride = nil
             }
+        }
+        // A session released with no spring to wait for is owed its services
+        // now: no settle will come for it.
+        if let owed = talkifyDepartureActions.removeValue(forKey: sessionID) {
+            owed()
         }
     }
 

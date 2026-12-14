@@ -60,3 +60,4 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0025. Dictation opens and closes the island like every other presentation
 - 0026. The live draft's words follow the island's width
 - 0027. Dictation runs its services on the island's animation completion
+- 0028. Dictation closes the island first and tidies itself on its completion
