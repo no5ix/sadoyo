@@ -46,6 +46,7 @@ struct TalkifyDictationSessionMachine {
     /// The controller's begin guards (prepared, permissions, secure
     /// field) passed and the target is captured.
     case beginApproved
+    case presentationReady
     case beginRejected
     case recognitionStarted(now: ContinuousClock.Instant)
     /// Recognition failed while starting, finishing, or mid-session.
@@ -107,6 +108,8 @@ struct TalkifyDictationSessionMachine {
       return state == .idle ? [.triggerReadAloud] : []
     case .beginApproved:
       return beginApproved()
+    case .presentationReady:
+      return presentationReady()
     case .beginRejected:
       pendingGesture = nil
       return []
@@ -185,8 +188,14 @@ struct TalkifyDictationSessionMachine {
       .setEscapeCapture(true),
       .showListening(latched: gesture.isLatched),
       .notifyRecording(true),
-      .beginRecognition,
     ]
+  }
+
+  /// Recognition is deliberately held until the shared Notch expansion has
+  /// completed. A cancelled or superseded presentation cannot start the mic.
+  private mutating func presentationReady() -> [Effect] {
+    guard case .starting = state else { return [] }
+    return [.beginRecognition]
   }
 
   private mutating func recognitionStarted(now: ContinuousClock.Instant) -> [Effect] {
