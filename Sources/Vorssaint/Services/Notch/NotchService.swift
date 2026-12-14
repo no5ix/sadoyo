@@ -1552,6 +1552,8 @@ final class NotchService: ObservableObject {
             capturesAudio: captureControls?.selectedTool.capturesAudio == true)
     }
 
+    var isTalkifyDismissing: Bool { talkifyDismissalSessionID != nil }
+
     var surfaceSize: CGSize {
         if fullscreenCompact { return geometry.bareCutout }
         // Keep the Talkify subtree mounted for the entire retract animation,
@@ -3752,7 +3754,10 @@ final class NotchService: ObservableObject {
         talkifyPresentationSessionID = nil
         talkifyDismissalSessionID = sessionID
         talkifyLiveState.audioLevel = 0
-        refreshPresentation(transitionContent: .dismiss)
+        // The Notch shape spring is the only animation during dismissal.
+        // A second content fade/arrival-blur animation competes with it and is
+        // not part of the ordinary hover collapse.
+        refreshPresentation(transitionContent: .none)
 
         let finishDismissal = { [weak self] in
             guard let self,
