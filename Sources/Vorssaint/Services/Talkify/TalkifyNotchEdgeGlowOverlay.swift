@@ -79,9 +79,20 @@ struct TalkifyNotchEdgeGlowOverlay: View {
         .onChange(of: sessionID) { _, _ in
             sessionStartedAt = .now
         }
+        // The collapse re-lays this overlay out at the strip's resting size -
+        // far narrower than the HUD it measured while open - and the shader's
+        // voice-brightened sweep point, compressed into that narrow silhouette,
+        // lands on the closing shape as one bright streak. The glow rides out
+        // faded, not spiked, so the closing spring is the only thing moving.
+        .opacity(isDeparting ? 0 : 1)
+        .animation(isDeparting ? .easeOut(duration: Self.departureFadeDuration) : nil,
+                   value: isDeparting)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+
+    /// The glow's ride-out with the island's closing spring.
+    private static let departureFadeDuration = 0.3
 
     private static func sweepFraction(_ elapsed: TimeInterval) -> Double {
         let phase = ((elapsed / 4.0) + 0.5).truncatingRemainder(dividingBy: 2.0)
