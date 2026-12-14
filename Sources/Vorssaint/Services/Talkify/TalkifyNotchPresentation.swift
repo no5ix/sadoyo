@@ -236,7 +236,9 @@ struct TalkifyHUDView: View {
         let scale = CGFloat(snapshot.hudScale ?? settings.hudScale)
         let showsTranscript = snapshot.hudShowsTranscript ?? settings.hudShowsTranscript
         let voiceVisual = snapshot.voiceVisual ?? settings.voiceVisual
-        let isLivePhase = (snapshot.phase == .listening
+        let isLivePhase = (snapshot.phase == .preparing
+            || snapshot.phase == .listening
+            || snapshot.phase == .collapsing
             || snapshot.phase == .latched
             || snapshot.phase == .transcribing
             || snapshot.phase == .finalizing
@@ -317,7 +319,8 @@ struct TalkifyHUDView: View {
                     TalkifyNotchEdgeGlowOverlay(
                         palette: palette,
                         level: level,
-                        sessionID: snapshot.sessionID
+                        sessionID: snapshot.sessionID,
+                        isPaused: snapshot.phase == .collapsing
                     )
                     .frame(height: keepsDraftStage ? (housingHeight + 40 * scale) * (snapshot.liveTranslationEnabled ? 2 : 1) : housingHeight)
                 } else if !usesLiveEffects {
