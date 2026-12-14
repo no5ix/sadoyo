@@ -3688,10 +3688,16 @@ final class NotchService: ObservableObject {
             return false
         }
         talkifyDisplayOverride = nil
+        // A new dictation can begin while the previous Talkify HUD is still
+        // completing its retained-view cleanup. Transfer ownership of an
+        // expansion that Talkify itself opened instead of losing that fact.
+        let inheritsTalkifyExpansion = talkifyDismissalSessionID != nil
+            && talkifyOpenedNotchForSessionID == talkifyDismissalSessionID
         // A new presentation supersedes any pending post-collapse cleanup.
         talkifyDismissalSessionID = nil
         talkifyPresentationSessionID = sessionID
-        talkifyOpenedNotchForSessionID = expanded ? nil : sessionID
+        talkifyOpenedNotchForSessionID = expanded && inheritsTalkifyExpansion ? sessionID
+            : expanded ? nil : sessionID
         talkifyExpansionCompletion = { completedSessionID in
             guard completedSessionID == sessionID else { return }
             onExpanded()
