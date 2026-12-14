@@ -150,6 +150,15 @@ final class NotchService: ObservableObject {
     /// A display move temporarily orders the island out; replay the first
     /// Talkify expansion after it returns, with the island's standard spring.
     private var talkifyRevealAfterRelocationSessionID: UUID?
+    /// Which session holds the surface, and where its presentation stands:
+    /// opening, open, or closing with the HUD still mounted. The island owns
+    /// the shape animation; this records only what Talkify asked of it.
+    private var talkifyLifecycle = TalkifyPresentationLifecycle()
+    /// The session whose HUD stays mounted while the island's collapse runs.
+    private var talkifyDepartingSessionID: UUID?
+    /// A dictation start waiting for the opening to settle. Keyed by session,
+    /// and dropped the moment that session is no longer the island's.
+    private var talkifyExpansionActions: [UUID: () -> Void] = [:]
 
     @Published private(set) var geometry = NotchGeometry(
         screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 0, cameraWidth: 0)
@@ -1527,12 +1536,28 @@ final class NotchService: ObservableObject {
         return FeatureStrings.notch(language).title
     }
     var contentSize: CGSize { expandedGeometry.contentSize(for: expandedSize) }
+    /// Whether a Talkify surface is the island's own, and not on its way out.
+    /// A departing HUD rides the island's closing shape, and the glass closes
+    /// with the strip as it does for every other presentation.
+    var talkifySurfaceIsUp: Bool {
+        guard let talkifyPresentation else { return false }
+        return talkifyDepartingSessionID != talkifyPresentation.sessionID
+    }
+
+    /// Whether the island is closing with a Talkify HUD mounted: the shape is
+    /// the resting strip's, the content is still the dictation's, and its
+    /// Metal-backed effects rest at a resting frame rate.
+    var isTalkifyDeparting: Bool {
+        guard let talkifyPresentation else { return false }
+        return talkifyDepartingSessionID == talkifyPresentation.sessionID
+    }
+
     var usesGlassSurface: Bool {
         // The Command Bar keeps the island black, as its drop is: it changes
         // height with every keystroke, and the glass is drawn a frame behind
         // the shape, which showed rows outside it for that frame.
         (expanded && !showingCommandBar) || peeking || dragPlaceholder || noticeExpanded
-            || talkifyPresentation != nil
+            || talkifySurfaceIsUp
             || (captureControls != nil && !captureControlsCollapsed)
     }
 
@@ -1555,6 +1580,12 @@ final class NotchService: ObservableObject {
             return geometry.restingSize(showsContent: true)
         }
         if let talkifyPresentation {
+            // The island's collapse is running with the HUD mounted: the shape
+            // closes to the strip - the size a hover's close asks for - while
+            // the content leaves with it.
+            if talkifyDepartingSessionID == talkifyPresentation.sessionID {
+                return geometry.restingSize(showsContent: true)
+            }
             let resting = geometry.restingSize(showsContent: true)
             let housingHeight = max(geometry.stripHeight, geometry.safeContentTop)
             let voiceVisual = talkifyPresentation.voiceVisual ?? .edgeGlowDraft
@@ -2022,6 +2053,9 @@ final class NotchService: ObservableObject {
         talkifyPresentationSessionID = nil
         talkifyDisplayOverride = nil
         talkifyPresentation = nil
+        talkifyDepartingSessionID = nil
+        talkifyLifecycle = TalkifyPresentationLifecycle()
+        talkifyExpansionActions.removeAll()
         talkifyLiveState.audioLevel = 0
         screenRefreshWork?.cancel(); screenRefreshWork = nil
         stopAppFullscreenMonitoring()
@@ -3643,16 +3677,30 @@ final class NotchService: ObservableObject {
         presentedMusic = shown
     }
 
-    /// Acquires the existing Notch surface for one Talkify session.
-    /// No window or panel is created: NotchService remains the sole owner of
-    /// presentation lifecycle, geometry, and display selection.
+    /// Acquires the existing Notch surface for one Talkify session and asks
+    /// the island to open for it - the same reveal a hover asks for. The
+    /// microphone, SpeechAnalyzer, and the level taps are not started here;
+    /// `whenTalkifyPresentationSettled` reports the end of that opening, and
+    /// dictation begins from the completion. No window or panel is created:
+    /// NotchService remains the sole owner of presentation lifecycle,
+    /// geometry, and display selection.
     @discardableResult
     func acquireTalkifyPresentation(sessionID: UUID, on requestedDisplayID: CGDirectDisplayID? = nil) -> Bool {
         guard TalkifyRuntime.canEnable else { return false }
-        if let activeSessionID = talkifyPresentationSessionID, activeSessionID != sessionID {
+        // The surface belongs to one session, except to one already leaving:
+        // a dictation that starts while an older HUD rides out takes it over,
+        // and the departing session's completion cleans up nothing.
+        if let activeSessionID = talkifyPresentationSessionID, activeSessionID != sessionID,
+           talkifyDepartingSessionID != activeSessionID {
             return false
         }
         let isReversingDeparture = windowHost?.departsContent == true
+        // A session already opening keeps the spring it has: asking twice
+        // never restarts it. A session taking the surface from a departing
+        // one owns the surface, and the departing one's completions, from here.
+        let requestsReveal = talkifyLifecycle.requestExpansion(sessionID: sessionID)
+        talkifyExpansionActions.removeAll()
+        talkifyDepartingSessionID = nil
         talkifyDisplayOverride = nil
         talkifyPresentationSessionID = sessionID
         talkifyLiveState.audioLevel = 0
@@ -3674,8 +3722,16 @@ final class NotchService: ObservableObject {
             }
         }
 
-        talkifyPresentation = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
-        refreshPresentation(transitionContent: isReversingDeparture ? .reveal : .none)
+        let snapshot = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
+        // Phase A: the island's own opening, asked for the way a hover asks
+        // for it, with the island's standard reveal. A move to another display
+        // defers the reveal until the relocated frame is committed
+        // (`finishTalkifyRelocationRevealIfNeeded`), the one case the window
+        // server's own commit forces; the spring is the same one.
+        let transition: NotchContentTransition = talkifyRevealAfterRelocationSessionID == sessionID
+            ? .none
+            : (requestsReveal || isReversingDeparture ? .reveal : .none)
+        mutatePresentation(transitionContent: transition) { self.talkifyPresentation = snapshot }
         return true
     }
 
@@ -3684,36 +3740,135 @@ final class NotchService: ObservableObject {
         guard TalkifyAvailability.isSupported,
               talkifyPresentationSessionID == sessionID,
               snapshot.sessionID == sessionID else { return }
+        // A departing HUD is left as it stood: no new words, no glow restart,
+        // no layout of fresh content midway through the closing shape.
+        guard talkifyDepartingSessionID != sessionID else { return }
         talkifyPresentation = snapshot
-        refreshPresentation()
+        // The shape spring running now owns the shape. A content update that
+        // measures new room keeps its size and lets the spring's own settle
+        // apply it (NotchRevealOwnership), so a first transcript line landing
+        // mid-opening never settles the island early or restarts the reveal.
+        refreshPresentation(animated: windowHost?.isAnimatingShape == false)
     }
 
     /// High-frequency audio levels update only the HUD's isolated observable
     /// state, never the published Notch presentation snapshot.
     func updateTalkifyAudioLevel(sessionID: UUID, level: Double) {
         guard talkifyPresentationSessionID == sessionID,
-              talkifyPresentation != nil else { return }
+              talkifyPresentation != nil,
+              talkifyDepartingSessionID != sessionID else { return }
         talkifyLiveState.audioLevel = min(max(level, 0), 1)
     }
 
-    /// Releases only the matching Talkify session. A stale completion cannot
-    /// dismiss a newer session's HUD.
+    /// Runs `action` when the island's opening for `sessionID` has actually
+    /// finished - the completion of the island's own animation, not a guess at
+    /// its duration. The session is re-checked at the settle, so a session that
+    /// stopped, was replaced, or is on its way out starts no dictation. A
+    /// presentation already open runs the action at once; a reveal deferred
+    /// behind a display move is armed by `finishTalkifyRelocationRevealIfNeeded`
+    /// once that spring is installed.
+    func whenTalkifyPresentationSettled(sessionID: UUID, _ action: @escaping () -> Void) {
+        guard talkifyPresentationSessionID == sessionID else { return }
+        if talkifyLifecycle.isExpanded(sessionID) {
+            action()
+            return
+        }
+        guard talkifyLifecycle.isExpanding(sessionID) else { return }
+        if talkifyRevealAfterRelocationSessionID == sessionID {
+            talkifyExpansionActions[sessionID] = action
+            return
+        }
+        let complete: () -> Void = { [weak self] in
+            guard let self, self.talkifyPresentationSessionID == sessionID,
+                  self.talkifyLifecycle.expansionSettled(sessionID: sessionID) else { return }
+            action()
+        }
+        if let windowHost {
+            windowHost.whenSettled(complete)
+        } else {
+            // No window means no shape animation to wait for.
+            complete()
+        }
+    }
+
+    /// Asks the island to close for `sessionID` - the same collapse a hover
+    /// leaving asks for - keeping the HUD mounted while the shape closes around
+    /// it, and removing it only when that spring settles. Dictation services
+    /// are stopped by the caller first, so nothing of the microphone, the
+    /// analyzer, or the levels rides on the animation.
+    ///
+    /// Returns whether the close was asked for. A repeated stop, and a stop of
+    /// a session the island no longer presents, ask for nothing.
+    @discardableResult
+    func beginTalkifyDeparture(sessionID: UUID) -> Bool {
+        guard talkifyPresentationSessionID == sessionID,
+              talkifyPresentation?.sessionID == sessionID,
+              talkifyLifecycle.requestCollapse(sessionID: sessionID) else { return false }
+        // A completion of the opening is stale from here: a session stopped
+        // before its island finished opening starts no dictation.
+        talkifyExpansionActions.removeAll()
+        talkifyDepartingSessionID = sessionID
+        talkifyLiveState.audioLevel = 0
+        if let snapshot = talkifyPresentation {
+            // Publish the snapshot unchanged so the HUD hears that the island
+            // is closing and rests its Metal-backed effects for the collapse.
+            talkifyPresentation = snapshot
+        }
+        mutatePresentation(transitionContent: .depart) { }
+        if let windowHost {
+            windowHost.whenSettled { [weak self] in self?.finishTalkifyDeparture(sessionID: sessionID) }
+        } else {
+            finishTalkifyDeparture(sessionID: sessionID)
+        }
+        return true
+    }
+
+    /// The island's collapse settled: the HUD leaves the view tree, the
+    /// strip's content arrives the way a hover's close brings it, and the
+    /// island gives up the dictation display now that its spring has settled.
+    private func finishTalkifyDeparture(sessionID: UUID) {
+        guard talkifyDepartingSessionID == sessionID,
+              talkifyLifecycle.collapseSettled(sessionID: sessionID) else { return }
+        talkifyDepartingSessionID = nil
+        talkifyPresentationSessionID = nil
+        talkifyPresentation = nil
+        talkifyLiveState.audioLevel = 0
+        talkifyExpansionActions.removeAll()
+        talkifyDisplayOverride = nil
+        mutatePresentation(transitionContent: .dismiss) { }
+    }
+
+    /// The way a Talkify surface leaves: the island's own collapse with the
+    /// HUD mounted, falling back to an immediate teardown where there is no
+    /// shape to animate. Returns whether the island ran the collapse.
+    @discardableResult
+    func retireTalkifyPresentation(sessionID: UUID) -> Bool {
+        if beginTalkifyDeparture(sessionID: sessionID) { return true }
+        releaseTalkifyPresentation(sessionID: sessionID)
+        return false
+    }
+
+    /// Releases only the matching Talkify session at once, with no collapse to
+    /// wait for: the feature is disabled, the application is terminating, or
+    /// the surface never opened. A stale completion cannot dismiss a newer
+    /// session's HUD.
     func releaseTalkifyPresentation(sessionID: UUID) {
         guard talkifyPresentationSessionID == sessionID else { return }
-        if talkifyRevealAfterRelocationSessionID == sessionID { talkifyRevealAfterRelocationSessionID = nil }
+        _ = talkifyLifecycle.release(sessionID: sessionID)
+        talkifyExpansionActions.removeAll()
+        talkifyRevealAfterRelocationSessionID = nil
+        talkifyDepartingSessionID = nil
         talkifyPresentationSessionID = nil
         talkifyPresentation = nil
         talkifyLiveState.audioLevel = 0
         // Close like every other presentation: the shape springs back to the
         // strip while the resting content fades in, and the HUD leaves the
-        // view tree with this refresh. The coordinated departure kept the
-        // Metal-backed glow mounted and removed it exactly at the frame the
-        // shape animation settled, which hitched the collapse there.
-        refreshPresentation(transitionContent: .dismiss)
+        // view tree with this refresh.
+        mutatePresentation(transitionContent: .dismiss) { }
         if let override = talkifyDisplayOverride {
             // The island gives up the dictation display once its closing
-            // spring has settled, as it did when the departure completed; a
-            // later refresh moves it back, ordered out so no pixels slide.
+            // spring has settled; a later refresh moves it back, ordered out
+            // so no pixels slide.
             windowHost?.whenSettled { [weak self] in
                 guard let self, self.talkifyPresentationSessionID == nil,
                       self.talkifyDisplayOverride == override else { return }
@@ -3721,6 +3876,7 @@ final class NotchService: ObservableObject {
             }
         }
     }
+
 
     func refreshPresentation(animated: Bool = true, transitionContent: NotchContentTransition = .none,
                               forceReveal: Bool = false) {
@@ -4165,6 +4321,17 @@ final class NotchService: ObservableObject {
         // carried, or a neutral refresh yields to it, so the spring runs its
         // course instead of restarting or settling early.
         refreshPresentation(transitionContent: .reveal)
+        // The reveal is installed on the destination display: a dictation
+        // start that asked to wait for the opening is armed here, and waits
+        // on this spring's own settle, as it does on a display already
+        // measured.
+        if let action = talkifyExpansionActions.removeValue(forKey: sessionID) {
+            windowHost?.whenSettled { [weak self] in
+                guard let self, self.talkifyPresentationSessionID == sessionID,
+                      self.talkifyLifecycle.expansionSettled(sessionID: sessionID) else { return }
+                action()
+            }
+        }
     }
 
     private func cancelRelocation() {

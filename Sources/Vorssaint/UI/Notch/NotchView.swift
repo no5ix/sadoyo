@@ -121,9 +121,13 @@ struct NotchView: View {
         if service.fullscreenCompact {
             Color.clear.accessibilityHidden(true)
         } else if let talkify = service.talkifyPresentation {
+            // The HUD is the island's content while the island owns the shape.
+            // During a departure it stays mounted, at rest, and rides out with
+            // the closing spring.
             TalkifyHUDView(snapshot: talkify, liveState: service.talkifyLiveState,
                           housingHeight: max(service.geometry.stripHeight, service.geometry.safeContentTop),
-                          surfaceWidth: service.surfaceSize.width)
+                          surfaceWidth: service.surfaceSize.width,
+                          isDeparting: service.isTalkifyDeparting)
         } else if let options = service.captureControls {
             if service.captureControlsCollapsed, floats {
                 NotchCapsuleCaptureStrip(symbol: options.selectedTool.systemImageName, geometry: service.geometry,

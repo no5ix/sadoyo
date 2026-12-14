@@ -108,7 +108,7 @@ final class TalkifyDragWatcher {
     private func hideTarget() {
         guard let sessionID = presentationSessionID else { return }
         presentationSessionID = nil
-        NotchService.shared.releaseTalkifyPresentation(sessionID: sessionID)
+        NotchService.shared.retireTalkifyPresentation(sessionID: sessionID)
     }
 
     private func reset() {

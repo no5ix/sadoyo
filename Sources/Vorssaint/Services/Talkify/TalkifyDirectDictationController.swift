@@ -212,7 +212,7 @@ final class TalkifyDirectDictationController {
         case .checkAndBegin:
             checkAndBegin()
         case .beginRecognition:
-            beginRecognition()
+            beginRecognitionWhenExpanded()
         case let .finishRecognition(speakingDuration):
             finishRecognition(speakingDuration: speakingDuration)
         case .cancelRecognition:
@@ -308,6 +308,32 @@ final class TalkifyDirectDictationController {
         committedText = ""
         volatileText = ""
         send(.beginApproved)
+    }
+
+    /// Phase B of the startup: the island's opening owns this timing. The
+    /// microphone, the SpeechAnalyzer, and the level taps start only when that
+    /// animation has actually settled, so none of dictation's expensive setup
+    /// rides on the spring. The completion is the island's own animation
+    /// report, not a guess at its duration.
+    private func beginRecognitionWhenExpanded() {
+        guard let sessionID = activeSessionID else {
+            send(.recognitionFailed(wasCancelled: true))
+            return
+        }
+        NotchService.shared.whenTalkifyPresentationSettled(sessionID: sessionID) { [weak self] in
+            guard let self, self.activeSessionID == sessionID else { return }
+            // The session may have stopped, been replaced, or been cancelled
+            // while the island opened. A session that finished the gesture
+            // during the opening (a quick tap) still starts, because the
+            // reducer's finish-queued-while-starting rule delivers its text
+            // once recognition reports in; a cancelling session starts nothing.
+            switch self.machine.state {
+            case .starting, .finishing:
+                self.beginRecognition()
+            case .idle, .recording, .cancelling:
+                break
+            }
+        }
     }
 
     private func beginRecognition() {
@@ -616,9 +642,33 @@ final class TalkifyDirectDictationController {
         NotchService.shared.updateTalkifyPresentation(sessionID: sessionID, snapshot: snapshot)
     }
 
+    /// Phase A of the shutdown, then the island's own close: the dictation's
+    /// work stops first - capture, levels, live translation - and only then
+    /// does the island ask for the collapse a hover leaving asks for, with the
+    /// HUD left mounted while the shape closes around it. Removing the HUD is
+    /// the island's work on that animation's completion, not a timer.
     private func releasePresentation() {
         guard let sessionID = activeSessionID else { return }
-        NotchService.shared.releaseTalkifyPresentation(sessionID: sessionID)
+        stopDictationProcessing()
+        NotchService.shared.retireTalkifyPresentation(sessionID: sessionID)
+    }
+
+    /// Stops what the dictation feeds the island's surface: microphone capture
+    /// and its level taps, and the live translation. Recognition's own finish
+    /// or cancel keeps its task, off the main actor, and nothing it publishes
+    /// afterwards reaches the surface: the departing HUD refuses updates, and
+    /// a level of a session the island no longer presents is dropped.
+    private func stopDictationProcessing() {
+        liveTranslationTask?.cancel()
+        liveTranslationTask = nil
+        liveTranslationGeneration += 1
+        pendingLiveTranslationText = ""
+        stopNoSpeechTimer()
+        // AVAudioEngine's stop is off the main actor: the collapse animation
+        // gets the main thread and the render server to itself.
+        Task { [speechService] in
+            await speechService.stopCapture()
+        }
     }
 
     private func cycleShapingPrompt(direction: Int) {

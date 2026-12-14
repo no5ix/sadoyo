@@ -2,7 +2,13 @@
 
 ## Status
 
-Accepted
+Accepted, with its collapse rule superseded by ADR 0027.
+
+The island's standard opening, the deferred reveal after a display move, and
+the rule that a running shape animation owns the shape all stand. ADR 0027
+replaces dictation's closing-by-dismiss with a coordinated departure that
+keeps the HUD mounted while the shape closes, and moves dictation's own
+services onto the animation's completion.
 
 ## Context
 

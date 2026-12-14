@@ -82,6 +82,9 @@ enum NotchMusicVisibilityTests {
             var showsDraftWhileListening: Bool { true }
         }
         struct TalkifyHUDSnapshot {
+            /// The presentation's identity: the island closes with a departing
+            /// session's HUD mounted, and the strip's measure follows that.
+            var sessionID: UUID?
             var phase: TalkifyHUDPhase = .listening
             var voiceVisual: TalkifyVoiceVisual?
             var hudScale: Double?
@@ -90,6 +93,8 @@ enum NotchMusicVisibilityTests {
         }
         var talkifyPresentation: TalkifyHUDSnapshot?
         var talkifyRevealAfterRelocationSessionID: UUID?
+        /// The session whose HUD rides the island's closing shape.
+        var talkifyDepartingSessionID: UUID?
         /// The display the island stands on, the display whose window draws the
         /// open page, and the geometry that page is measured for. This contract has
         /// one window, so the page is drawn by the island's own, at its own measure;

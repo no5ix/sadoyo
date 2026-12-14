@@ -274,6 +274,15 @@ actor TalkifySpeechRecognitionService {
     }
   }
 
+  /// Stops the microphone and its level taps without touching the analyzer's
+  /// result path. The island's collapse asks capture to stop before the shape
+  /// starts moving, while the recognition's own finish or cancel completes on
+  /// its own task. `TalkifyMicrophoneInput.stop` is idempotent, so the finish
+  /// and cancel paths that stop it again are unaffected.
+  func stopCapture() {
+    activeSession?.input.stop()
+  }
+
   func finish() async throws -> String {
     guard let session = activeSession else {
       throw RecognitionError.noActiveSession

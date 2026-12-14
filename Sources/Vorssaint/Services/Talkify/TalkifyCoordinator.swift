@@ -144,6 +144,12 @@ final class TalkifyCoordinator: ObservableObject {
         }
         guard generation == lifecycleGeneration else { return }
 
+        // Move first-use Metal shader compilation off the first dictation's
+        // frames. The island's opening, and the glow that rides it, then start
+        // with the shaders compiled; the overlay's own warm-up stays as the
+        // path for a re-enabled feature.
+        TalkifyMetalShaderWarmUp.start()
+
         let service = TalkifySpeechRecognitionService()
         await service.setDownloadHandler { [weak self] download in
             Task { @MainActor [weak self] in

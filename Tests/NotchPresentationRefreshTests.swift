@@ -191,6 +191,10 @@ enum NotchPresentationRefreshContract {
         /// is glass. This contract does not size it, only notes that it is up.
         struct TalkifyHUDSnapshot {}
         var talkifyPresentation: TalkifyHUDSnapshot?
+        /// A dictation HUD is the island's own surface, and the glass belongs
+        /// to it, until the island is closing with it mounted. This contract
+        /// does not run a departure, so an open HUD is up and glass.
+        var talkifySurfaceIsUp: Bool { talkifyPresentation != nil }
         let objectWillChange = ObservableObjectPublisher()
         var running = true, suspended = false
         var mode = NotchTimerMode.timer

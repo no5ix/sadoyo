@@ -199,6 +199,6 @@ final class TalkifyTranscriptOffer {
         timer = nil
         guard let sessionID else { return }
         self.sessionID = nil
-        NotchService.shared.releaseTalkifyPresentation(sessionID: sessionID)
+        NotchService.shared.retireTalkifyPresentation(sessionID: sessionID)
     }
 }

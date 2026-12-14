@@ -24,7 +24,7 @@ final class TalkifyHUDPresenter {
         dismissalTask = nil
         guard let sessionID = messageSessionID else { return }
         messageSessionID = nil
-        NotchService.shared.releaseTalkifyPresentation(sessionID: sessionID)
+        NotchService.shared.retireTalkifyPresentation(sessionID: sessionID)
     }
 
     private func show(message: String, persistent: Bool) {

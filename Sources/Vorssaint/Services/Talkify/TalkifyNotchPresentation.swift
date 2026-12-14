@@ -218,6 +218,10 @@ struct TalkifyHUDView: View {
     /// Settings previews deliberately avoid compiling/animating the Metal
     /// shaders used by the live HUD.
     var usesLiveEffects = true
+    /// The island is closing with this HUD mounted: the HUD stays as it stood,
+    /// and its Metal-backed effects pause at the same view identity so the
+    /// closing spring runs alone.
+    var isDeparting = false
 
     @ObservedObject private var settings = TalkifySettings.shared
 
@@ -311,7 +315,8 @@ struct TalkifyHUDView: View {
                     TalkifyNotchEdgeGlowOverlay(
                         palette: palette,
                         level: level,
-                        sessionID: snapshot.sessionID
+                        sessionID: snapshot.sessionID,
+                        isDeparting: isDeparting
                     )
                     .frame(height: keepsDraftStage ? (housingHeight + 40 * scale) * (snapshot.liveTranslationEnabled ? 2 : 1) : housingHeight)
                 } else if !usesLiveEffects {

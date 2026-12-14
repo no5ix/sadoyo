@@ -1624,6 +1624,23 @@ def main():
           + declaration(canvas, "    func setMouseEventsIgnored(")
           + declaration(canvas, "    private func restoreFromMissionControl(").replace("private func", "func", 1)
           + "}\n")
+    # Talkify's presentation API on the island: the production requests, the
+    # island's completion, and the session bookkeeping, against a window double.
+    write("TalkifyNotchPresentation.swift", "import AppKit\nimport Foundation\nimport Combine\n"
+          + "extension TalkifyNotchPresentationContract {\nfinal class Service: State {\n"
+          + declaration(notch, "    func acquireTalkifyPresentation(")
+          + declaration(notch, "    func updateTalkifyPresentation(")
+          + declaration(notch, "    func updateTalkifyAudioLevel(")
+          + declaration(notch, "    func whenTalkifyPresentationSettled(")
+          + declaration(notch, "    func beginTalkifyDeparture(")
+          + declaration(notch, "    private func finishTalkifyDeparture(").replace("private func", "func", 1)
+          + declaration(notch, "    func retireTalkifyPresentation(")
+          + declaration(notch, "    func releaseTalkifyPresentation(")
+          + declaration(notch, "    private func finishTalkifyRelocationRevealIfNeeded(").replace("private func", "func", 1)
+          + declaration(notch, "    var talkifySurfaceIsUp:")
+          + declaration(notch, "    var isTalkifyDeparting:")
+          + declaration(notch, "    var usesGlassSurface:").replace("    var usesGlassSurface:", "    override var usesGlassSurface:", 1)
+          + "}\n}\n")
     metric_view = "Sources/Vorssaint/UI/MenuPanel/MetricDetailView.swift"
     renderer = "Sources/Vorssaint/App/MenuBarRenderer.swift"
     # Keep the battery branch and its real drawing path intact; unrelated

@@ -103,6 +103,13 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     /// Whether leaving content is fading out with the shape rather than hidden at once.
     var departsContent: Bool { canvas.departsContent }
 
+    /// Whether a shape animation owns the island's geometry right now. A
+    /// presentation asking for a neutral refresh while one runs keeps its
+    /// measured size and lets the spring's own settle apply it
+    /// (NotchRevealOwnership); asking for an animated one mid-spring
+    /// retargets the spring, which is the hitch every caller avoids.
+    var isAnimatingShape: Bool { isAnimating }
+
     /// The view has swapped out the departed content; the next one fades in.
     func finishDeparture() { canvas.finishDeparture() }
 

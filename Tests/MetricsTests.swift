@@ -230,6 +230,8 @@ struct MetricsTests {
                 TalkifyDictationSessionMachineTests.run(suite)
                 TalkifyAudioDuckingTests.run(suite)
                 TalkifyLiveDraftWidthTests.run(suite)
+                TalkifyPresentationLifecycleTests.run(suite)
+                TalkifyNotchPresentationTests.run(suite)
             }),
             ("vim-keyboard", {
                 VimKeyboardFeatureTests.run(suite)

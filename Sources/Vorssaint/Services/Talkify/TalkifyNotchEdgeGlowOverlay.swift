@@ -9,12 +9,17 @@ struct TalkifyNotchEdgeGlowOverlay: View {
     let palette: TalkifyHUDPalette
     let level: Double
     let sessionID: UUID
+    /// The island is closing with this HUD mounted. The glow keeps the layer
+    /// it compiled - no Metal teardown mid-animation, no second shader pass
+    /// for the closing spring's frames - and its timeline pauses, so the shape
+    /// animation owns the frame budget while the last frame rides out with it.
+    var isDeparting = false
 
     @State private var sessionStartedAt = Date.now
 
     var body: some View {
         GeometryReader { proxy in
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isDeparting)) { timeline in
                 let size = proxy.size
                 let elapsed = max(0, timeline.date.timeIntervalSince(sessionStartedAt))
                 let progress = min(elapsed / 0.4, 1)

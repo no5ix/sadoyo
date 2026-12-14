@@ -604,6 +604,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Talkify/TalkifyAudioDucker.swift
         Sources/Vorssaint/Services/Talkify/TalkifySoundSet.swift
         Sources/Vorssaint/Services/Talkify/DictationSessionMachine.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyPresentationLifecycle.swift
         Sources/Vorssaint/Services/Talkify/TalkifyDropZone.swift
         Sources/Vorssaint/Services/Talkify/TalkifyTranscriptDestination.swift
         Sources/Vorssaint/Services/Talkify/TalkifyStagedTranscript.swift
