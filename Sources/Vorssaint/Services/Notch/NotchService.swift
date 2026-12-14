@@ -154,6 +154,11 @@ final class NotchService: ObservableObject {
     /// the Notch host to animate its expansion. This mirrors Talkify's original
     /// HUDStage, which commits its parked frame before changing isRevealed.
     private var talkifyRevealPreparationSessionID: UUID?
+    /// The session that asked Talkify to open the otherwise-collapsed Notch.
+    /// Sessions that begin over an already-open Notch leave its state untouched.
+    private var talkifyOpenedNotchForSessionID: UUID?
+    /// Fired only after the shared Notch expansion has actually settled.
+    private var talkifyExpansionCompletion: ((UUID) -> Void)?
     /// Keep the Talkify subtree mounted while the shared Notch spring retracts.
     /// The snapshot is cleared only after the host settles and a short compositing
     /// grace period passes, so Metal-backed visuals are not destroyed mid-spring.
@@ -1558,7 +1563,15 @@ final class NotchService: ObservableObject {
         if fullscreenCompact { return geometry.bareCutout }
         // Keep the Talkify subtree mounted for the entire retract animation,
         // but let the shared Notch host animate to its normal resting size.
-        if talkifyDismissalSessionID != nil {
+        if let dismissingSessionID = talkifyDismissalSessionID {
+            if talkifyOpenedNotchForSessionID == dismissingSessionID {
+                return geometry.restingSize(showsContent: true)
+            }
+            // Talkify did not open this island; return to the page that was
+            // already open rather than collapsing a surface it did not own.
+            if expanded, presentsExpansion(on: displayID) {
+                return showingCommandBar ? commandBarSurfaceSize : expandedSize
+            }
             return geometry.restingSize(showsContent: true)
         }
         // During a Talkify display move, keep the destination window collapsed
@@ -2292,7 +2305,7 @@ final class NotchService: ObservableObject {
         if closesCommandBar { commandBarDidClose() }
     }
 
-    func collapse() {
+    func collapse(transitionContent requestedTransition: NotchContentTransition? = nil) {
         guard captureControls == nil, !heldDrag else { return }
         let closeCapture = detachCaptureIfClosingOnCollapse()
         let closesCommandBar = showingCommandBar
@@ -2307,7 +2320,8 @@ final class NotchService: ObservableObject {
         // and the pointer's moves are asked for no more.
         syncPointerWatching()
         if noticeExpanded { noticeWork?.cancel(); noticeWork = nil }
-        mutatePresentation(transitionContent: expanded || peeking || noticeExpanded ? .dismiss : .none) {
+        let transition = requestedTransition ?? (expanded || peeking || noticeExpanded ? .dismiss : .none)
+        mutatePresentation(transitionContent: transition) {
             if noticeExpanded { notice = nil; noticeExpanded = false }
             expanded = false
             // No display carries the page: every window of the island goes back
@@ -3664,7 +3678,11 @@ final class NotchService: ObservableObject {
     /// No window or panel is created: NotchService remains the sole owner of
     /// presentation lifecycle, geometry, and display selection.
     @discardableResult
-    func acquireTalkifyPresentation(sessionID: UUID, on requestedDisplayID: CGDirectDisplayID? = nil) -> Bool {
+    func acquireTalkifyPresentation(
+        sessionID: UUID,
+        on requestedDisplayID: CGDirectDisplayID? = nil,
+        onExpanded: @escaping () -> Void = {}
+    ) -> Bool {
         guard TalkifyRuntime.canEnable else { return false }
         if let activeSessionID = talkifyPresentationSessionID, activeSessionID != sessionID {
             return false
@@ -3674,6 +3692,11 @@ final class NotchService: ObservableObject {
         // A new presentation supersedes any pending post-collapse cleanup.
         talkifyDismissalSessionID = nil
         talkifyPresentationSessionID = sessionID
+        talkifyOpenedNotchForSessionID = expanded ? nil : sessionID
+        talkifyExpansionCompletion = { completedSessionID in
+            guard completedSessionID == sessionID else { return }
+            onExpanded()
+        }
         talkifyLiveState.audioLevel = 0
 
         // Dictation belongs to the display containing the focused target, not
@@ -3715,12 +3738,40 @@ final class NotchService: ObservableObject {
                       self.talkifyRevealPreparationSessionID == sessionID else { return }
                 self.windowHost?.commitPresentationFrame()
                 self.talkifyRevealPreparationSessionID = nil
-                self.refreshPresentation(transitionContent: isReversingDeparture ? .reveal : .none)
+                self.presentTalkifyExpansion(sessionID: sessionID)
             }
-        } else {
-            refreshPresentation(transitionContent: isReversingDeparture ? .reveal : .none)
+        } else if talkifyRevealAfterRelocationSessionID != sessionID {
+            presentTalkifyExpansion(sessionID: sessionID)
         }
         return true
+    }
+
+    /// Enter through the same open() path used by hover. The window host owns
+    /// the one shape animation; microphone and Speech startup wait for its settle.
+    private func presentTalkifyExpansion(sessionID: UUID) {
+        guard talkifyPresentationSessionID == sessionID,
+              talkifyPresentation?.sessionID == sessionID else { return }
+
+        if !expanded || !presentsExpansion(on: displayID) {
+            talkifyOpenedNotchForSessionID = sessionID
+            open(takeFocus: false, feedback: false, wholeDashboard: true, on: displayID)
+        } else {
+            refreshPresentation()
+        }
+
+        let didExpand: () -> Void = { [weak self] in
+            guard let self,
+                  self.talkifyPresentationSessionID == sessionID,
+                  self.talkifyPresentation?.sessionID == sessionID else { return }
+            let completion = self.talkifyExpansionCompletion
+            self.talkifyExpansionCompletion = nil
+            completion?(sessionID)
+        }
+        if let windowHost {
+            windowHost.whenSettled(didExpand)
+        } else {
+            DispatchQueue.main.async(execute: didExpand)
+        }
     }
 
     /// Updates the active Talkify presentation only when both identities match.
@@ -3753,11 +3804,15 @@ final class NotchService: ObservableObject {
         // mounted inside the shrinking Notch surface.
         talkifyPresentationSessionID = nil
         talkifyDismissalSessionID = sessionID
+        talkifyExpansionCompletion = nil
         talkifyLiveState.audioLevel = 0
-        // The Notch shape spring is the only animation during dismissal.
-        // A second content fade/arrival-blur animation competes with it and is
-        // not part of the ordinary hover collapse.
-        refreshPresentation(transitionContent: .none)
+        // Use the ordinary hover-exit collapse when this session opened the
+        // island. Otherwise restore the page that was already open beforehand.
+        if talkifyOpenedNotchForSessionID == sessionID {
+            collapse(transitionContent: .none)
+        } else {
+            refreshPresentation(transitionContent: .none)
+        }
 
         let finishDismissal = { [weak self] in
             guard let self,
@@ -3773,6 +3828,7 @@ final class NotchService: ObservableObject {
                       self.talkifyPresentationSessionID == nil else { return }
                 self.talkifyPresentation = nil
                 self.talkifyDismissalSessionID = nil
+                self.talkifyOpenedNotchForSessionID = nil
                 if self.talkifyDisplayOverride != nil {
                     // Return to the display of record only after the retained
                     // HUD is gone, so it cannot be moved during its tail frame.
@@ -4236,7 +4292,7 @@ final class NotchService: ObservableObject {
         // carrying it lands mid-spring; on this path the running spring is
         // carried, or a neutral refresh yields to it, so the spring runs its
         // course instead of restarting or settling early.
-        refreshPresentation(transitionContent: .reveal)
+        presentTalkifyExpansion(sessionID: sessionID)
     }
 
     private func cancelRelocation() {
