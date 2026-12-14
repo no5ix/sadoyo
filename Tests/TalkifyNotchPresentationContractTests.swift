@@ -19,7 +19,10 @@ import Foundation
 /// starts the island's shape spring, and `whenSettled` runs its actions when
 /// that spring finishes at `settle()`. The contract's `surfaceSize` follows the
 /// production rule for the dictation surface - a departing HUD closes with the
-/// resting strip - and reads the production `isTalkifyDeparting` to do it.
+/// resting strip - and reads the production `isTalkifyDeparting` to do it, and
+/// scales with the snapshot's HUD scale and live translation row the way the
+/// production rule measures them. The `TalkifySettings` double supplies the
+/// appearance the production acquisition captures into the first snapshot.
 ///
 /// Nothing here animates: what is under test is which request the island is
 /// asked for, and when the dictation's own work is allowed to run.
@@ -28,9 +31,41 @@ enum TalkifyNotchPresentationContract {
     enum TalkifyHUDPhase: Equatable {
         case listening, latched, transcribing, finalizing, shaping, message, transcriptReady
     }
+    // The appearance styles the production acquisition reads from settings.
+    enum TalkifyVoiceVisualStyle: Equatable { case waveform, edgeGlow, edgeGlowDraft, compact, flyingGhost }
+    enum TalkifyWaveformStyle: Equatable { case chartLine }
+    enum TalkifyLongDraftStyle: Equatable { case growDown }
+    enum TalkifyHUDPalette: Equatable { case intelligence }
+    enum TalkifyRevealStyle: Equatable { case slide }
+
     struct TalkifyHUDSnapshot: Equatable {
         var sessionID: UUID
         var phase: TalkifyHUDPhase = .listening
+        var voiceVisual: TalkifyVoiceVisualStyle?
+        var waveformStyle: TalkifyWaveformStyle?
+        var longDraftStyle: TalkifyLongDraftStyle?
+        var hudPalette: TalkifyHUDPalette?
+        var hudShowsTranscript: Bool?
+        var hudScale: Double?
+        var flyingGhostShowsDraft: Bool?
+        var liveTranslationEnabled = false
+        var hudClearsMenuBar: Bool?
+        var revealStyle: TalkifyRevealStyle?
+    }
+    /// The preferences the island reads when it lends its surface: the
+    /// production acquisition captures this appearance into the first snapshot.
+    final class TalkifySettings {
+        static let shared = TalkifySettings()
+        var voiceVisual: TalkifyVoiceVisualStyle = .edgeGlowDraft
+        var waveformStyle: TalkifyWaveformStyle = .chartLine
+        var longDraftStyle: TalkifyLongDraftStyle = .growDown
+        var hudPalette: TalkifyHUDPalette = .intelligence
+        var hudShowsTranscript = true
+        var hudScale = 1.0
+        var flyingGhostShowsDraft = true
+        var liveTranscriptTranslationTargetLanguageIdentifier: String?
+        var hudClearsMenuBar = false
+        var revealStyle: TalkifyRevealStyle = .slide
     }
     final class TalkifyHUDLiveState {
         var audioLevel = 0.0
@@ -134,7 +169,13 @@ enum TalkifyNotchPresentationContract {
                 if talkifyDepartingSessionID == talkifyPresentation.sessionID {
                     return geometry.restingSize(showsContent: true)
                 }
-                return talkifySurfaceSize
+                // The production surface follows the HUD's measured size: the
+                // width scales with the HUD scale, and the live translation
+                // row doubles both directions.
+                let scale = talkifyPresentation.hudScale ?? 1
+                let translation: CGFloat = talkifyPresentation.liveTranslationEnabled ? 2 : 1
+                return CGSize(width: talkifySurfaceSize.width * scale * translation,
+                              height: talkifySurfaceSize.height * translation)
             }
             return geometry.restingSize(showsContent: true)
         }
@@ -174,6 +215,8 @@ enum TalkifyNotchPresentationTests {
         newSessionSupersedesAPendingCleanup(suite)
         updatesLeaveADepartingHudAlone(suite)
         relocationDefersTheRevealAndKeepsTheCompletion(suite)
+        openingRunsToTheMeasuredHudSize(suite)
+        translationDoublesTheOpeningTarget(suite)
         teardownNeedsNoAnimation(suite)
     }
 
@@ -392,6 +435,69 @@ enum TalkifyNotchPresentationTests {
 
             host.settle()
             suite.expect(started, "the reveal's completion starts dictation on the new display")
+        }
+    }
+
+    /// 10. The opening spring runs to the HUD's measured size. The first
+    /// content update the controller publishes lands with no size change, so a
+    /// dictation opened at 80% never spends the reveal at the full width and
+    /// jump to 80% when the spring settles.
+    private static func openingRunsToTheMeasuredHudSize(_ suite: TestSuite) {
+        suite.run("the opening runs to the measured 80% HUD size") {
+            let settings = TalkifyNotchPresentationContract.TalkifySettings.shared
+            settings.hudScale = 0.8
+            settings.liveTranscriptTranslationTargetLanguageIdentifier = nil
+            let service = makeService()
+            let host = service.windowHost!
+            let session = UUID()
+
+            _ = service.acquireTalkifyPresentation(sessionID: session)
+            suite.expect(service.talkifyPresentation?.hudScale == 0.8,
+                         "the first snapshot carries the HUD's scale")
+
+            // The controller's first full snapshot, as `showListening` publishes it.
+            var full = service.talkifyPresentation!
+            full.hudScale = settings.hudScale
+            service.updateTalkifyPresentation(sessionID: session, snapshot: full)
+
+            let measured = CGSize(width: 620 * 0.8, height: 132)
+            suite.expect(host.sizes.first == measured,
+                         "the reveal is asked for the scaled HUD, not the full one")
+            suite.expect(host.sizes.first == host.sizes.last,
+                         "the content update lands with no size change: no mid-spring jump")
+
+            settings.hudScale = 1.0
+        }
+    }
+
+    /// 11. With live transcript translation on, the opening measures the
+    /// doubled surface from the first frame, so the translation row never
+    /// retargets a spring that is already running.
+    private static func translationDoublesTheOpeningTarget(_ suite: TestSuite) {
+        suite.run("live translation doubles the opening's target from the first frame") {
+            let settings = TalkifyNotchPresentationContract.TalkifySettings.shared
+            settings.hudScale = 0.8
+            settings.liveTranscriptTranslationTargetLanguageIdentifier = "fr_FR"
+            let service = makeService()
+            let host = service.windowHost!
+            let session = UUID()
+
+            _ = service.acquireTalkifyPresentation(sessionID: session)
+            suite.expect(service.talkifyPresentation?.liveTranslationEnabled == true,
+                         "the first snapshot knows the live translation is on")
+
+            var full = service.talkifyPresentation!
+            full.liveTranslationEnabled = true
+            service.updateTalkifyPresentation(sessionID: session, snapshot: full)
+
+            let measured = CGSize(width: 620 * 0.8 * 2, height: 132 * 2)
+            suite.expect(host.sizes.first == measured,
+                         "the reveal is asked for the doubled translation surface")
+            suite.expect(host.sizes.first == host.sizes.last,
+                         "the translation row lands with no size change")
+
+            settings.hudScale = 1.0
+            settings.liveTranscriptTranslationTargetLanguageIdentifier = nil
         }
     }
 

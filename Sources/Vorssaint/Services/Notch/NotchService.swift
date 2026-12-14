@@ -3722,7 +3722,30 @@ final class NotchService: ObservableObject {
             }
         }
 
-        let snapshot = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
+        var snapshot = TalkifyHUDSnapshot(sessionID: sessionID, phase: .listening)
+        // The reveal's spring runs to the size this snapshot measures, and the
+        // session's first content update only lands on that spring's settle
+        // (NotchRevealOwnership). A bare snapshot - no scale, visual, draft, or
+        // translation state - measures the full 100% HUD: a dictation opened
+        // at 80%, or with live transcript translation on, would spend the whole
+        // opening at that size and then jump to its true size at the settle.
+        // Capture the session-scoped appearance from the same settings the
+        // controller's first snapshot uses, so the opening's first frame
+        // already measures the settled size. Every caller of this lease is
+        // main-actor isolated, as is the settings store.
+        MainActor.assumeIsolated {
+            let appearance = TalkifySettings.shared
+            snapshot.voiceVisual = appearance.voiceVisual
+            snapshot.waveformStyle = appearance.waveformStyle
+            snapshot.longDraftStyle = appearance.longDraftStyle
+            snapshot.hudPalette = appearance.hudPalette
+            snapshot.hudShowsTranscript = appearance.hudShowsTranscript
+            snapshot.hudScale = appearance.hudScale
+            snapshot.flyingGhostShowsDraft = appearance.flyingGhostShowsDraft
+            snapshot.liveTranslationEnabled = appearance.liveTranscriptTranslationTargetLanguageIdentifier != nil
+            snapshot.hudClearsMenuBar = appearance.hudClearsMenuBar
+            snapshot.revealStyle = appearance.revealStyle
+        }
         // Phase A: the island's own opening, asked for the way a hover asks
         // for it, with the island's standard reveal. A move to another display
         // defers the reveal until the relocated frame is committed
