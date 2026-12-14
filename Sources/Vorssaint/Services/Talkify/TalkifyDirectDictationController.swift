@@ -54,6 +54,8 @@ final class TalkifyDirectDictationController {
     private var liveTranslationGeneration = 0
     private var liveTranslationTask: Task<Void, Never>?
     private var startTask: Task<Void, Never>?
+    private var presentationReadySessionID: UUID?
+    private var recognitionStartPending = false
     private var finishTask: Task<Void, Never>?
     private var cancellationTask: Task<Void, Never>?
     private var noSpeechTask: Task<Void, Never>?
@@ -316,6 +318,11 @@ final class TalkifyDirectDictationController {
             return
         }
 
+        guard presentationReadySessionID == sessionID else {
+            recognitionStartPending = true
+            return
+        }
+        recognitionStartPending = false
         let recognitionLocale = sessionLocale ?? locale
         if sessionDucksOtherAudio { audioDuckingSession.duck() }
         startTask = Task { [weak self, speechService] in
@@ -523,6 +530,7 @@ final class TalkifyDirectDictationController {
     }
 
     private func cancelRecognition() {
+        recognitionStartPending = false
         guard let sessionID = activeSessionID else { return }
         cancellationTask?.cancel()
         cancellationTask = Task { [weak self, speechService] in
@@ -574,6 +582,8 @@ final class TalkifyDirectDictationController {
         liveTranslatedText = ""
         startTask = nil
         finishTask = nil
+        presentationReadySessionID = nil
+        recognitionStartPending = false
         cancellationTask = nil
         stopNoSpeechTimer()
     }
@@ -596,7 +606,19 @@ final class TalkifyDirectDictationController {
         snapshot.translatedText = liveTranslatedText
         snapshot.hudClearsMenuBar = settings.hudClearsMenuBar
         snapshot.revealStyle = settings.revealStyle
-        guard NotchService.shared.acquireTalkifyPresentation(sessionID: sessionID, on: target?.displayID) else {
+        snapshot.phase = .preparing
+        guard NotchService.shared.acquireTalkifyPresentation(
+            sessionID: sessionID,
+            on: target?.displayID,
+            onExpanded: { [weak self] readySessionID in
+                guard let self, self.activeSessionID == readySessionID else { return }
+                self.presentationReadySessionID = readySessionID
+                if self.recognitionStartPending {
+                    self.recognitionStartPending = false
+                    self.beginRecognition()
+                }
+            }
+        ) else {
             send(.recognitionFailed(wasCancelled: false))
             return
         }
