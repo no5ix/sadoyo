@@ -632,6 +632,23 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Cleaner/CleanerSupport.swift
         Sources/Vorssaint/Services/Cleaner/CleanerPolicy.swift
         Sources/Vorssaint/Services/Cleaner/CleanerSchedule.swift
+        Sources/Vorssaint/Services/SysdataClear/ScanModel.swift
+        Sources/Vorssaint/Services/SysdataClear/StorageItem.swift
+        Sources/Vorssaint/Services/SysdataClear/DiskSize.swift
+        Sources/Vorssaint/Services/SysdataClear/Shell.swift
+        Sources/Vorssaint/Services/SysdataClear/Reclaimer.swift
+        Sources/Vorssaint/Services/SysdataClear/PowerOffGuard.swift
+        Sources/Vorssaint/Services/SysdataClear/SysdataClearLocalization.swift
+        Sources/Vorssaint/Services/SysdataClear/ProbeRegistry.swift
+        Sources/Vorssaint/Services/SysdataClear/StorageProbe.swift
+        Sources/Vorssaint/Services/SysdataClear/CatchAllProbes.swift
+        Sources/Vorssaint/Services/SysdataClear/DeveloperProbes.swift
+        Sources/Vorssaint/Services/SysdataClear/MediaProbes.swift
+        Sources/Vorssaint/Services/SysdataClear/PackageProbe.swift
+        Sources/Vorssaint/Services/SysdataClear/SystemProbes.swift
+        Sources/Vorssaint/Services/SysdataClear/UserDataProbes.swift
+        Sources/Vorssaint/UI/SysdataClear/MenuView.swift
+        Sources/Vorssaint/UI/SysdataClear/ItemRow.swift
         Sources/Vorssaint/Services/Uninstall/UninstallerSupport.swift
         Sources/Vorssaint/Services/ManagedDownloads/WhatsAppDownloadSupport.swift
         Sources/Vorssaint/Core/SecureInputSupport.swift
@@ -826,6 +843,11 @@ fi
 if [[ -d Resources/Images ]]; then
     mkdir -p "$STAGE/Contents/Resources/Images"
     cp Resources/Images/* "$STAGE/Contents/Resources/Images/"
+fi
+# Sysdata Clear string tables (upstream System Data Unpacked v0.3.7: en + tr).
+if [[ -d Resources/SysdataClear ]]; then
+    mkdir -p "$STAGE/Contents/Resources/SysdataClear"
+    cp -R Resources/SysdataClear/* "$STAGE/Contents/Resources/SysdataClear/"
 fi
 xattr -c -r "$STAGE" 2>/dev/null || true
 
