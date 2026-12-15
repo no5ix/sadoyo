@@ -10,19 +10,32 @@ import FoundationModels
 /// fresh — a rewrite is single-turn, so no transcript should accumulate.
 @available(macOS 26.0, *)
 extension TalkifyPromptShapingService.Client {
+  /// The one sentence Settings shows beside the beta toggle, nil while the
+  /// model can answer. Split out of `.live` so a test can drive every
+  /// availability reason; `.live` only asks the system for its current one.
+  ///
+  /// `.deviceNotEligible` names the Apple Intelligence setup, not the Mac:
+  /// eligible hardware in a configuration without the on-device model was
+  /// being reported as "not available on this Mac", a false diagnosis.
+  static func unavailabilityReason(for availability: SystemLanguageModel.Availability) -> String? {
+    switch availability {
+    case .available:
+      nil
+    case .unavailable(.appleIntelligenceNotEnabled):
+      "Turn on Apple Intelligence in System Settings to use prompt shaping"
+    case .unavailable(.modelNotReady):
+      "Apple Intelligence is still preparing its model"
+    case .unavailable(.deviceNotEligible):
+      "Apple's on-device model is not available in this Apple Intelligence setup"
+    case .unavailable:
+      "Apple Intelligence is not available on this Mac"
+    }
+  }
+
   static var live: Self {
     Self(
       unavailabilityReason: {
-        switch SystemLanguageModel.default.availability {
-        case .available:
-          nil
-        case .unavailable(.appleIntelligenceNotEnabled):
-          "Turn on Apple Intelligence in System Settings to use prompt shaping"
-        case .unavailable(.modelNotReady):
-          "Apple Intelligence is still preparing its model"
-        case .unavailable:
-          "Apple Intelligence is not available on this Mac"
-        }
+        unavailabilityReason(for: SystemLanguageModel.default.availability)
       },
       respond: { instructions, prompt in
         // The framing lives in instructions and the transcript arrives inside

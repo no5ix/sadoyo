@@ -232,6 +232,7 @@ struct MetricsTests {
                 TalkifyLiveDraftWidthTests.run(suite)
                 TalkifyPresentationLifecycleTests.run(suite)
                 TalkifyNotchPresentationTests.run(suite)
+                TalkifyPromptShapingAvailabilityTests.run(suite)
             }),
             ("vim-keyboard", {
                 VimKeyboardFeatureTests.run(suite)

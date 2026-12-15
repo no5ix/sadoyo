@@ -26,6 +26,17 @@ struct TalkifySettingsView: View {
     @State private var soundPreview = TalkifySoundFeedback()
     private let historyStore = TalkifyDictationHistoryStore()
 
+    /// Why Prompt Shaping cannot rewrite right now, shown beside its toggle.
+    /// An Apple Intelligence configuration that does not ship the on-device
+    /// model reports it long before a dictation session proves it, and the
+    /// old fallback path gave the user no way to learn why. Nil while the
+    /// model can answer. Kept off the view's FoundationModels import: the
+    /// live client owns that framework alone.
+    private var shapingUnavailabilityReason: String? {
+        guard TalkifyRuntime.canEnable, #available(macOS 26.0, *) else { return nil }
+        return TalkifyPromptShapingService(client: .live).client.unavailabilityReason()
+    }
+
     private var liveTranscriptTranslationSelection: Binding<String> {
         Binding(
             get: { settings.liveTranscriptTranslationTargetLanguageIdentifier ?? "" },
@@ -451,6 +462,12 @@ struct TalkifySettingsView: View {
             Section("Prompt Shaping") {
                 Toggle("Enable Prompt Shaping", isOn: $settings.promptShapingEnabled)
                     .disabled(!TalkifyRuntime.canEnable || coordinator.isPreparing)
+                if let shapingUnavailabilityReason {
+                    Text(shapingUnavailabilityReason)
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Picker("Prompt", selection: $settings.selectedShapingPromptID) {
                     ForEach(settings.shapingPrompts) { prompt in
                         Text(prompt.name).tag(prompt.id)

@@ -611,6 +611,11 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Talkify/TalkifyInputMonitor.swift
         Sources/Vorssaint/Services/Talkify/TalkifyLiveDraftFitting.swift
         Sources/Vorssaint/Services/Talkify/TalkifyLiveDraftWindow.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyLog.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyDeadlineClock.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyShapingPrompt.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyPromptShapingService.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyPromptShapingClientPlusLive.swift
         Sources/Vorssaint/Services/WindowLayout/WindowLayoutSupport.swift
         Sources/Vorssaint/Services/WindowLayout/WindowStageManagerSupport.swift
         Sources/Vorssaint/Core/WindowStageManagerStrings.swift
