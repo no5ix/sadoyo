@@ -12,10 +12,6 @@ struct AISettingsView: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var engine = AIEngine.shared
     @ObservedObject private var talkify = TalkifySettings.shared
-    // AIEngine.enabled has a private setter, so the switch writes the same
-    // UserDefaults key the engine persists and adopts at launch. The engine
-    // needs a public setter for the switch to steer the live session too.
-    @AppStorage(DefaultsKey.aiEnabled) private var aiEnabled = true
     @State private var typedKey = ""
     @State private var keyIsSet = false
     @State private var editingWebProviderID: String?
@@ -26,9 +22,15 @@ struct AISettingsView: View {
     var body: some View {
         SettingsCard(title: text.cardTitle) {
             SettingsRow(symbol: "sparkles", title: text.enableTitle, caption: text.enableCaption) {
-                Toggle(text.enableTitle, isOn: $aiEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
+                // Bound to the engine itself: the kill-switch must stop live
+                // toolbar, picker and shaping requests now, not at the next
+                // launch. The engine's didSet persists the AppStorage key.
+                Toggle(text.enableTitle, isOn: Binding(
+                    get: { engine.enabled },
+                    set: { engine.enabled = $0 }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
             }
             SettingsMenuRow(symbol: "network", title: text.providerTitle,
                             selection: providerSelection) {

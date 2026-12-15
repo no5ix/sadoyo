@@ -20,8 +20,10 @@ final class AIEngine: ObservableObject {
     static let shared = AIEngine()
 
     /// Global kill-switch. Every client checks `isAllowed` before a request
-    /// and degrades the way it degrades for an unavailable provider.
-    @Published private(set) var enabled: Bool {
+    /// and degrades the way it degrades for an unavailable provider. Settable
+    /// so General's switch steers live sessions, not just the next launch;
+    /// the write lands on the same UserDefaults key AppStorage mirrors.
+    @Published var enabled: Bool {
         didSet {
             guard enabled != oldValue else { return }
             UserDefaults.standard.set(enabled, forKey: DefaultsKey.aiEnabled)
