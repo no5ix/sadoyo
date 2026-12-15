@@ -78,6 +78,12 @@ new bundle checks the identity before acting: Dock click taps, Quit all, the
 junk cleaner, the uninstaller, App Updates, the self-updater (which refuses a
 bundle whose `CFBundleIdentifier` is not the running app's) and
 `build.sh --install`.
+The Uninstaller's Settings page is a two-pane page (`UI/Uninstall/UninstallerView.swift`):
+`UninstallerAppList` owns the installed-app list on the left, and `AppUninstaller`
+still owns the scan, the selection, the results and the removal. The scan and the
+roster read the Spotlight index for what it can answer and run independent steps
+in parallel, keeping the direct reads as fallbacks; see
+[0029](docs/decisions/0029-the-app-roster-and-uninstaller-scan-read-the-spotlight-index-first.md).
 
 ### macOS permissions and signing
 Permissions are tied to bundle identity and signing state. Release and Developer variants have different bundle identifiers and separate TCC grants. Consult `docs/PERMISSIONS.md`, `CONTRIBUTING.md`, and `docs/TROUBLESHOOTING.md` before changing entitlements, prompts, signing, or permission detection.

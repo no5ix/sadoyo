@@ -61,3 +61,4 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0026. The live draft's words follow the island's width
 - 0027. Dictation runs its services on the island's animation completion
 - 0028. Dictation closes the island first and tidies itself on its completion
+- 0029. The app roster and uninstaller scan read the Spotlight index first

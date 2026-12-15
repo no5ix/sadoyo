@@ -113,7 +113,9 @@ enum LocalizationFeatureContractTests {
                    "\(prefix) Quick panel keeps the same name in Settings")
             expectFormat(strings.cutMovedPluralFormat, ["d"], "\(prefix) cut plural format")
             expectFormat(strings.uninstallerSelectedFormat, ["d", "d"], "\(prefix) uninstaller selected format")
-            expectFormat(strings.uninstallerFreedFormat, ["@"], "\(prefix) uninstaller freed format")
+            expectFormat(strings.uninstallerFreedFormat, ["@"], "(prefix) uninstaller freed format")
+            expectFormat(strings.uninstallerFilesSubtitleFormat, ["@"], "\(prefix) uninstaller files subtitle format")
+            expectFormat(strings.uninstallerScanningProgressFormat, ["d", "d"], "\(prefix) uninstaller scan progress format")
             for format in [strings.uninstallerRefusedSystemFormat, strings.uninstallerRefusedSharedFormat,
                            strings.uninstallerRefusedNestedFormat, strings.uninstallerRefusedSelfFormat,
                            strings.uninstallerRefusedLinkFormat, strings.uninstallerRefusedUnidentifiedFormat] {

@@ -1014,7 +1014,7 @@ struct CommandBarView: View {
                     return .handled
                 }
                 .disabled(uninstaller.isRemoving)
-            Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
+            Image(nsImage: item.icon)
                 .resizable()
                 .frame(width: 16, height: 16)
             VStack(alignment: .leading, spacing: 1) {

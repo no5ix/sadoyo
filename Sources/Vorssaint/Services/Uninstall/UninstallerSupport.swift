@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import Combine
+import CoreServices
 import Darwin
 import Foundation
 
@@ -136,7 +138,196 @@ enum UninstallerSupport {
             lock.unlock()
         }
     }
-
+    /// Counts finished scan work for the views to show while a scan runs.
+    /// Scan threads advance the counts; the published numbers catch up on
+    /// the main thread, coalesced so a fast scan never floods the view.
+    final class ScanProgress: ObservableObject {
+        @Published private(set) var completed = 0
+        @Published private(set) var total = 0
+        private let lock = NSLock()
+        private var done = 0
+        private var goal = 0
+        private var flushScheduled = false
+        /// Starts a new step of `total` units, leaving the previous step behind.
+        func begin(total: Int) {
+            lock.lock()
+            goal = total
+            done = 0
+            lock.unlock()
+            DispatchQueue.main.async {
+                self.total = total
+                self.completed = 0
+            }
+        }
+        /// Records `count` units of finished work.
+        func advance(_ count: Int = 1) {
+            lock.lock()
+            done += count
+            let shouldFlush = !flushScheduled
+            flushScheduled = true
+            lock.unlock()
+            guard shouldFlush else { return }
+            DispatchQueue.main.async {
+                self.lock.lock()
+                self.flushScheduled = false
+                let completed = self.done
+                let goal = self.goal
+                self.lock.unlock()
+                self.completed = completed
+                self.total = goal
+            }
+        }
+    }
+    /// Runs `body` for every item on system-managed worker threads and
+    /// returns the results in input order. Each worker writes its own slot,
+    /// so the merge needs no lock. This is the shape of a scan step over
+    /// independent Library folders: the folders are scanned side by side
+    /// instead of one after another, which is where the scan gets its speed.
+    /// `body` runs off the main thread and must only touch what it owns.
+    static func parallelMap<T, U>(_ items: [T], _ body: (T) -> U) -> [U] {
+        guard !items.isEmpty else { return [] }
+        var results = [U?](repeating: nil, count: items.count)
+        DispatchQueue.concurrentPerform(iterations: items.count) { index in
+            results[index] = body(items[index])
+        }
+        return results.map { $0! }
+    }
+    /// The size a removal would free. Spotlight answers for plain files and
+    /// app bundles without walking them; plain folders fall back to a single
+    /// walk that reads each entry's allocated size from its resource values,
+    /// never a second stat per entry.
+    static func itemSize(of url: URL, fm: FileManager = .default) -> Int64 {
+        if isSymbolicLink(url) { return fileAllocatedSize(of: url) }
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
+        if !isDir.boolValue { return fileAllocatedSize(of: url) }
+        if url.pathExtension.lowercased() == "app",
+           let logical = spotlightLogicalSize(of: url) {
+            return logical
+        }
+        return directoryTreeSize(of: url, fm: fm)
+    }
+    /// The size the Spotlight index reports for a path, when it has one.
+    /// The attribute name is spelled here because the SDK header does not
+    /// hand the constant to Swift.
+    static func spotlightLogicalSize(of url: URL) -> Int64? {
+        let kMDItemLogicalSize: CFString = "kMDItemLogicalSize" as CFString
+        guard let item = MDItemCreate(kCFAllocatorDefault, url.path as CFString),
+              let size = MDItemCopyAttribute(item, kMDItemLogicalSize) as? Int64,
+              size > 0 else { return nil }
+        return size
+    }
+    /// The sum of allocated sizes under a folder. Symlinked entries are
+    /// counted as themselves and never descended into.
+    static func directoryTreeSize(of url: URL, fm: FileManager = .default) -> Int64 {
+        var total: Int64 = 0
+        let keys: Set<URLResourceKey> = [
+            .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .isSymbolicLinkKey,
+        ]
+        if let enumerator = fm.enumerator(at: url,
+                                          includingPropertiesForKeys: Array(keys),
+                                          options: [], errorHandler: nil) {
+            for case let item as URL in enumerator {
+                let values = try? item.resourceValues(forKeys: keys)
+                if values?.isSymbolicLink == true {
+                    enumerator.skipDescendants()
+                    continue
+                }
+                total += Int64(values?.totalFileAllocatedSize ?? values?.fileAllocatedSize ?? 0)
+            }
+        }
+        return total
+    }
+    static func fileAllocatedSize(of url: URL) -> Int64 {
+        let values = try? url.resourceValues(forKeys: [
+            .totalFileAllocatedSizeKey, .fileAllocatedSizeKey,
+        ])
+        return Int64(values?.totalFileAllocatedSize ?? values?.fileAllocatedSize ?? 0)
+    }
+    /// A folder's entry tree to `remainingDepth`, the shape
+    /// `leftoverHitRecords` matches: hidden entries and symlinks are never
+    /// listed, and a package's bundle identifier is read from its Info.plist
+    /// only for package extensions.
+    static func directoryListings(at url: URL,
+                                  remainingDepth: Int,
+                                  readsBundleIDs: Bool,
+                                  packageExtensions: Set<String>,
+                                  fm: FileManager = .default) -> [DirListing] {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
+        guard let entries = try? fm.contentsOfDirectory(at: url,
+                                                        includingPropertiesForKeys: Array(keys),
+                                                        options: []) else { return [] }
+        return entries.compactMap { entry -> DirListing? in
+            let name = entry.lastPathComponent
+            guard !name.hasPrefix(".") else { return nil }
+            let values = try? entry.resourceValues(forKeys: keys)
+            guard values?.isSymbolicLink != true else { return nil }
+            var children: [DirListing] = []
+            if remainingDepth > 0, values?.isDirectory == true {
+                children = directoryListings(at: entry, remainingDepth: remainingDepth - 1,
+                                              readsBundleIDs: readsBundleIDs,
+                                              packageExtensions: packageExtensions, fm: fm)
+            }
+            let bundleIdentifier = readsBundleIDs
+                && packageExtensions.contains(entry.pathExtension.lowercased())
+                ? verifiedBundleID(Bundle(url: entry)?.bundleIdentifier)
+                : nil
+            return DirListing(name: name, children: children, bundleIdentifier: bundleIdentifier)
+        }
+    }
+    /// Drops exact duplicates and any candidate nested inside an accepted
+    /// one; a related candidate whose exact descendant is already on the list
+    /// is dropped, and the `merged` closure decides what a second candidate
+    /// at the same path contributes to the first. Pure and generic over the
+    /// item type so the rule is testable without the scan.
+    static func dedupeCandidates<T>(_ items: [T],
+                                    path: (T) -> String,
+                                    confidence: (T) -> LeftoverMatch,
+                                    merged: (T, T) -> T) -> [T] {
+        let exactPaths = items.filter { confidence($0) == .exact }.map(path).sorted()
+        func hasExactDescendant(_ candidate: String) -> Bool {
+            let needle = candidate + "/"
+            var low = 0
+            var high = exactPaths.count
+            while low < high {
+                let middle = (low + high) / 2
+                if exactPaths[middle] < needle { low = middle + 1 } else { high = middle }
+            }
+            return low < exactPaths.count && exactPaths[low].hasPrefix(needle)
+        }
+        var accepted: [T] = []
+        var acceptedPaths = Set<String>()
+        var indexByPath = [String: Int]()
+        for candidate in items.sorted(by: { path($0).count < path($1).count }) {
+            let candidatePath = path(candidate)
+            if confidence(candidate) == .related, hasExactDescendant(candidatePath) { continue }
+            if let index = indexByPath[candidatePath] {
+                accepted[index] = merged(accepted[index], candidate)
+                continue
+            }
+            if hasAncestorPath(candidatePath, of: acceptedPaths) { continue }
+            indexByPath[candidatePath] = accepted.count
+            acceptedPaths.insert(candidatePath)
+            accepted.append(candidate)
+        }
+        return accepted
+    }
+    /// Whether any ancestor folder of `path` is in `candidatePaths`, checked
+    /// by peeling path components instead of scanning a list of candidates.
+    static func hasAncestorPath(_ path: String, of candidatePaths: Set<String>) -> Bool {
+        guard let lastSlash = path.lastIndex(of: "/"), lastSlash != path.startIndex else {
+            return false
+        }
+        var end = lastSlash
+        while true {
+            if candidatePaths.contains(String(path[..<end])) { return true }
+            let before = path.index(before: end)
+            guard let previous = path[..<before].lastIndex(of: "/"), previous != path.startIndex else {
+                return false
+            }
+            end = previous
+        }
+    }
     /// The symbol a finished removal shows. A tick is for a removal that took
     /// everything; anything left behind gets a warning, so a done state cannot
     /// report success over its own survivors.

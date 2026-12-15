@@ -533,6 +533,14 @@ struct Strings {
     let uninstallerRefusedLinkFormat: String          // + app name
     let uninstallerRefusedUnidentifiedFormat: String  // + app name
     let uninstallerPickerHiddenNote: String
+    let uninstallerFilesTitle: String
+    let uninstallerFilesSubtitleFormat: String   // + app name
+    let uninstallerSortTitle: String
+    let uninstallerSortName: String
+    let uninstallerSortSize: String
+    let uninstallerSortCategory: String
+    let uninstallerAppsLoading: String
+    let uninstallerScanningProgressFormat: String  // + completed, total
 
     // MARK: Feature — URL cleaner
     let urlCleanerName: String
@@ -1687,7 +1695,14 @@ extension Strings {
         uninstallerRefusedLinkFormat: "%@ não pode ser desinstalado porque é um link para um app guardado em outro lugar.",
         uninstallerRefusedUnidentifiedFormat: "%@ não pode ser desinstalado porque não foi possível identificá-lo como app.",
         uninstallerPickerHiddenNote: "Apps que fazem parte do macOS ou são da Apple não aparecem na lista.",
-
+        uninstallerFilesTitle: "Arquivos",
+        uninstallerFilesSubtitleFormat: "Selecione os arquivos a remover de %@",
+        uninstallerSortTitle: "Ordenar",
+        uninstallerSortName: "Nome",
+        uninstallerSortSize: "Tamanho",
+        uninstallerSortCategory: "Categoria",
+        uninstallerAppsLoading: "Carregando apps…",
+        uninstallerScanningProgressFormat: "Analisando arquivos (%d/%d)",
         urlCleanerName: "Limpar URL",
         urlCleanerEnable: "Limpar URLs ao copiar",
         urlCleanerEnableCaption: "Remove os parâmetros de rastreamento de um link assim que ele chega à área de transferência.",
@@ -2805,7 +2820,14 @@ extension Strings {
         uninstallerRefusedLinkFormat: "%@ can’t be uninstalled because it’s a link to an app stored elsewhere.",
         uninstallerRefusedUnidentifiedFormat: "%@ can’t be uninstalled because it can’t be identified as an app.",
         uninstallerPickerHiddenNote: "Apps that are part of macOS or made by Apple aren’t listed.",
-
+        uninstallerFilesTitle: "Files",
+        uninstallerFilesSubtitleFormat: "Select files to remove for %@",
+        uninstallerSortTitle: "Sort",
+        uninstallerSortName: "Name",
+        uninstallerSortSize: "Size",
+        uninstallerSortCategory: "Category",
+        uninstallerAppsLoading: "Loading apps…",
+        uninstallerScanningProgressFormat: "Scanning files (%d/%d)",
         urlCleanerName: "Clean URL",
         urlCleanerEnable: "Clean URLs as you copy them",
         urlCleanerEnableCaption: "Removes tracking parameters from a link the moment it reaches the clipboard.",

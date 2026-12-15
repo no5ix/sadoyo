@@ -261,7 +261,7 @@ struct PanelUninstallerView: View {
             Toggle("", isOn: includeBinding(item))
                 .labelsHidden()
                 .toggleStyle(.checkbox)
-            Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
+            Image(nsImage: item.icon)
                 .resizable()
                 .frame(width: 17, height: 17)
             VStack(alignment: .leading, spacing: 1) {

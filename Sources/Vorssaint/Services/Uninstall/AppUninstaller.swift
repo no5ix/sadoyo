@@ -48,6 +48,9 @@ final class AppUninstaller: ObservableObject {
         let evidenceBundleID: String?
         let confidence: UninstallerSupport.LeftoverMatch
         let fileIdentity: UninstallerSupport.FileIdentity
+        /// The file's icon, read once when the scan sizes the item, so rows
+        /// never ask the workspace while the list renders.
+        let icon: NSImage
         var include: Bool = true
 
         var name: String { url.lastPathComponent }
@@ -73,6 +76,9 @@ final class AppUninstaller: ObservableObject {
     private var homebrewRemovedApplication = false
     private var homebrewRemovalObservation: AnyCancellable?
     private var scanCancellation: UninstallerSupport.ScanCancellation?
+    /// Counts finished scan steps for the views' progress line. Views observe
+    /// this object directly; a scan updates it from its worker threads.
+    let scanProgress = UninstallerSupport.ScanProgress()
 
     private struct ScanCandidate {
         let url: URL
@@ -164,6 +170,7 @@ final class AppUninstaller: ObservableObject {
         let cancellation = UninstallerSupport.ScanCancellation()
         scanCancellation = cancellation
         phase = .scanning
+        let progress = scanProgress
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard !cancellation.isCancelled else { return }
@@ -191,7 +198,8 @@ final class AppUninstaller: ObservableObject {
                                      exclusiveBundleIDs: exclusiveBundleIDs,
                                      teamIDs: signing.teamIDs,
                                      exclusiveGroupIDs: exclusiveGroupIDs,
-                                     cancellation: cancellation)
+                                     cancellation: cancellation,
+                                     progress: progress)
             guard !cancellation.isCancelled else { return }
             DispatchQueue.main.async {
                 guard let self, !cancellation.isCancelled,
@@ -539,7 +547,8 @@ final class AppUninstaller: ObservableObject {
                                 exclusiveBundleIDs: Set<String>,
                                 teamIDs: Set<String>,
                                 exclusiveGroupIDs: Set<String>,
-                                cancellation: UninstallerSupport.ScanCancellation) -> [Leftover] {
+                                cancellation: UninstallerSupport.ScanCancellation,
+                                progress: UninstallerSupport.ScanProgress) -> [Leftover] {
         let fm = FileManager.default
         let home = NSHomeDirectory()
         var paths = [ScanCandidate(url: appURL, category: .app,
@@ -565,17 +574,29 @@ final class AppUninstaller: ObservableObject {
         )
         let allowedRoots = scanRoots(home: home)
 
-        for folder in UninstallerSupport.searchFolders(
+        // Independent folders, independent results: scan them side by side
+        // and merge, the way the folders' sizes in the search paths table
+        // demand. Each worker fills its own result slot, in folder order.
+        let folders = UninstallerSupport.searchFolders(
             home: URL(fileURLWithPath: home, isDirectory: true),
             darwinCache: darwinUserDirectory(_CS_DARWIN_USER_CACHE_DIR),
             darwinTemp: darwinUserDirectory(_CS_DARWIN_USER_TEMP_DIR)
-        ) {
+        )
+        progress.begin(total: folders.count + 1)
+        let perFolder = UninstallerSupport.parallelMap(folders) { folder -> [ScanCandidate] in
             guard !cancellation.isCancelled else { return [] }
-            appendMatches(in: folder, identity: identity, fm: fm, into: &paths)
+            var local: [ScanCandidate] = []
+            appendMatches(in: folder, identity: identity, fm: fm, into: &local)
+            return local
         }
         guard !cancellation.isCancelled else { return [] }
+        for matches in perFolder {
+            paths.append(contentsOf: matches)
+        }
+        progress.advance(folders.count)
         appendSpotlightMatches(identity: identity, roots: spotlightRoots(home: home),
                                fm: fm, into: &paths)
+        progress.advance()
 
         // Last line of defense: nothing outside the scanned roots (or the app
         // bundle itself) may ever reach the removal list.
@@ -590,22 +611,28 @@ final class AppUninstaller: ObservableObject {
             }
             return UninstallerSupport.removalPathIsSafe(candidate.url, within: root)
         }
-        return safe
-            .compactMap { candidate -> Leftover? in
-                // Sizing walks every folder found; stop there too.
-                guard !cancellation.isCancelled,
-                      let fileIdentity = UninstallerSupport.fileIdentity(at: candidate.url) else {
-                    return nil
-                }
-                return Leftover(url: candidate.url, category: candidate.category,
-                                size: directorySize(of: candidate.url, fm: fm),
-                                ownerBundleID: candidate.ownerBundleID,
-                                ownerGroupID: candidate.ownerGroupID,
-                                evidenceBundleID: candidate.evidenceBundleID,
-                                confidence: candidate.confidence,
-                                fileIdentity: fileIdentity,
-                                include: candidate.include)
+        // Sizing walks every folder found; run the walks side by side and
+        // report them as they land.
+        progress.begin(total: safe.count)
+        let sized = UninstallerSupport.parallelMap(safe) { candidate -> Leftover? in
+            defer { progress.advance() }
+            // Sizing walks every folder found; stop there too.
+            guard !cancellation.isCancelled,
+                  let fileIdentity = UninstallerSupport.fileIdentity(at: candidate.url) else {
+                return nil
             }
+            return Leftover(url: candidate.url, category: candidate.category,
+                            size: UninstallerSupport.itemSize(of: candidate.url, fm: fm),
+                            ownerBundleID: candidate.ownerBundleID,
+                            ownerGroupID: candidate.ownerGroupID,
+                            evidenceBundleID: candidate.evidenceBundleID,
+                            confidence: candidate.confidence,
+                            fileIdentity: fileIdentity,
+                            icon: NSWorkspace.shared.icon(forFile: candidate.url.path),
+                            include: candidate.include)
+        }
+        guard !cancellation.isCancelled else { return [] }
+        return sized.compactMap { $0 }
             .sorted { ($0.category.sortRank, -$0.size) < ($1.category.sortRank, -$1.size) }
     }
 
@@ -613,7 +640,9 @@ final class AppUninstaller: ObservableObject {
                                       identity: UninstallerSupport.Identity,
                                       fm: FileManager,
                                       into paths: inout [ScanCandidate]) {
-        let listings = dirListings(at: folder.url, remainingDepth: folder.extraChildDepth, fm: fm)
+        let listings = UninstallerSupport.directoryListings(
+            at: folder.url, remainingDepth: folder.extraChildDepth,
+            readsBundleIDs: true, packageExtensions: packageExtensions, fm: fm)
         guard !listings.isEmpty else { return }
         let category = category(for: folder.kind)
         let matchingIdentity: UninstallerSupport.Identity
@@ -689,29 +718,6 @@ final class AppUninstaller: ObservableObject {
                                    include: hit.confidence == .exact))
     }
 
-    private static func dirListings(at url: URL,
-                                    remainingDepth: Int,
-                                    fm: FileManager) -> [UninstallerSupport.DirListing] {
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
-        guard let entries = try? fm.contentsOfDirectory(at: url,
-                                                        includingPropertiesForKeys: Array(keys),
-                                                        options: []) else { return [] }
-        return entries.compactMap { entry -> UninstallerSupport.DirListing? in
-            let name = entry.lastPathComponent
-            guard !name.hasPrefix(".") else { return nil }
-            let values = try? entry.resourceValues(forKeys: keys)
-            guard values?.isSymbolicLink != true else { return nil }
-            var children: [UninstallerSupport.DirListing] = []
-            if remainingDepth > 0, values?.isDirectory == true {
-                children = dirListings(at: entry, remainingDepth: remainingDepth - 1, fm: fm)
-            }
-            let bundleIdentifier = packageExtensions.contains(entry.pathExtension.lowercased())
-                ? UninstallerSupport.verifiedBundleID(Bundle(url: entry)?.bundleIdentifier)
-                : nil
-            return UninstallerSupport.DirListing(name: name, children: children,
-                                                  bundleIdentifier: bundleIdentifier)
-        }
-    }
 
     private static func containerMetadataIdentifier(at url: URL) -> String? {
         let metadata = url.appendingPathComponent(".com.apple.containermanagerd.metadata.plist")
@@ -812,21 +818,8 @@ final class AppUninstaller: ObservableObject {
         }
         var result = codeSigningIdentity(at: appURL,
                                          requireValidSignature: requireValidSignature)
-        let fm = FileManager.default
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
-        guard let enumerator = fm.enumerator(at: appURL,
-                                             includingPropertiesForKeys: Array(keys),
-                                             options: [.skipsHiddenFiles],
-                                             errorHandler: nil) else { return result }
         var inspected = 0
-        for case let url as URL in enumerator {
-            let values = try? url.resourceValues(forKeys: keys)
-            if values?.isSymbolicLink == true {
-                enumerator.skipDescendants()
-                continue
-            }
-            guard values?.isDirectory == true,
-                  ownedEmbeddedCode(url, in: appURL) else { continue }
+        for url in embeddedCodeURLs(in: appURL, fm: .default) {
             inspected += 1
             guard inspected <= 256 else { break }
             let nested = codeSigningIdentity(at: url,
@@ -892,10 +885,10 @@ final class AppUninstaller: ObservableObject {
 
     private static func applicationBundleIdentifiers(in applications: [URL])
         -> [(url: URL, bundleID: String)] {
-        let fm = FileManager.default
-        return applications.flatMap { url in
-            allBundleIDs(in: url, fm: fm).map { (url, $0) }
-        }
+        // One bundle walk per installed app, every app at the same time.
+        UninstallerSupport.parallelMap(applications) { url in
+            allBundleIDs(in: url, fm: .default).map { (url, $0) }
+        }.flatMap { $0 }
     }
 
     private static func exclusiveGroupIDs(_ candidates: Set<String>,
@@ -903,13 +896,24 @@ final class AppUninstaller: ObservableObject {
                                           knownApplications: [URL]) -> Set<String> {
         guard !candidates.isEmpty else { return [] }
         let selectedPath = selectedURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let others = knownApplications.filter {
+            let path = $0.resolvingSymlinksInPath().standardizedFileURL.path
+            return path != selectedPath && !path.hasPrefix(selectedPath + "/")
+        }
+        // Reading every other app's signature is independent work: do it at
+        // the same time, and stop reading once every candidate group is
+        // claimed elsewhere, the way the serial loop broke out early.
+        let lock = NSLock()
         var claimedElsewhere = Set<String>()
-        for url in knownApplications {
-            let path = url.resolvingSymlinksInPath().standardizedFileURL.path
-            guard path != selectedPath, !path.hasPrefix(selectedPath + "/") else { continue }
+        UninstallerSupport.parallelMap(others) { url in
+            lock.lock()
+            let fullyClaimed = claimedElsewhere == candidates
+            lock.unlock()
+            guard !fullyClaimed else { return }
             let groups = signingIdentity(in: url, requireValidSignature: false).groupIDs
+            lock.lock()
             claimedElsewhere.formUnion(groups.intersection(candidates))
-            if claimedElsewhere == candidates { break }
+            lock.unlock()
         }
         return candidates.subtracting(claimedElsewhere)
     }
@@ -935,25 +939,13 @@ final class AppUninstaller: ObservableObject {
         if let primary = UninstallerSupport.verifiedBundleID(Bundle(url: appURL)?.bundleIdentifier) {
             result.insert(primary)
         }
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
-        guard let enumerator = fm.enumerator(at: appURL,
-                                             includingPropertiesForKeys: Array(keys),
-                                             options: [.skipsHiddenFiles],
-                                             errorHandler: nil) else { return result }
         var inspected = 0
-        for case let url as URL in enumerator {
-            let values = try? url.resourceValues(forKeys: keys)
-            if values?.isSymbolicLink == true {
-                enumerator.skipDescendants()
-                continue
-            }
-            guard values?.isDirectory == true,
-                  ownedEmbeddedCode(url, in: appURL),
-                  let id = UninstallerSupport.verifiedBundleID(Bundle(url: url)?.bundleIdentifier)
-            else { continue }
+        for url in embeddedCodeURLs(in: appURL, fm: fm) {
             inspected += 1
             guard inspected <= 256 else { break }
-            result.insert(id)
+            if let id = UninstallerSupport.verifiedBundleID(Bundle(url: url)?.bundleIdentifier) {
+                result.insert(id)
+            }
         }
         return result
     }
@@ -969,6 +961,29 @@ final class AppUninstaller: ObservableObject {
         default:
             return false
         }
+    }
+    /// The folders a bundle's own executable extensions live in: app
+    /// extensions in PlugIns, XPC services in XPCServices, login items in
+    /// Contents/Library/LoginItems. Walking these directly reads the same
+    /// embedded code the ownership checks ask about without walking every
+    /// resource file inside every bundle on the machine.
+    private static func embeddedCodeURLs(in appURL: URL, fm: FileManager) -> [URL] {
+        let probes = ["Contents/PlugIns", "Contents/XPCServices", "Contents/Library/LoginItems"]
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
+        var urls: [URL] = []
+        for relative in probes {
+            let folder = appURL.appendingPathComponent(relative, isDirectory: true)
+            guard let entries = try? fm.contentsOfDirectory(at: folder,
+                                                            includingPropertiesForKeys: Array(keys),
+                                                            options: [.skipsHiddenFiles]) else { continue }
+            for entry in entries {
+                let values = try? entry.resourceValues(forKeys: keys)
+                guard values?.isSymbolicLink != true, values?.isDirectory == true,
+                      ownedEmbeddedCode(entry, in: appURL) else { continue }
+                urls.append(entry)
+            }
+        }
+        return urls
     }
 
     private static let packageExtensions: Set<String> = [
@@ -1012,57 +1027,19 @@ final class AppUninstaller: ObservableObject {
     /// Drops exact duplicates and any path nested inside another already found.
     /// An exact match upgrades a related one already recorded at the same path.
     private static func dedupe(_ paths: [ScanCandidate]) -> [ScanCandidate] {
-        var seen = Set<String>()
-        var roots: [String] = []
-        var out: [ScanCandidate] = []
-        let exactPaths = paths.filter { $0.confidence == .exact }
-            .map { $0.url.standardizedFileURL.path }
-        for candidate in paths.sorted(by: { $0.url.path.count < $1.url.path.count }) {
-            let path = candidate.url.standardizedFileURL.path
-            if candidate.confidence == .related,
-               exactPaths.contains(where: { $0.hasPrefix(path + "/") }) {
-                continue
-            }
-            if let index = out.firstIndex(where: { $0.url.standardizedFileURL.path == path }) {
-                let include = out[index].include || candidate.include
-                if out[index].confidence != .exact, candidate.confidence == .exact {
-                    out[index] = candidate
+        UninstallerSupport.dedupeCandidates(
+            paths,
+            path: { $0.url.standardizedFileURL.path },
+            confidence: { $0.confidence },
+            merged: { kept, newcomer in
+                var winner = kept
+                winner.include = kept.include || newcomer.include
+                if kept.confidence != .exact, newcomer.confidence == .exact {
+                    winner = newcomer
+                    winner.include = kept.include || newcomer.include
                 }
-                out[index].include = include
-                continue
+                return winner
             }
-            if seen.contains(path) { continue }
-            if roots.contains(where: { path.hasPrefix($0 + "/") }) { continue }
-            seen.insert(path)
-            roots.append(path)
-            out.append(candidate)
-        }
-        return out
-    }
-
-    private static func directorySize(of url: URL, fm: FileManager) -> Int64 {
-        if UninstallerSupport.isSymbolicLink(url) { return fileSize(url) }
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
-        if !isDir.boolValue { return fileSize(url) }
-
-        var total: Int64 = 0
-        if let enumerator = fm.enumerator(at: url,
-                                          includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey],
-                                          options: [], errorHandler: nil) {
-            for case let item as URL in enumerator {
-                if UninstallerSupport.isSymbolicLink(item) {
-                    enumerator.skipDescendants()
-                    continue
-                }
-                total += fileSize(item)
-            }
-        }
-        return total
-    }
-
-    private static func fileSize(_ url: URL) -> Int64 {
-        let values = try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey])
-        return Int64(values?.totalFileAllocatedSize ?? values?.fileAllocatedSize ?? 0)
+        )
     }
 }

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
+import CoreServices
 
 /// Small lookups for resolving a bundle identifier to a human name and icon,
 /// and for listing apps the user might pick. Shared by the auto-quit exception
@@ -251,9 +252,22 @@ enum InstalledApps {
         if name.hasSuffix(".app") { name.removeLast(4) }
         return InstalledApp(id: url.standardizedFileURL.path,
                             name: name,
-                            bundleID: Bundle(url: url)?.bundleIdentifier,
+                            bundleID: bundleIdentifier(at: url),
                             url: url,
                             isSystem: isSystemApplication(at: url))
+    }
+    /// The bundle identifier the Spotlight index reports for an app, which
+    /// answers without opening the bundle. Listing a few hundred installed
+    /// apps once per app with a full `Bundle` read dominated the picker
+    /// opens; the index is the same value for every indexed volume, and the
+    /// full read stays as the fallback where the index has nothing.
+    static func bundleIdentifier(at url: URL) -> String? {
+        if let item = MDItemCreate(kCFAllocatorDefault, url.path as CFString),
+           let id = MDItemCopyAttribute(item, kMDItemCFBundleIdentifier) as? String,
+           !id.isEmpty {
+            return id
+        }
+        return Bundle(url: url)?.bundleIdentifier
     }
 
     /// A program with no .app bundle (a runtime a game launcher starts, issue #865)
