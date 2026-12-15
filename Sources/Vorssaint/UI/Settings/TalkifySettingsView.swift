@@ -27,14 +27,17 @@ struct TalkifySettingsView: View {
     private let historyStore = TalkifyDictationHistoryStore()
 
     /// Why Prompt Shaping cannot rewrite right now, shown beside its toggle.
-    /// An Apple Intelligence configuration that does not ship the on-device
-    /// model reports it long before a dictation session proves it, and the
-    /// old fallback path gave the user no way to learn why. Nil while the
-    /// model can answer. Kept off the view's FoundationModels import: the
-    /// live client owns that framework alone.
+    /// Shaping answers through the shared AI engine, so this reason comes
+    /// from the engine's answering provider and names the configuration that
+    /// is actually missing: AI switched off, a server provider without a URL
+    /// in Settings under General, AI, or an Apple Intelligence configuration
+    /// without the on-device model - reported long before a dictation
+    /// session proves it. Nil while the answering provider can answer. Kept
+    /// off the view's FoundationModels import: the engine and the live
+    /// client own that framework alone.
     private var shapingUnavailabilityReason: String? {
         guard TalkifyRuntime.canEnable, #available(macOS 26.0, *) else { return nil }
-        return TalkifyPromptShapingService(client: .live).client.unavailabilityReason()
+        return TalkifyPromptShapingService(client: .aiEngine()).client.unavailabilityReason()
     }
 
     private var liveTranscriptTranslationSelection: Binding<String> {
@@ -502,7 +505,11 @@ struct TalkifySettingsView: View {
                     }
                     .disabled(!TalkifyRuntime.canEnable)
                 }
-                Text("During dictation, press the Left or Right Arrow key to cycle through saved prompts. The arrow keys are reserved only for the active Prompt Shaping session. Prompt Shaping uses Apple's on-device model; if the model is unavailable or a request times out, Talkify inserts the original transcript unchanged.")
+                Text("Shaping runs on the AI provider chosen in Settings under General, AI. With a remote provider, the finished transcript is sent to that server for the rewrite; the on-device model keeps every word on this Mac.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("During dictation, press the Left or Right Arrow key to cycle through saved prompts. The arrow keys are reserved only for the active Prompt Shaping session. If the AI provider is unavailable, a rewrite fails, or a request times out, Talkify inserts the original transcript unchanged.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

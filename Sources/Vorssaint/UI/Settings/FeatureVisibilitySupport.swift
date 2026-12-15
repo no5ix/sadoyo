@@ -58,6 +58,8 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case keyboardBrightnessShortcuts
     case fanControl
     case windowMaximizer
+    case aiConfiguration
+    case aiSelectionPrompts
 
     var page: SettingsPage {
         switch self {
@@ -80,6 +82,8 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
         case .keyboardBrightnessShortcuts: return .shortcuts
         case .fanControl: return .monitor
         case .windowMaximizer: return .windowLayout
+        case .aiConfiguration: return .general
+        case .aiSelectionPrompts: return .clipboard
         }
     }
 }

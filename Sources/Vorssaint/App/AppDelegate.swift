@@ -81,6 +81,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         beginStartupWatch()
         Self.boundAccessibilityWaits()
+        // Move AI API keys from plain UserDefaults into the Keychain before
+        // Splash, the selection toolbar, or the AI card can read them, then
+        // wake the engine so its provider choice, prompt library, and site
+        // list seed before any feature asks a question of them.
+        AIEngine.migrateSecretsOnLaunchIfNeeded()
+        _ = AIEngine.shared
         // Pay the first AppKit process lookup before an input callback needs
         // it. Each click still resolves the current process independently.
         _ = AssistiveKeyboard.isRunning

@@ -697,13 +697,18 @@ enum NotchSplashSupport {
         interval(defaults.object(forKey: DefaultsKey.notchSplashIntervalSeconds) as? Int)
     }
 
-    /// The key a reading is sent with: the one written into the settings, or
-    /// the machine's own key handed to the app in the environment. The settings
+    /// The key a reading is sent with: the one written into the settings
+    /// (kept in the Keychain since the shared AI engine arrived), or the
+    /// machine's own key handed to the app in the environment. The settings
     /// keep it and never show it; it goes only to the address the settings name.
     static func savedAPIKey(in defaults: UserDefaults = .standard,
                             environment: [String: String] = ProcessInfo.processInfo.environment) -> String {
-        let saved = trimmedKey(defaults.string(forKey: DefaultsKey.notchSplashAPIKey))
-        if !saved.isEmpty { return saved }
+        // Keychain first: the app's own storage since the shared AI engine
+        // arrived. The injected store stays the read seam for the tests.
+        let keychain = trimmedKey(AIKeychain.secret(account: AIKeychain.splashAPIKeyAccount))
+        if !keychain.isEmpty { return keychain }
+        let written = trimmedKey(defaults.string(forKey: DefaultsKey.notchSplashAPIKey))
+        if !written.isEmpty { return written }
         return trimmedKey(environment[NotchSplashEndpoint.localAPIKeyEnvironment])
     }
 
@@ -717,7 +722,8 @@ enum NotchSplashSupport {
     /// machine's own key, handed over in the environment, stays where it was
     /// given and comes back when the field is cleared.
     static func hasWrittenAPIKey(in defaults: UserDefaults = .standard) -> Bool {
-        !trimmedKey(defaults.string(forKey: DefaultsKey.notchSplashAPIKey)).isEmpty
+        !trimmedKey(AIKeychain.secret(account: AIKeychain.splashAPIKeyAccount)).isEmpty
+            || !trimmedKey(defaults.string(forKey: DefaultsKey.notchSplashAPIKey)).isEmpty
     }
 
     private static func trimmedKey(_ value: String?) -> String {

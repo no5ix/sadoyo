@@ -586,6 +586,19 @@ enum DefaultsKey {
     static let selectionToolbarLocalAIModel = "selectionToolbarLocalAIModel"
     static let selectionToolbarLocalAIKey = "selectionToolbarLocalAIKey"
 
+    // Shared AI engine (General > AI). The provider choice, the browser-site
+    // list, and the toolbar/replacement prompt library. The endpoint keeps
+    // the selectionToolbarLocalAI* keys adopted from the toolbar's Local AI
+    // settings; the key itself lives in the Keychain, not in UserDefaults.
+    static let aiEnabled = "aiEnabled"
+    static let aiProviderKind = "aiProviderKind"
+    static let aiLastEngineProvider = "aiLastEngineProvider"
+    static let aiSelectedWebProviderID = "aiSelectedWebProviderID"
+    static let aiWebProviders = "aiWebProviders"
+    static let aiSelectionPrompts = "aiSelectionPrompts"
+    static let aiSecretsMigrated = "aiSecretsMigrated"           // plaintext keys moved to Keychain
+    static let aiProviderKindMigrated = "aiProviderKindMigrated" // "local"/"web" carried over
+
     // Auto clear: wipes the system pasteboard on a delay or on sleep and lock.
     // Deliberately outside the clipboardHistory family, since it clears the
     // pasteboard without touching saved entries, and runs with capture off.
@@ -1877,6 +1890,10 @@ enum Defaults {
         DefaultsKey.selectionToolbarLocalAIBaseURL: "http://127.0.0.1:8000/v1",
         DefaultsKey.selectionToolbarLocalAIModel: "Qwen3-4B-Instruct-2507-4bit",
         DefaultsKey.selectionToolbarLocalAIKey: "",
+        DefaultsKey.aiEnabled: true,
+        DefaultsKey.aiProviderKind: "customEndpoint",
+        DefaultsKey.aiLastEngineProvider: "customEndpoint",
+        DefaultsKey.aiSelectedWebProviderID: "doubao",
         DefaultsKey.clipboardAutoClearOnDelay: false,
         DefaultsKey.clipboardAutoClearDelay: Defaults.defaultClipboardAutoClearDelay,
         DefaultsKey.clipboardAutoClearOnSleep: false,
