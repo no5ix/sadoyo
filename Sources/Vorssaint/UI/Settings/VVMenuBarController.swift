@@ -3,21 +3,20 @@
 
 import AppKit
 
-/// The VV menu bar presence, built the way Sill's own menu bar app is: an
-/// `NSStatusItem` whose dropdown carries the running host's quick controls.
-/// It installs while the host runs and uninstalls when it stops, so VV never
-/// leaves an icon in the menu bar when it is off.
+/// Builds VV's dropdown, the menu Sadoyo nests under the app's own menu bar
+/// item as "VV Remote Control" when the feature is on. It is not a status item
+/// of its own: `presentContextMenu` in `AppDelegate` asks this controller for
+/// a submenu and shows it inside Sadoyo's existing menu.
 ///
-/// The menu is rebuilt each time it opens, so every checkmark and status line
-/// reflects the live `VVService` state (running, port in use, paired count) and
-/// the stored `HostConfig` knobs. A control writes its `DefaultsKey` and hands
-/// the whole config to `VVService.applyConfigChange()`, the host's single live
-/// path; the toggles that move a door (Direct Wireless, remote access) rebind
-/// in place, exactly as Sadoyo's settings page drives them.
+/// The submenu is rebuilt every time it opens, so every checkmark and status
+/// line reflects the live `VVService` state (running, port in use, paired
+/// count) and the stored `HostConfig` knobs. A control writes its `DefaultsKey`
+/// and hands the whole config to `VVService.applyConfigChange()`, the host's
+/// single live path; the toggles that move a door (Direct Wireless, remote
+/// access) rebind in place, exactly as the settings page drives them.
 @MainActor
 final class VVMenuBarController: NSObject, NSMenuDelegate {
     private weak var service: VVService?
-    private var statusItem: NSStatusItem?
     private let menu = NSMenu()
 
     init(service: VVService) {
@@ -27,19 +26,11 @@ final class VVMenuBarController: NSObject, NSMenuDelegate {
         menu.autoenablesItems = false
     }
 
-    func install() {
-        guard statusItem == nil else { return }
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "macbook.and.iphone", accessibilityDescription: "VV")
-        item.button?.toolTip = FeatureStrings.vv(L10n.shared.language).title
-        item.menu = menu
-        statusItem = item
-    }
-
-    func uninstall() {
-        guard let item = statusItem else { return }
-        NSStatusBar.system.removeStatusItem(item)
-        statusItem = nil
+    /// The submenu for the app menu's "VV Remote Control" item. The delegate
+    /// rebuilds its contents on open, so the returned menu is always current.
+    func makeSubmenu(title: String) -> NSMenu {
+        menu.title = title
+        return menu
     }
 
     // MARK: - Menu building
@@ -107,10 +98,8 @@ final class VVMenuBarController: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        add(text.menuPair, action: { [weak self] in self?.service?.openPairingWindow() })
-        add(text.menuShowLog, action: {
-            NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Console.app"))
-        })
+        add(text.menuPair, action: { [weak self] in self?.openPairing() })
+        add(text.menuShowLog, action: { self.showLog() })
         add(text.menuSettings, keyEquivalent: ",") { self.openSettings() }
         add(text.menuQuit, keyEquivalent: "q") { NSApp.terminate(nil) }
     }
@@ -192,9 +181,21 @@ final class VVMenuBarController: NSObject, NSMenuDelegate {
     private func refresh() {
         // Redraw the menu on the next turn of the run loop, after the config
         // write lands, so a reopened menu shows the new state.
-        DispatchQueue.main.async { [statusItem] in
-            statusItem?.menu?.update()
-        }
+        DispatchQueue.main.async { [menu] in menu.update() }
+    }
+
+    // MARK: - Actions
+
+    private func openPairing() {
+        // Sadoyo runs as an accessory app: activate so the host's pairing
+        // window comes forward and becomes key.
+        NSApp.activate(ignoringOtherApps: true)
+        service?.openPairingWindow()
+    }
+
+    private func showLog() {
+        let console = URL(fileURLWithPath: "/System/Applications/Utilities/Console.app")
+        NSWorkspace.shared.openApplication(at: console, configuration: NSWorkspace.OpenConfiguration())
     }
 
     private func openSettings() {

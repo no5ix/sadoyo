@@ -66,35 +66,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var updateWindowsKeepingAppRegular = Set<ObjectIdentifier>()
     private var settingsFloatsForWhatsNew = false
 
-    /// VV's menu bar presence. The app layer owns it: the controller installs
-    /// while `VVService` runs and uninstalls when it stops, so VV never leaves
-    /// an icon in the bar when the host is off. Keeping it here (not in the
-    /// service) keeps the service free of the AppKit/settings graph that the
-    /// focused test build compiles.
+    /// VV's dropdown, nested under the app menu's "VV Remote Control" item.
+    /// The app layer owns the controller (it drives AppKit and settings); the
+    /// service stays free of that graph. Created on first use on the main thread.
     private var vvMenuBar: VVMenuBarController?
 
     // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        // The VV menu bar follows the host: install on start, remove on stop.
-        // The sink runs on the main queue (receive below), so assumeIsolated
-        // builds the main-actor controller safely.
-        VVService.shared.$isRunning
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] running in
-                MainActor.assumeIsolated {
-                    if running {
-                        if self?.vvMenuBar == nil {
-                            self?.vvMenuBar = VVMenuBarController(service: VVService.shared)
-                        }
-                        self?.vvMenuBar?.install()
-                    } else {
-                        self?.vvMenuBar?.uninstall()
-                    }
-                }
-            }
-            .store(in: &cancellables)
         // Before any window exists, so nothing is ever built with the wrong
         // appearance and then repainted.
         AppAppearanceController.shared.apply()
@@ -1756,6 +1736,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                                           action: #selector(menuCleaningMode), keyEquivalent: "")
             cleaningItem.target = self
             menu.addItem(cleaningItem)
+        }
+
+        // VV: when the feature is on, nest its remote-control dropdown here. The
+        // controller rebuilds the submenu on open, so its states are always live.
+        if AppFeature.vv.isAvailable, UserDefaults.standard.bool(forKey: DefaultsKey.vvEnabled) {
+            let vvTitle = FeatureStrings.vv(L10n.shared.language).title
+            let vvItem = MainActor.assumeIsolated { () -> NSMenuItem in
+                if vvMenuBar == nil { vvMenuBar = VVMenuBarController(service: VVService.shared) }
+                let item = NSMenuItem(title: vvTitle, action: nil, keyEquivalent: "")
+                item.submenu = vvMenuBar?.makeSubmenu(title: vvTitle)
+                return item
+            }
+            menu.addItem(vvItem)
         }
 
         if menu.items.isEmpty == false {
