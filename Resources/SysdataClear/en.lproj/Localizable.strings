@@ -72,3 +72,12 @@
 "Without it macOS asks for every protected folder and hides Mail, Safari and Time Machine data. Add System Data in the settings pane, then reopen the app." = "Without it macOS asks for every protected folder and hides Mail, Safari and Time Machine data. Add System Data in the settings pane, then reopen the app.";
 "Xcode" = "Xcode";
 "iOS device backups" = "iOS device backups";
+
+/* Panel controls added by Sadoyo (expand/collapse, sort, settings menu) */
+"Collapse all" = "Collapse all";
+"Deleted items go to the Trash, where a wrong click can be undone." = "Deleted items go to the Trash, where a wrong click can be undone.";
+"Expand all" = "Expand all";
+"Move items to the Trash" = "Move items to the Trash";
+"Order rows by size, or by how long they have sat untouched" = "Order rows by size, or by how long they have sat untouched";
+"Rows are ordered by how long they have sat untouched" = "Rows are ordered by how long they have sat untouched";
+"Settings" = "Settings";

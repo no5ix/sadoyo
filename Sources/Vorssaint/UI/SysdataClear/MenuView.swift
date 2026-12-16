@@ -113,6 +113,9 @@ struct SysdataClearMenuView: View {
                     .controlSize(.small)
                     .accessibilityLabel(SysdataClearL("Scanning"))
             } else {
+                expandCollapseButton
+                sortButton
+                settingsMenu
                 if !model.visibleItems.isEmpty {
                     Button(SysdataClearL("Select safe")) {
                         model.selectAllSafe()
@@ -130,6 +133,85 @@ struct SysdataClearMenuView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    // MARK: Header controls
+
+    private var allCategories: [SysdataClearStorageCategory] {
+        model.categories.map(\.category)
+    }
+
+    private var allExpanded: Bool {
+        !allCategories.isEmpty && allCategories.allSatisfy { model.expandedCategories.contains($0) }
+    }
+
+    /// The upper-right corner's expand/collapse control: one button that
+    /// opens every category, then closes them all again. The state lives in
+    /// the model, and the window controller folds everything back up when
+    /// the panel opens.
+    private var expandCollapseButton: some View {
+        Button {
+            if allExpanded {
+                model.expandedCategories.removeAll()
+            } else {
+                model.expandedCategories = Set(allCategories)
+            }
+        } label: {
+            Image(systemName: allExpanded
+                ? "arrow.down.right.and.arrow.up.left"
+                : "arrow.up.left.and.arrow.down.right")
+        }
+        .buttonStyle(.borderless)
+        .help(allExpanded ? SysdataClearL("Collapse all") : SysdataClearL("Expand all"))
+        .accessibilityLabel(allExpanded ? SysdataClearL("Collapse all") : SysdataClearL("Expand all"))
+    }
+
+    /// Cycles the row order: largest first, then the items that have sat
+    /// untouched longest.
+    private var sortButton: some View {
+        Button {
+            model.sortOrder = model.sortOrder == .size ? .age : .size
+        } label: {
+            Image(systemName: model.sortOrder == .size ? "arrow.up.arrow.down" : "clock")
+        }
+        .buttonStyle(.borderless)
+        .help(model.sortOrder == .size
+              ? SysdataClearL("Order rows by size, or by how long they have sat untouched")
+              : SysdataClearL("Rows are ordered by how long they have sat untouched"))
+        .accessibilityLabel(SysdataClearL("Order rows by size, or by how long they have sat untouched"))
+    }
+
+    private var settingsMenu: some View {
+        Menu {
+            Toggle(SysdataClearL("Move items to the Trash"), isOn: Binding(
+                get: { model.movesToTrash },
+                set: { model.movesToTrash = $0 }
+            ))
+            .help(SysdataClearL("Deleted items go to the Trash, where a wrong click can be undone."))
+            Toggle(SysdataClearL("Shut down simulators at power off"), isOn: Binding(
+                get: { model.shutsDownSimulatorsAtPowerOff },
+                set: { model.shutsDownSimulatorsAtPowerOff = $0 }
+            ))
+            .help(SysdataClearL("Booted simulators ignore the quit request and hold the shutdown for 33 seconds. This shuts them down first."))
+        } label: {
+            Image(systemName: "gearshape")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .accessibilityLabel(SysdataClearL("Settings"))
+    }
+
+    private func expandedBinding(for category: SysdataClearStorageCategory) -> Binding<Bool> {
+        Binding(
+            get: { model.expandedCategories.contains(category) },
+            set: { open in
+                if open {
+                    model.expandedCategories.insert(category)
+                } else {
+                    model.expandedCategories.remove(category)
+                }
+            }
+        )
     }
 
     private var subtitle: String {
@@ -191,7 +273,7 @@ struct SysdataClearMenuView: View {
         } else {
             List {
                 ForEach(model.categories, id: \.category) { group in
-                    Section {
+                    Section(isExpanded: expandedBinding(for: group.category)) {
                         ForEach(group.items) { item in
                             SysdataClearItemRow(
                                 item: item,
@@ -263,15 +345,6 @@ struct SysdataClearMenuView: View {
             HStack {
                 authorBadge
                 Spacer()
-                Toggle(SysdataClearL("Shut down simulators at power off"), isOn: Binding(
-                    get: { model.shutsDownSimulatorsAtPowerOff },
-                    set: { model.shutsDownSimulatorsAtPowerOff = $0 }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .help(SysdataClearL("Booted simulators ignore the quit request and hold the shutdown for 33 seconds. This shuts them down first."))
             }
         }
         .padding(.horizontal, 14)

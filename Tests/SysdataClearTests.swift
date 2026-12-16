@@ -108,5 +108,33 @@ enum SysdataClearTests {
         } else {
             suite.expect(false, "the wheel item encodes")
         }
+
+        // MARK: Panel controls (sort order, Trash preference, scan state)
+
+        MainActor.assumeIsolated { panelControls(suite) }
+    }
+
+    @MainActor private static func panelControls(_ suite: TestSuite) {
+        UserDefaults.standard.removeObject(forKey: "sysdataClearSortOrder")
+        UserDefaults.standard.removeObject(forKey: "sysdataClearMovesToTrash")
+        let panel = SysdataClearScanModel(scansAutomatically: false)
+        suite.expect(panel.sortOrder == .size,
+                     "the panel starts ordered by size")
+        suite.expect(panel.categories.isEmpty,
+                     "an unscanned panel has no categories to expand")
+        panel.sortOrder = .age
+        suite.expect(UserDefaults.standard.string(forKey: "sysdataClearSortOrder") == "age",
+                     "the sort order persists under the namespaced key")
+        suite.expect(SysdataClearScanModel(scansAutomatically: false).sortOrder == .age,
+                     "a fresh panel reads back the saved order")
+        suite.expect(SysdataClearSortOrder.allCases.map(\.rawValue) == ["size", "age"],
+                     "the sort orders keep their persisted raw values")
+        suite.expect(!panel.movesToTrash,
+                     "deletions go to the Trash only when the Settings switch is on")
+        panel.movesToTrash = true
+        suite.expect(UserDefaults.standard.bool(forKey: "sysdataClearMovesToTrash"),
+                     "the Trash preference persists")
+        UserDefaults.standard.removeObject(forKey: "sysdataClearSortOrder")
+        UserDefaults.standard.removeObject(forKey: "sysdataClearMovesToTrash")
     }
 }

@@ -72,3 +72,12 @@
 "Without it macOS asks for every protected folder and hides Mail, Safari and Time Machine data. Add System Data in the settings pane, then reopen the app." = "Verilmezse macOS her korumalı klasör için ayrı sorar; Mail, Safari ve Time Machine verileri görünmez. Ayarlar bölmesinde System Data'yı ekleyin, sonra uygulamayı yeniden açın.";
 "Xcode" = "Xcode";
 "iOS device backups" = "iOS aygıt yedekleri";
+
+/* Panel controls added by Sadoyo (expand/collapse, sort, settings menu) */
+"Collapse all" = "Tümünü daralt";
+"Deleted items go to the Trash, where a wrong click can be undone." = "Silinen öğeler Çöp Sepeti'ne gider; yanlış bir tıklama geri alınabilir.";
+"Expand all" = "Tümünü genişlet";
+"Move items to the Trash" = "Öğeleri Çöp Sepeti'ne taşı";
+"Order rows by size, or by how long they have sat untouched" = "Satırları boyuta ya da dokunulmadan geçen süreye göre sırala";
+"Rows are ordered by how long they have sat untouched" = "Satırlar dokunulmadan geçen süreye göre sıralandı";
+"Settings" = "Ayarlar";

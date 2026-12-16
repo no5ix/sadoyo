@@ -131,6 +131,16 @@ struct SysdataClearStorageItem: Identifiable, Sendable {
     }
 }
 
+/// Row ordering inside a category. The raw value is persisted.
+enum SysdataClearSortOrder: String, CaseIterable, Identifiable, Sendable {
+    /// Largest first: what frees the most space sits on top.
+    case size
+    /// Oldest content first: what has sat untouched the longest comes first.
+    case age
+
+    var id: String { rawValue }
+}
+
 extension Int64 {
     /// File-style byte count; "0 bytes" rather than "Zero KB".
     var sysdataClearByteString: String {

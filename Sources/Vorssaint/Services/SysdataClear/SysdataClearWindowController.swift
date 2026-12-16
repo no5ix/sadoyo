@@ -32,8 +32,10 @@ final class SysdataClearWindowController: NSWindowController, NSWindowDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     /// Shows the window front and centre, re-running the scan only when the
-    /// model has never measured anything (the view's own .task decides).
+    /// model has never measured anything (the view's own .task decides). The
+    /// categories fold back up: every opening starts collapsed.
     func show() {
+        model.expandedCategories.removeAll()
         window?.center()
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)

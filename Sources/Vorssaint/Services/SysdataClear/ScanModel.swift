@@ -33,7 +33,31 @@ final class SysdataClearScanModel {
     var notice: String?
 
     private static let hiddenKey = "sysdataClearHiddenItemIDs"
+    private static let sortKey = "sysdataClearSortOrder"
+    private static let trashKey = "sysdataClearMovesToTrash"
     private static let rescanInterval: Duration = .seconds(24 * 60 * 60)
+
+    /// Row order inside each category; persisted, like the upstream panel.
+    var sortOrder: SysdataClearSortOrder {
+        get { SysdataClearSortOrder(rawValue: UserDefaults.standard.string(forKey: Self.sortKey) ?? "") ?? .size }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: Self.sortKey) }
+    }
+
+    /// True moves every deleted path to the Trash, where a wrong click can
+    /// be undone; false keeps the upstream rule that only Review items go.
+    var movesToTrash: Bool {
+        get { UserDefaults.standard.bool(forKey: Self.trashKey) }
+        set { UserDefaults.standard.set(newValue, forKey: Self.trashKey) }
+    }
+
+    /// Content modification dates measured by the last scan, keyed by item
+    /// id. The age order reads them: older content has sat untouched longer.
+    private(set) var lastTouched: [String: Date] = [:]
+
+    /// The categories the panel shows open. Deliberately not persisted and
+    /// emptied by the window controller on every show: the panel opens
+    /// collapsed, category by category, and the header's button opens them.
+    var expandedCategories: Set<SysdataClearStorageCategory> = []
 
     /// `scansAutomatically` is off for the headless modes, which drive the
     /// scan themselves.
@@ -120,9 +144,30 @@ final class SysdataClearScanModel {
     var categories: [(category: SysdataClearStorageCategory, items: [SysdataClearStorageItem], total: Int64)] {
         let visible = visibleItems
         return SysdataClearStorageCategory.allCases.compactMap { category in
-            let members = visible.filter { $0.category == category }
+            let members = sortedMembers(of: category, in: visible)
             guard !members.isEmpty else { return nil }
             return (category, members, members.reduce(0) { $0 + ($1.sizeBytes ?? 0) })
+        }
+    }
+
+    /// One category's rows, in the order the panel shows them.
+    private func sortedMembers(of category: SysdataClearStorageCategory,
+                               in visible: [SysdataClearStorageItem]) -> [SysdataClearStorageItem] {
+        let members = visible.filter { $0.category == category }
+        switch sortOrder {
+        case .size:
+            return members.sorted { ($0.sizeBytes ?? -1) > ($1.sizeBytes ?? -1) }
+        case .age:
+            // Oldest content first: the rows that have sat untouched the
+            // longest are the ones a reclaim should look at first.
+            return members.sorted { a, b in
+                switch (lastTouched[a.id], lastTouched[b.id]) {
+                case let (earlier?, later?): return earlier < later
+                case (.some, .none): return true
+                case (.none, .some): return false
+                case (.none, .none): return (a.sizeBytes ?? -1) > (b.sizeBytes ?? -1)
+                }
+            }
         }
     }
 
@@ -158,7 +203,29 @@ final class SysdataClearScanModel {
         phase = SysdataClearL("Looking for anything else over 500 MB…")
         let claimed = results.flatMap(\.claimedURLs)
         items += await SysdataClearLargeFolderProbe(claimed: claimed).probe()
+        lastTouched = await Self.measureDates(of: items)
         lastScan = .now
+    }
+
+    /// One metadata read per item, off the main actor, so the age order has
+    /// real dates to work with. Items whose path is gone measure as untouched.
+    nonisolated private static func measureDates(
+        of items: [SysdataClearStorageItem]
+    ) async -> [String: Date] {
+        await withTaskGroup(of: (String, Date?).self) { group in
+            for item in items {
+                group.addTask {
+                    guard let url = item.revealURL ?? item.action.paths.first else { return (item.id, nil) }
+                    let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+                    return (item.id, values?.contentModificationDate)
+                }
+            }
+            var measured: [String: Date] = [:]
+            for await (id, date) in group {
+                if let date { measured[id] = date }
+            }
+            return measured
+        }
     }
 
     func reclaim(_ item: SysdataClearStorageItem) async {
@@ -232,8 +299,9 @@ final class SysdataClearScanModel {
         defer { busyItemIDs.subtract(ids) }
 
         // Review items go to the Trash so a wrong click can be undone; Safe
-        // items regenerate anyway and are deleted outright.
-        let toTrash = affected.allSatisfy { $0.safety == .review }
+        // items regenerate anyway and are deleted outright. The Settings
+        // switch widens the rule to every item.
+        let toTrash = movesToTrash || affected.allSatisfy { $0.safety == .review }
         let before = SysdataClearDiskSize.freeSpace()
         do {
             try await SysdataClearReclaimer.perform(action, preferTrash: toTrash)
