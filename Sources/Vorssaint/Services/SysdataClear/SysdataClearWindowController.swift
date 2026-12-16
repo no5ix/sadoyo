@@ -19,7 +19,9 @@ final class SysdataClearWindowController: NSWindowController, NSWindowDelegate {
             rootView: SysdataClearMenuView().environment(model)
         )
         let window = NSWindow(contentViewController: hosting)
-        window.styleMask = [.titled, .closable, .miniaturizable]
+        // Resizable: the panel opens at the SwiftUI ideal (2× the upstream
+        // menu width) and follows the drag.
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.title = SysdataClearL("System Data")
         window.isReleasedWhenClosed = false
         window.center()

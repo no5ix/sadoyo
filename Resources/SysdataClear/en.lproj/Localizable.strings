@@ -81,3 +81,5 @@
 "Order rows by size, or by how long they have sat untouched" = "Order rows by size, or by how long they have sat untouched";
 "Rows are ordered by how long they have sat untouched" = "Rows are ordered by how long they have sat untouched";
 "Settings" = "Settings";
+"Collapse" = "Collapse";
+"Expand" = "Expand";

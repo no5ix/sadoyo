@@ -38,16 +38,17 @@ final class SysdataClearScanModel {
     private static let rescanInterval: Duration = .seconds(24 * 60 * 60)
 
     /// Row order inside each category; persisted, like the upstream panel.
+    /// Stored, not computed: the panel observes it, so flipping the sort
+    /// button redraws the list and the icon in the same tick.
     var sortOrder: SysdataClearSortOrder {
-        get { SysdataClearSortOrder(rawValue: UserDefaults.standard.string(forKey: Self.sortKey) ?? "") ?? .size }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: Self.sortKey) }
+        didSet { UserDefaults.standard.set(sortOrder.rawValue, forKey: Self.sortKey) }
     }
 
     /// True moves every deleted path to the Trash, where a wrong click can
     /// be undone; false keeps the upstream rule that only Review items go.
+    /// Stored for the same observation reason as `sortOrder`.
     var movesToTrash: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.trashKey) }
-        set { UserDefaults.standard.set(newValue, forKey: Self.trashKey) }
+        didSet { UserDefaults.standard.set(movesToTrash, forKey: Self.trashKey) }
     }
 
     /// Content modification dates measured by the last scan, keyed by item
@@ -63,6 +64,8 @@ final class SysdataClearScanModel {
     /// scan themselves.
     init(scansAutomatically: Bool = true) {
         hiddenIDs = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenKey) ?? [])
+        sortOrder = SysdataClearSortOrder(rawValue: UserDefaults.standard.string(forKey: Self.sortKey) ?? "") ?? .size
+        movesToTrash = UserDefaults.standard.bool(forKey: Self.trashKey)
         if scansAutomatically {
             Task { await runBackgroundScans() }
         }

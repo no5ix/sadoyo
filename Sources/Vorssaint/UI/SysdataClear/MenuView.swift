@@ -32,7 +32,10 @@ struct SysdataClearMenuView: View {
             }
             footer
         }
-        .frame(width: 460, height: 640)
+        // 2× the upstream menu width as the opening size; the window is
+        // resizable and the list breathes with it.
+        .frame(minWidth: 460, idealWidth: 920, maxWidth: .infinity,
+               minHeight: 480, idealHeight: 640, maxHeight: .infinity)
         .task {
             if !model.hasScanned, !model.isScanning { await model.scan() }
         }
@@ -273,7 +276,7 @@ struct SysdataClearMenuView: View {
         } else {
             List {
                 ForEach(model.categories, id: \.category) { group in
-                    Section(isExpanded: expandedBinding(for: group.category)) {
+                    DisclosureGroup(isExpanded: expandedBinding(for: group.category)) {
                         ForEach(group.items) { item in
                             SysdataClearItemRow(
                                 item: item,
@@ -284,12 +287,33 @@ struct SysdataClearMenuView: View {
                                 onHide: { model.hide(item) }
                             )
                         }
-                    } header: {
+                    } label: {
                         HStack {
                             Text(group.category.title)
                             Spacer()
                             Text(group.total.sysdataClearByteString)
                                 .monospacedDigit()
+                            // Per-category fold control: the group's label
+                            // is not a tap target, so this button is the
+                            // one way to open and close this row alone.
+                            Button {
+                                if model.expandedCategories.contains(group.category) {
+                                    model.expandedCategories.remove(group.category)
+                                } else {
+                                    model.expandedCategories.insert(group.category)
+                                }
+                            } label: {
+                                Image(systemName: model.expandedCategories.contains(group.category)
+                                      ? "chevron.down" : "chevron.right")
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.borderless)
+                            .help(model.expandedCategories.contains(group.category)
+                                  ? SysdataClearL("Collapse")
+                                  : SysdataClearL("Expand"))
+                            .accessibilityLabel(model.expandedCategories.contains(group.category)
+                                               ? SysdataClearL("Collapse")
+                                               : SysdataClearL("Expand"))
                         }
                     }
                 }
@@ -342,10 +366,6 @@ struct SysdataClearMenuView: View {
                 }
                 Spacer()
             }
-            HStack {
-                authorBadge
-                Spacer()
-            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -373,23 +393,6 @@ struct SysdataClearMenuView: View {
             .accessibilityLabel(SysdataClearL("Dismiss"))
         }
         .padding(.bottom, 4)
-    }
-
-    private var authorBadge: some View {
-        Link(destination: URL(string: "https://x.com/yigitech")!) {
-            HStack(spacing: 4) {
-                Text("𝕏")
-                    .font(.caption.weight(.bold))
-                Text("yigitech")
-                    .font(.caption)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(.quaternary, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .accessibilityLabel(SysdataClearL("Open x.com/yigitech"))
     }
 
     // MARK: Confirmation copy

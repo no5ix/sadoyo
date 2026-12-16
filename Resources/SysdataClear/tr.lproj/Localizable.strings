@@ -81,3 +81,5 @@
 "Order rows by size, or by how long they have sat untouched" = "Satırları boyuta ya da dokunulmadan geçen süreye göre sırala";
 "Rows are ordered by how long they have sat untouched" = "Satırlar dokunulmadan geçen süreye göre sıralandı";
 "Settings" = "Ayarlar";
+"Collapse" = "Daralt";
+"Expand" = "Genişlet";
