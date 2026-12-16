@@ -7,10 +7,16 @@
 import AppKit
 import SwiftUI
 
-struct SysdataClearMenuView: View {
-    @Environment(SysdataClearScanModel.self) private var model
+/// The Sysdata Clear page inside Sadoyo's Settings window, laid out like the
+/// Uninstaller page. The System Data breakdown, selection, reclaim flow, sort
+/// and fold controls all live here; the radial menu's Sysdata Clear tool
+/// routes to this page through SettingsRouter.
+struct SysdataClearSettingsView: View {
+    private var model: SysdataClearScanModel { .shared }
     @State private var pendingDeletion: SysdataClearStorageItem?
     @State private var confirmsBatch = false
+    /// The category row the pointer is over; its row paints a highlight.
+    @State private var hoveredCategory: SysdataClearStorageCategory?
 
     private static let fullDiskAccessPane = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
@@ -32,10 +38,12 @@ struct SysdataClearMenuView: View {
             }
             footer
         }
-        // 2× the upstream menu width as the opening size; the window is
-        // resizable and the list breathes with it.
-        .frame(minWidth: 460, idealWidth: 920, maxWidth: .infinity,
-               minHeight: 480, idealHeight: 640, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onAppear {
+            // The guard keeps booted simulators from holding a power-off;
+            // starting it is idempotent and needs the main actor.
+            SysdataClearPowerOffGuard.shared.start()
+        }
         .task {
             if !model.hasScanned, !model.isScanning { await model.scan() }
         }
@@ -43,8 +51,8 @@ struct SysdataClearMenuView: View {
 
     // MARK: Confirmation
 
-    /// Inline rather than a sheet: the menu bar panel is not a regular window,
-    /// so sheets and confirmation dialogs never appear on it.
+    /// Inline rather than a sheet, like the Uninstaller page's kill prompt:
+    /// the answer sits beside the list that produced it.
     private var confirmationBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let item = pendingDeletion {
@@ -94,6 +102,9 @@ struct SysdataClearMenuView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
+            Image(systemName: AppFeature.sysdataClear.symbolName)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(SysdataClearL("System Data"))
@@ -120,11 +131,7 @@ struct SysdataClearMenuView: View {
                 sortButton
                 settingsMenu
                 if !model.visibleItems.isEmpty {
-                    Button(SysdataClearL("Select safe")) {
-                        model.selectAllSafe()
-                    }
-                    .controlSize(.small)
-                    .help(SysdataClearL("Select every item that is regenerated automatically"))
+                    selectSafeButton
                 }
                 Button {
                     Task { await model.scan() }
@@ -138,6 +145,17 @@ struct SysdataClearMenuView: View {
         .padding(.vertical, 10)
     }
 
+    private var subtitle: String {
+        if model.isScanning, !model.phase.isEmpty {
+            return model.phase
+        }
+        if model.visibleItems.isEmpty {
+            return SysdataClearL("%@ free on disk", model.freeBytes.sysdataClearByteString)
+        }
+        return SysdataClearL("%@ safe to free now · %@ free on disk · %@ purgeable",
+                 model.safeBytes.sysdataClearByteString, model.freeBytes.sysdataClearByteString, model.purgeableBytes.sysdataClearByteString)
+    }
+
     // MARK: Header controls
 
     private var allCategories: [SysdataClearStorageCategory] {
@@ -149,9 +167,7 @@ struct SysdataClearMenuView: View {
     }
 
     /// The upper-right corner's expand/collapse control: one button that
-    /// opens every category, then closes them all again. The state lives in
-    /// the model, and the window controller folds everything back up when
-    /// the panel opens.
+    /// opens every category, then closes them all again.
     private var expandCollapseButton: some View {
         Button {
             if allExpanded {
@@ -204,6 +220,27 @@ struct SysdataClearMenuView: View {
         .accessibilityLabel(SysdataClearL("Settings"))
     }
 
+    /// Selecting every safe item opens the categories it just selected, and
+    /// the button turns into the deselection that empties them again.
+    private var selectSafeButton: some View {
+        Button {
+            if model.selectedIDs.isEmpty {
+                model.selectAllSafe()
+                model.expandCategoriesContainingSelection()
+            } else {
+                model.clearSelection()
+            }
+        } label: {
+            Text(model.selectedIDs.isEmpty
+                 ? SysdataClearL("Select safe")
+                 : SysdataClearL("Deselect safe"))
+        }
+        .controlSize(.small)
+        .help(model.selectedIDs.isEmpty
+              ? SysdataClearL("Select every item that is regenerated automatically")
+              : SysdataClearL("Clear the selection"))
+    }
+
     private func expandedBinding(for category: SysdataClearStorageCategory) -> Binding<Bool> {
         Binding(
             get: { model.expandedCategories.contains(category) },
@@ -217,15 +254,12 @@ struct SysdataClearMenuView: View {
         )
     }
 
-    private var subtitle: String {
-        if model.isScanning, !model.phase.isEmpty {
-            return model.phase
+    private func toggleExpansion(_ category: SysdataClearStorageCategory) {
+        if model.expandedCategories.contains(category) {
+            model.expandedCategories.remove(category)
+        } else {
+            model.expandedCategories.insert(category)
         }
-        if model.visibleItems.isEmpty {
-            return SysdataClearL("%@ free on disk", model.freeBytes.sysdataClearByteString)
-        }
-        return SysdataClearL("%@ safe to free now · %@ free on disk · %@ purgeable",
-                 model.safeBytes.sysdataClearByteString, model.freeBytes.sysdataClearByteString, model.purgeableBytes.sysdataClearByteString)
     }
 
     // MARK: Full Disk Access
@@ -288,39 +322,44 @@ struct SysdataClearMenuView: View {
                             )
                         }
                     } label: {
-                        HStack {
-                            Text(group.category.title)
-                            Spacer()
-                            Text(group.total.sysdataClearByteString)
-                                .monospacedDigit()
-                            // Per-category fold control: the group's label
-                            // is not a tap target, so this button is the
-                            // one way to open and close this row alone.
-                            Button {
-                                if model.expandedCategories.contains(group.category) {
-                                    model.expandedCategories.remove(group.category)
-                                } else {
-                                    model.expandedCategories.insert(group.category)
-                                }
-                            } label: {
-                                Image(systemName: model.expandedCategories.contains(group.category)
-                                      ? "chevron.down" : "chevron.right")
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.borderless)
-                            .help(model.expandedCategories.contains(group.category)
-                                  ? SysdataClearL("Collapse")
-                                  : SysdataClearL("Expand"))
-                            .accessibilityLabel(model.expandedCategories.contains(group.category)
-                                               ? SysdataClearL("Collapse")
-                                               : SysdataClearL("Expand"))
-                        }
+                        categoryLabel(group)
                     }
                 }
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
         }
+    }
+
+    /// One category's row: clicking anywhere on it folds the group, the
+    /// pointer paints a highlight, and the chevron spells out which way
+    /// the next click goes.
+    private func categoryLabel(_ group: (category: SysdataClearStorageCategory,
+                                         items: [SysdataClearStorageItem],
+                                         total: Int64)) -> some View {
+        let expanded = model.expandedCategories.contains(group.category)
+        return HStack {
+            Text(group.category.title)
+            Spacer()
+            Text(group.total.sysdataClearByteString)
+                .monospacedDigit()
+            Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                .foregroundStyle(.secondary)
+        }
+        .contentShape(Rectangle())
+        .padding(.vertical, 2)
+        .padding(.horizontal, 6)
+        .background(hoveredCategory == group.category
+                    ? Color.primary.opacity(0.07)
+                    : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 5))
+        .onHover { hovering in
+            hoveredCategory = hovering ? group.category : (hoveredCategory == group.category ? nil : hoveredCategory)
+        }
+        .onTapGesture { toggleExpansion(group.category) }
+        .help(expanded ? SysdataClearL("Collapse") : SysdataClearL("Expand"))
+        .accessibilityElement(children: .combine)
+        .accessibilityAction { toggleExpansion(group.category) }
     }
 
     // MARK: Footer

@@ -10,6 +10,10 @@ import Observation
 @MainActor
 @Observable
 final class SysdataClearScanModel {
+    /// The page's model. The Settings page, the radial menu route and the
+    /// power-off guard all share one measurement.
+    static let shared = SysdataClearScanModel()
+
     private(set) var items: [SysdataClearStorageItem] = []
     private(set) var isScanning = false
     private(set) var hasScanned = false
@@ -140,17 +144,31 @@ final class SysdataClearScanModel {
         selectedIDs = Set(visibleItems.filter { $0.safety == .safe && !$0.action.isManual }.map(\.id))
     }
 
+    /// Opens the categories the current selection lives in, so selecting
+    /// every safe item reveals what was just chosen.
+    func expandCategoriesContainingSelection() {
+        for item in visibleItems where selectedIDs.contains(item.id) {
+            expandedCategories.insert(item.category)
+        }
+    }
+
     func clearSelection() {
         selectedIDs = []
     }
 
     var categories: [(category: SysdataClearStorageCategory, items: [SysdataClearStorageItem], total: Int64)] {
         let visible = visibleItems
-        return SysdataClearStorageCategory.allCases.compactMap { category in
+        var groups = SysdataClearStorageCategory.allCases.compactMap { category -> (category: SysdataClearStorageCategory, items: [SysdataClearStorageItem], total: Int64)? in
             let members = sortedMembers(of: category, in: visible)
             guard !members.isEmpty else { return nil }
             return (category, members, members.reduce(0) { $0 + ($1.sizeBytes ?? 0) })
         }
+        // The size order sorts the categories themselves too: the biggest
+        // ground (Developer tool data at 178 GB, say) leads the list.
+        if sortOrder == .size {
+            groups.sort { $0.total > $1.total }
+        }
+        return groups
     }
 
     /// One category's rows, in the order the panel shows them.

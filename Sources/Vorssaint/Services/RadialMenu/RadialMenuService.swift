@@ -820,7 +820,7 @@ final class RadialMenuService: ObservableObject {
                 Self.openSettings(at: .appUpdates)
             case .cleaningMode: CleaningModeManager.shared.activate()
             case .keepAwake: KeepAwakeManager.shared.toggle()
-            case .sysdataClear: SysdataClearWindowController.shared.show()
+            case .sysdataClear: Self.openSettings(at: .sysdataClear)
             }
         }
     }

@@ -362,6 +362,11 @@ enum SettingsDirectory {
                                       title: FeatureStrings.portManager(language).title,
                                       icon: "network",
                                       keywords: ["port", "ports", "listening", "socket", "PID", "kill port"]),
+                SettingsDirectoryItem(page: .sysdataClear,
+                                      title: FeatureStrings.hub(language).titleSysdataClear,
+                                      icon: AppFeature.sysdataClear.symbolName,
+                                      keywords: ["system data", "reclaim", "simulator", "cache",
+                                                 "purgeable", "trash", "developer"]),
             ]),
             (categories.utilities, [
                 SettingsDirectoryItem(page: .talkify,

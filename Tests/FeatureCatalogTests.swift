@@ -2276,10 +2276,12 @@ enum FeatureCatalogTests {
                 == FeatureSettingsDestination(.features),
                "features without dedicated pages use explicit nearest Settings destinations")
         suite.expect(!AppFeature.diskImageInstaller.hasNavigableSettingsDestination
-                && !AppFeature.sysdataClear.hasNavigableSettingsDestination
-                && AppFeature.allCases.filter { $0 != .diskImageInstaller && $0 != .sysdataClear }
+                && AppFeature.allCases.filter { $0 != .diskImageInstaller }
                     .allSatisfy(\.hasNavigableSettingsDestination),
-               "the disk-image installer and Sysdata Clear show no dead-end link; every other feature navigates to its page")
+               "a feature without a separate configuration surface does not show a dead-end link")
+        suite.expect(AppFeature.sysdataClear.settingsDestination
+                == FeatureSettingsDestination(.sysdataClear),
+               "Sysdata Clear opens its own Settings page")
         suite.expect(AppFeature.monitorCPU.settingsDestination == FeatureSettingsDestination(.monitor)
                 && AppFeature.fanControl.settingsDestination
                 == FeatureSettingsDestination(.monitor, sectionAnchor: .fanControl),

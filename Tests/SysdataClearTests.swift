@@ -122,6 +122,18 @@ enum SysdataClearTests {
                      "the panel starts ordered by size")
         suite.expect(panel.categories.isEmpty,
                      "an unscanned panel has no categories to expand")
+        suite.expect(FeatureVisibilitySupport.features(for: .sysdataClear) == [.sysdataClear],
+                     "the Sysdata Clear Settings page lives and dies with the feature")
+        suite.expect(FeatureVisibilitySupport.isPageVisible(.sysdataClear,
+                                                            isAvailable: { $0 == .sysdataClear }),
+                     "the page shows in the sidebar while the feature is installed")
+        suite.expect(!FeatureVisibilitySupport.isPageVisible(.sysdataClear,
+                                                             isAvailable: { _ in false }),
+                     "the page hides when the feature is uninstalled")
+        suite.expect(AppFeature.sysdataClear.settingsDestination.page
+                == SettingsPage.sysdataClear
+                && AppFeature.sysdataClear.hasNavigableSettingsDestination,
+                     "the radial menu route lands on the Sysdata Clear page")
         panel.sortOrder = .age
         suite.expect(UserDefaults.standard.string(forKey: "sysdataClearSortOrder") == "age",
                      "the sort order persists under the namespaced key")
