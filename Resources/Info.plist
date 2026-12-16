@@ -16,6 +16,14 @@
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.sadoyo.app</string>
+	<!-- VV (the vendored Sill macOS host) advertises itself so the Sill iOS
+	     client finds this Mac on the local network. -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_sill._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Sadoyo's VV makes this Mac visible to your iPhone and iPad on the same network so they can stream and control its screen.</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleLocalizations</key>

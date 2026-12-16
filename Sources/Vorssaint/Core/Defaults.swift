@@ -325,6 +325,18 @@ enum DefaultsKey {
     static let killProcessGroupRelated = "killProcessGroupRelated"
     static let killProcessSortBy = "killProcessSortBy" // cpu | memory | name | pid
     static let killProcessSortAscending = "killProcessSortAscending"
+
+    // VV: Sadoyo's remote-control host (vendored Sill macOS host). vvEnabled is
+    // the feature's primary switch; the rest map onto the host's HostConfig
+    // knobs. Only the Mac's own user widens exposure (remote/internet access).
+    static let vvEnabled = "vvEnabled"
+    static let vvRemoteAccess = "vvRemoteAccess"
+    static let vvRequirePairing = "vvRequirePairing"
+    static let vvInternetAccess = "vvInternetAccess"
+    static let vvSendAudio = "vvSendAudio"
+    static let vvShareClipboard = "vvShareClipboard"
+    static let vvShareFiles = "vvShareFiles"
+    static let vvVirtualDisplay = "vvVirtualDisplay"
     static let panelUtilityCleaner = "panelUtilityCleaner"
     static let panelUtilityHomebrew = "panelUtilityHomebrew"
     static let homebrewGroupDependencies = "homebrewGroupDependencies"
@@ -1657,6 +1669,18 @@ enum Defaults {
         DefaultsKey.killProcessGroupRelated: true,
         DefaultsKey.killProcessSortBy: "cpu",
         DefaultsKey.killProcessSortAscending: false,
+
+        // VV host: the feature ships off (installedByDefault false) and its
+        // switch starts the server. The rest mirror Sill.app's HostConfig.app
+        // defaults, so a paired iOS client gets the same out-of-box behavior.
+        DefaultsKey.vvEnabled: false,
+        DefaultsKey.vvRemoteAccess: false,
+        DefaultsKey.vvRequirePairing: true,
+        DefaultsKey.vvInternetAccess: false,
+        DefaultsKey.vvSendAudio: true,
+        DefaultsKey.vvShareClipboard: true,
+        DefaultsKey.vvShareFiles: true,
+        DefaultsKey.vvVirtualDisplay: true,
         DefaultsKey.panelUtilityCleaner: true,
         DefaultsKey.panelUtilityHomebrew: true,
         DefaultsKey.homebrewGroupDependencies: true,

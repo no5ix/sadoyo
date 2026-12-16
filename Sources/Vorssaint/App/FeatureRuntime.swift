@@ -408,6 +408,10 @@ final class FeatureRuntime: ObservableObject {
             }
         },
         .appUpdates: { AppUpdatesService.shared.syncWithPreferences() },
+        // VVService is a main-actor service that drives the host's main-actor
+        // coordinator; FeatureRuntime runs its bindings on the main thread, so
+        // assuming isolation here is safe (unlike a background caller).
+        .vv: { MainActor.assumeIsolated { VVService.shared.syncWithPreferences() } },
         .monitorCPU: { FeatureRuntime.syncMonitor() },
         .monitorGPU: { FeatureRuntime.syncMonitor() },
         .monitorMemory: { FeatureRuntime.syncMonitor() },

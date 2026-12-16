@@ -19,6 +19,14 @@ upstream naming; only the installed identity is Sadoyo's. See
 - `build.sh` is authoritative for source discovery, compiler flags, generated resources, helper/adapter compilation, app-bundle assembly, signing, staging, installation, and test execution.
 - `Package.swift` provides Swift Package Manager/editor indexing support. It does not assemble or sign the production app bundle.
 - `Sources/Vorssaint` contains the main app source.
+- `ThirdParty/VV` vendors the macOS host of the open-source Sill project (its
+  `StreamProtocol`, `SillAudio`, and `SillHost`/`SillHostCore` modules) for the
+  VV remote-control feature. `build.sh` compiles the three as static libraries
+  under one shared Swift package name (`sadoyo-vv`) and links them into the app
+  and test binaries, so the flat `Vorssaint` namespace never merges with the
+  host's and the app can reach the host's `package`-scoped API. The sources are
+  kept verbatim; see `docs/decisions/0029-vv-vendored-sill-macos-host.md` and
+  `ThirdPartyNotices/Sill-NOTICE.txt`.
 - `NowPlayingAdapter` contains the separately compiled Now Playing adapter loaded by the app.
 - `FanControlHelper` contains the privileged/helper-side fan-control executable.
 - `Resources` contains app resources, metadata, signing entitlements, and bundled assets.
@@ -37,6 +45,7 @@ The principal source folders are:
 | `Sources/Vorssaint/UI` | SwiftUI/AppKit presentation, panels, settings, menus, and reusable UI |
 | `Sources/Vorssaint/Support` | Diagnostics and supporting infrastructure; inspect the concrete subtree before assigning ownership |
 | `Sources/HIDEventSystem`, `Sources/VMStatisticsCompat` | System-library compatibility/module boundaries used by the Swift target |
+| `ThirdParty/VV` | Vendored Sill macOS host (screen capture, encode, network doors, input injection, virtual display), compiled as separate `-package-name` modules for the VV feature; owned in-app by `Services/VV/VVService` |
 
 Feature-specific code may span Core, Services, UI, App, and Tests. A directory name alone does not establish ownership. Trace call sites and lifecycle wiring before changing a subsystem.
 
@@ -81,6 +90,9 @@ bundle whose `CFBundleIdentifier` is not the running app's) and
 
 ### macOS permissions and signing
 Permissions are tied to bundle identity and signing state. Release and Developer variants have different bundle identifiers and separate TCC grants. Consult `docs/PERMISSIONS.md`, `CONTRIBUTING.md`, and `docs/TROUBLESHOOTING.md` before changing entitlements, prompts, signing, or permission detection.
+
+### VV remote-control host
+VV runs the vendored Sill macOS host (screen capture, HEVC encode, network doors, input injection, virtual display) inside Sadoyo so the Sill iOS client can pair and drive this Mac. `VVService` (`Services/VV`) is the single owner: it builds the host's `StreamCoordinator` the way Sill's own app does and starts/stops it, and it is bound in `FeatureRuntime.bindings[.vv]` to `syncWithPreferences()`, the one-binding-per-feature rule, so `syncAtLaunch()` starts the server on launch when the `.vv` feature is installed and its `vvEnabled` switch is on, and nothing about the host runs before the feature is installed. The host is a `.tools` hub feature, opt-in, and needs Screen Recording, Accessibility, Microphone, and local-network/Bonjour advertising (`_sill._tcp`). The vendored modules stay a separate namespace compiled under a shared `-package-name`; do not move their files into `Sources/Vorssaint`. See [0029](docs/decisions/0029-vv-vendored-sill-macos-host.md).
 
 ### System and hardware integrations
 Services wrap macOS APIs, IOKit/CoreAudio/Accessibility/Apple Events and other low-level interfaces as needed. Keep unsafe or privileged operations behind the existing service/helper boundaries. Include model and environment evidence for sensor/hardware changes.
