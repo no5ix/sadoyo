@@ -911,7 +911,9 @@ final class AppUninstaller: ObservableObject {
         // claimed elsewhere, the way the serial loop broke out early.
         let lock = NSLock()
         var claimedElsewhere = Set<String>()
-        UninstallerSupport.parallelMap(others) { url in
+        // The closure returns nothing; the results are the side effect on
+        // `claimedElsewhere`, so discard the empty result set explicitly.
+        _ = UninstallerSupport.parallelMap(others) { url in
             lock.lock()
             let fullyClaimed = claimedElsewhere == candidates
             lock.unlock()
