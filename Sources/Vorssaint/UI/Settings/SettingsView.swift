@@ -594,6 +594,7 @@ struct SettingsView: View {
         case .autoQuit: AutoQuitSettings()
         case .quitProtection: QuitProtectionSettings()
         case .uninstaller: UninstallerView()
+        case .sysdataClear: SysdataClearSettingsView()
         case .killProcess: KillProcessView()
         case .portManager: PortManagerView()
         case .urlCleaner: URLCleanerSettings()

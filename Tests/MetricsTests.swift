@@ -148,6 +148,7 @@ struct MetricsTests {
             ("agents", { NotchAgentTests.run(suite) }),
             ("features", {
                 FeatureCatalogTests.run(suite)
+                SysdataClearTests.run(suite)
                 MenuPanelSectionGateContract.run(suite)
             }),
             ("utilities", {

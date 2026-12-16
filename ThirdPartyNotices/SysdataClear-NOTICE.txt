@@ -1,0 +1,28 @@
+Sysdata Clear (System Data breakdown window)
+=============================================
+
+Imported from "System Data Unpacked" (SysDataMenu) v0.3.7 by Yigit Can Polat:
+Sources/Vorssaint/Services/SysdataClear/* and Sources/Vorssaint/UI/SysdataClear/*
+plus the en + tr string tables under Resources/SysdataClear/.
+
+Source: https://github.com/Jarvis322/macos-sysdata (tag v0.3.7)
+Versions up to v0.3.7 are MIT licensed (see SysdataClear-MIT-LICENSE); later
+versions of the upstream project are proprietary and were NOT used.
+
+Adaptations made during import:
+- All top-level types are prefixed with "SysdataClear" and moved from the
+  standalone app into Sadoyo's Sources tree.
+- The @main app, the MenuBarExtra scene, the standalone app delegate, the
+  --json/--screenshot CLI entry points and the launch-at-login control were
+  dropped; Sadoyo owns the process, the login item and the window.
+  SysdataClearWindowController presents the same breakdown view on demand.
+- The power-off simulator shutdown keeps only its willPowerOff observer
+  (Sadoyo owns application termination).
+- Strings resolve through SysdataClearLocalization against
+  Contents/Resources/SysdataClear/<lang>.lproj/Localizable.strings in the
+  app language; upstream shipped English and Turkish only, so other
+  languages fall back to English.
+- The power-off preference key is namespaced to
+  sysdataClearShutsDownSimulatorsAtPowerOff.
+
+The upstream "yigitech" credit badge is kept in the window footer.

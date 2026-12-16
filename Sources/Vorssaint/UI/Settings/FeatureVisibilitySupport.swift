@@ -8,7 +8,7 @@ import Foundation
 /// below and the unit tests can reason about pages without pulling UI in.
 enum SettingsPage: Hashable {
     case general, features, energy, monitor
-    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot, talkify, inputSourceMemory, trackpadGestures, vimKeyboard
+    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot, talkify, inputSourceMemory, trackpadGestures, vimKeyboard, sysdataClear
     case shortcuts, advanced, about, releaseNotes, support
 }
 
@@ -340,6 +340,8 @@ extension AppFeature {
         case .shelf: return FeatureSettingsDestination(.shelf)
         case .urlCleaner: return FeatureSettingsDestination(.urlCleaner)
         case .diskImageInstaller: return FeatureSettingsDestination(.features)
+        // The Sysdata Clear window is its own surface; the hub row is its page.
+        case .sysdataClear: return FeatureSettingsDestination(.sysdataClear)
 
         case .mixer:
             return FeatureSettingsDestination(.general, sectionAnchor: .mixer)
@@ -435,6 +437,7 @@ enum FeatureVisibilitySupport {
         case .homebrew: return [.homebrew]
         case .appUpdates: return [.appUpdates]
         case .uninstaller: return [.uninstaller]
+        case .sysdataClear: return [.sysdataClear]
         case .killProcess: return [.killProcess]
         case .portManager: return [.portManager]
         case .keyDebounce: return [.keyboardDebounce]
