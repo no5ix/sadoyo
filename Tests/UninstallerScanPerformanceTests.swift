@@ -52,6 +52,31 @@ enum UninstallerScanPerformanceTests {
         // a per-index record never overwrites its neighbour.
         let pairs = UninstallerSupport.parallelMap(Array(0..<200)) { "row-\($0)" }
         suite.expect(Set(pairs).count == 200, "parallel map keeps every worker's own result")
+        // Stress: repeated concurrent merges of heap objects and nil slots —
+        // the exact shape that raced on the shared copy-on-write buffer and
+        // crashed in _makeMutableAndUnique during element release. Every run
+        // must come back complete, in order, with the nil slots kept in place.
+        final class Box {
+            let value: Int
+            init(_ value: Int) { self.value = value }
+        }
+        var stressPassed = true
+        for round in 0..<50 {
+            let boxes: [Box?] = UninstallerSupport.parallelMap(Array(0..<300)) { index in
+                index % 7 == 0 ? nil : Box(index * 1000 + round)
+            }
+            guard boxes.count == 300 else { stressPassed = false; break }
+            for (index, box) in boxes.enumerated() {
+                if index % 7 == 0 {
+                    if box != nil { stressPassed = false; break }
+                } else if box?.value != index * 1000 + round {
+                    stressPassed = false; break
+                }
+            }
+            if !stressPassed { break }
+        }
+        suite.expect(stressPassed,
+                     "parallel map survives repeated concurrent merges without losing slots")
     }
     private static func dedupeRules(_ suite: TestSuite) {
         func paths(_ list: [Candidate]) -> [String] { list.map(\.path) }

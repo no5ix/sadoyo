@@ -179,18 +179,28 @@ enum UninstallerSupport {
         }
     }
     /// Runs `body` for every item on system-managed worker threads and
-    /// returns the results in input order. Each worker writes its own slot,
-    /// so the merge needs no lock. This is the shape of a scan step over
-    /// independent Library folders: the folders are scanned side by side
-    /// instead of one after another, which is where the scan gets its speed.
-    /// `body` runs off the main thread and must only touch what it owns.
+    /// returns the results in input order. The slot writes sit behind a lock:
+    /// concurrent subscript writes to one Swift `Array` — even to distinct
+    /// slots — race on the shared copy-on-write buffer and crash in
+    /// `_makeMutableAndUnique` during element release. `concurrentPerform`
+    /// is a barrier, so every write is visible once it returns, and the work
+    /// itself (the part that takes time) still runs side by side. This is the
+    /// shape of a scan step over independent Library folders: the folders are
+    /// scanned side by side instead of one after another, which is where the
+    /// scan gets its speed. `body` runs off the main thread and must only
+    /// touch what it owns.
     static func parallelMap<T, U>(_ items: [T], _ body: (T) -> U) -> [U] {
         guard !items.isEmpty else { return [] }
+        guard items.count > 1 else { return [body(items[0])] }
+        let mergeLock = NSLock()
         var results = [U?](repeating: nil, count: items.count)
         DispatchQueue.concurrentPerform(iterations: items.count) { index in
-            results[index] = body(items[index])
+            let value = body(items[index])
+            mergeLock.lock()
+            results[index] = value
+            mergeLock.unlock()
         }
-        return results.map { $0! }
+        return results.compactMap { $0 }
     }
     /// The size a removal would free. Spotlight answers for plain files and
     /// app bundles without walking them; plain folders fall back to a single
