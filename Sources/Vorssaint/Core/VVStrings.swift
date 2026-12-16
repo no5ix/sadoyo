@@ -119,6 +119,20 @@ struct VVFeatureStrings {
     let portLabel: String
     let pairedLabel: String
     let copyLabel: String
+    let menuWaitingTitle: String
+    let menuWaitingCaption: String
+    let menuRemoteCantStart: String
+    let menuPortInUseShort: String
+    let menuQualityCaption: String
+    let menuVirtualDesktopCaption: String
+    let menuSendAudio: String
+    let menuDirectWirelessCaption: String
+    let menuLaunchAtLogin: String
+    let menuOpenPrivacy: String
+    let menuPair: String
+    let menuShowLog: String
+    let menuSettings: String
+    let menuQuit: String
 }
 
 extension FeatureStrings {
@@ -256,6 +270,20 @@ extension VVFeatureStrings {
         portLabel: "Port",
         pairedLabel: "Paired devices",
         copyLabel: "Copy",
+        menuWaitingTitle: "Waiting for a Device",
+        menuWaitingCaption: "Open Sill on your iPhone. This Mac appears as “%@”.",
+        menuRemoteCantStart: "Remote Access Can’t Start",
+        menuPortInUseShort: "Port %d is in use by another app.",
+        menuQualityCaption: "Per 60 fps; a 120 fps stream gets twice as much.",
+        menuVirtualDesktopCaption: "A desktop for your devices, after your screens",
+        menuSendAudio: "Send Audio (Beta)",
+        menuDirectWirelessCaption: "No shared network needed; Wi-Fi streams can stutter",
+        menuLaunchAtLogin: "Launch at Login",
+        menuOpenPrivacy: "Open Privacy & Security…",
+        menuPair: "Pair iPhone or iPad…",
+        menuShowLog: "Show Log…",
+        menuSettings: "Settings…",
+        menuQuit: "Quit Sadoyo",
     )
 
     static let ptBR = VVFeatureStrings(
@@ -370,6 +398,20 @@ extension VVFeatureStrings {
         portLabel: "Porta",
         pairedLabel: "Dispositivos pareados",
         copyLabel: "Copiar",
+        menuWaitingTitle: "Aguardando um dispositivo",
+        menuWaitingCaption: "Abra o Sill no seu iPhone. Este Mac aparece como “%@”.",
+        menuRemoteCantStart: "O Acesso Remoto Não Pode Iniciar",
+        menuPortInUseShort: "A porta %d está em uso por outro app.",
+        menuQualityCaption: "Por 60 fps; um fluxo de 120 fps recebe o dobro.",
+        menuVirtualDesktopCaption: "Uma área de trabalho para seus dispositivos, após suas telas",
+        menuSendAudio: "Enviar Áudio (Beta)",
+        menuDirectWirelessCaption: "Sem rede compartilhada; transmissões Wi-Fi podem travar",
+        menuLaunchAtLogin: "Iniciar no Login",
+        menuOpenPrivacy: "Abrir Privacidade e Segurança…",
+        menuPair: "Parear iPhone ou iPad…",
+        menuShowLog: "Mostrar registro…",
+        menuSettings: "Ajustes…",
+        menuQuit: "Sair do Sadoyo",
     )
 
     static let tr = VVFeatureStrings(
@@ -484,6 +526,20 @@ extension VVFeatureStrings {
         portLabel: "Port",
         pairedLabel: "Eşleştirilmiş cihazlar",
         copyLabel: "Kopyala",
+        menuWaitingTitle: "Cihaz bekleniyor",
+        menuWaitingCaption: "Sill’i iPhone’unuzda açın. Bu Mac “%@” olarak görünür.",
+        menuRemoteCantStart: "Uzaktan Erişim Başlatılamıyor",
+        menuPortInUseShort: "Port %d başka bir uygulamada.",
+        menuQualityCaption: "60 fps başına; 120 fps akış iki katı alır.",
+        menuVirtualDesktopCaption: "Cihazların için bir masaüstü, ekranlarının ardında",
+        menuSendAudio: "Ses Gönder (Beta)",
+        menuDirectWirelessCaption: "Ortak ağ gerekmez; Wi-Fi yayınları takılabilir",
+        menuLaunchAtLogin: "Girişte Başlat",
+        menuOpenPrivacy: "Gizlilik ve Güvenliği Aç…",
+        menuPair: "iPhone veya iPad eşleştir…",
+        menuShowLog: "Günlüğü göster…",
+        menuSettings: "Ayarlar…",
+        menuQuit: "Sadoyo’dan çık",
     )
 
     static let ru = VVFeatureStrings(
@@ -598,6 +654,20 @@ extension VVFeatureStrings {
         portLabel: "Порт",
         pairedLabel: "Сопряжённые устройства",
         copyLabel: "Копировать",
+        menuWaitingTitle: "Ожидание устройства",
+        menuWaitingCaption: "Откройте Sill на iPhone. Этот Mac отображается как “%@”.",
+        menuRemoteCantStart: "Удалённый доступ не запускается",
+        menuPortInUseShort: "Порт %d занят другим приложением.",
+        menuQualityCaption: "На 60 fps; поток 120 fps получает вдвое больше.",
+        menuVirtualDesktopCaption: "Рабочий стол для устройств, после ваших экранов",
+        menuSendAudio: "Отправка аудио (бета)",
+        menuDirectWirelessCaption: "Общая сеть не нужна; Wi-Fi-поток может прерываться",
+        menuLaunchAtLogin: "Запуск при входе",
+        menuOpenPrivacy: "Открыть «Конфиденциальность»…",
+        menuPair: "Сопрячь iPhone или iPad…",
+        menuShowLog: "Показать журнал…",
+        menuSettings: "Настройки…",
+        menuQuit: "Выйти из Sadoyo",
     )
 
     static let es = VVFeatureStrings(
@@ -712,6 +782,20 @@ extension VVFeatureStrings {
         portLabel: "Puerto",
         pairedLabel: "Dispositivos emparejados",
         copyLabel: "Copiar",
+        menuWaitingTitle: "Esperando un dispositivo",
+        menuWaitingCaption: "Abre Sill en tu iPhone. Este Mac aparece como “%@”.",
+        menuRemoteCantStart: "El Acceso remoto no puede iniciarse",
+        menuPortInUseShort: "El puerto %d está en uso por otra app.",
+        menuQualityCaption: "Por 60 fps; un flujo de 120 fps recibe el doble.",
+        menuVirtualDesktopCaption: "Un escritorio para tus dispositivos, tras tus pantallas",
+        menuSendAudio: "Enviar audio (Beta)",
+        menuDirectWirelessCaption: "Sin red compartida; las transmisiones Wi-Fi pueden tartamudear",
+        menuLaunchAtLogin: "Iniciar al iniciar sesión",
+        menuOpenPrivacy: "Abrir Privacidad y Seguridad…",
+        menuPair: "Emparejar iPhone o iPad…",
+        menuShowLog: "Mostrar registro…",
+        menuSettings: "Ajustes…",
+        menuQuit: "Salir de Sadoyo",
     )
 
     static let sk = VVFeatureStrings(
@@ -826,6 +910,20 @@ extension VVFeatureStrings {
         portLabel: "Port",
         pairedLabel: "Spárované zariadenia",
         copyLabel: "Kopírovať",
+        menuWaitingTitle: "Čaká sa na zariadenie",
+        menuWaitingCaption: "Otvorte Sill na iPhone. Tento Mac sa zobrazuje ako “%@”.",
+        menuRemoteCantStart: "Vzdialený prístup sa nedá spustiť",
+        menuPortInUseShort: "Port %d používa iná aplikácia.",
+        menuQualityCaption: "Za 60 fps; 120 fps stream dostane dvojnásobok.",
+        menuVirtualDesktopCaption: "Plocha pre zariadenia, za vašimi obrazovkami",
+        menuSendAudio: "Posielať audio (Beta)",
+        menuDirectWirelessCaption: "Bez zdieľanej siete; Wi-Fi streamy môžu sekať",
+        menuLaunchAtLogin: "Spustiť pri prihlásení",
+        menuOpenPrivacy: "Otvoriť Súkromie a zabezpečenie…",
+        menuPair: "Spárovať iPhone alebo iPad…",
+        menuShowLog: "Zobraziť protokol…",
+        menuSettings: "Nastavenia…",
+        menuQuit: "Ukončiť Sadoyo",
     )
 
     static let de = VVFeatureStrings(
@@ -940,6 +1038,20 @@ extension VVFeatureStrings {
         portLabel: "Port",
         pairedLabel: "Gekoppelte Geräte",
         copyLabel: "Kopieren",
+        menuWaitingTitle: "Warten auf ein Gerät",
+        menuWaitingCaption: "Öffne Sill auf dem iPhone. Dieser Mac erscheint als “%@”.",
+        menuRemoteCantStart: "Fernzugriff kann nicht starten",
+        menuPortInUseShort: "Port %d wird von einer anderen App genutzt.",
+        menuQualityCaption: "Pro 60 fps; ein 120-fps-Stream erhält das Doppelte.",
+        menuVirtualDesktopCaption: "Ein Schreibtisch für Geräte, nach deinen Bildschirmen",
+        menuSendAudio: "Audio senden (Beta)",
+        menuDirectWirelessCaption: "Kein gemeinsames Netz nötig; WLAN-Streams können stottern",
+        menuLaunchAtLogin: "Beim Anmelden starten",
+        menuOpenPrivacy: "Privatsphäre & Sicherheit öffnen…",
+        menuPair: "iPhone oder iPad koppeln…",
+        menuShowLog: "Protokoll zeigen…",
+        menuSettings: "Einstellungen…",
+        menuQuit: "Sadoyo beenden",
     )
 
     static let fr = VVFeatureStrings(
@@ -1054,6 +1166,20 @@ extension VVFeatureStrings {
         portLabel: "Port",
         pairedLabel: "Appareils appairés",
         copyLabel: "Copier",
+        menuWaitingTitle: "En attente d’un appareil",
+        menuWaitingCaption: "Ouvrez Sill sur votre iPhone. Ce Mac apparaît sous “%@”.",
+        menuRemoteCantStart: "L’accès à distance ne peut pas démarrer",
+        menuPortInUseShort: "Le port %d est utilisé par une autre app.",
+        menuQualityCaption: "Par 60 fps ; un flux 120 fps reçoit le double.",
+        menuVirtualDesktopCaption: "Un bureau pour vos appareils, après vos écrans",
+        menuSendAudio: "Envoyer l’audio (bêta)",
+        menuDirectWirelessCaption: "Pas de réseau partagé ; les flux Wi-Fi peuvent saccader",
+        menuLaunchAtLogin: "Lancer à l’ouverture",
+        menuOpenPrivacy: "Ouvrir Confidentialité et sécurité…",
+        menuPair: "Appairer iPhone ou iPad…",
+        menuShowLog: "Afficher le journal…",
+        menuSettings: "Réglages…",
+        menuQuit: "Quitter Sadoyo",
     )
 
     static let it = VVFeatureStrings(
@@ -1168,6 +1294,20 @@ extension VVFeatureStrings {
         portLabel: "Porta",
         pairedLabel: "Dispositivi abbinati",
         copyLabel: "Copia",
+        menuWaitingTitle: "In attesa di un dispositivo",
+        menuWaitingCaption: "Apri Sill sull’iPhone. Questo Mac appare come “%@”.",
+        menuRemoteCantStart: "L’accesso remoto non può avviarsi",
+        menuPortInUseShort: "La porta %d è in uso da un’altra app.",
+        menuQualityCaption: "Per 60 fps; uno stream a 120 fps riceve il doppio.",
+        menuVirtualDesktopCaption: "Un desktop per i tuoi dispositivi, dopo i tuoi schermi",
+        menuSendAudio: "Invia audio (Beta)",
+        menuDirectWirelessCaption: "Nessuna rete condivisa; gli stream Wi-Fi possono scattare",
+        menuLaunchAtLogin: "Avvia all’accesso",
+        menuOpenPrivacy: "Apri Privacy e Sicurezza…",
+        menuPair: "Abbina iPhone o iPad…",
+        menuShowLog: "Mostra registro…",
+        menuSettings: "Impostazioni…",
+        menuQuit: "Esci da Sadoyo",
     )
 
     static let ja = VVFeatureStrings(
@@ -1282,6 +1422,20 @@ extension VVFeatureStrings {
         portLabel: "ポート",
         pairedLabel: "ペアリング済みデバイス",
         copyLabel: "コピー",
+        menuWaitingTitle: "デバイスを待機中",
+        menuWaitingCaption: "iPhoneでSillを開いてください。このMacは“%@”として表示されます。",
+        menuRemoteCantStart: "リモートアクセスを開始できません",
+        menuPortInUseShort: "ポート%dは他のアプリが使用中です.",
+        menuQualityCaption: "60fpsごと; 120fps配信は2倍です。",
+        menuVirtualDesktopCaption: "デバイス用のデスクトップ、画面の後に",
+        menuSendAudio: "音声送信 (ベータ)",
+        menuDirectWirelessCaption: "共有ネットワーク不要; Wi-Fi配信は途切れることがある",
+        menuLaunchAtLogin: "ログイン時に起動",
+        menuOpenPrivacy: "プライバシーとセキュリティを開く…",
+        menuPair: "iPhoneまたはiPadをペアリング…",
+        menuShowLog: "ログを表示…",
+        menuSettings: "設定…",
+        menuQuit: "Sadoyoを終了",
     )
 
     static let ko = VVFeatureStrings(
@@ -1396,6 +1550,20 @@ extension VVFeatureStrings {
         portLabel: "포트",
         pairedLabel: "페어링된 기기",
         copyLabel: "복사",
+        menuWaitingTitle: "기기 대기 중",
+        menuWaitingCaption: "iPhone에서 Sill을 여세요. 이 Mac은 “%@”(으)로 표시됩니다.",
+        menuRemoteCantStart: "원격 접근을 시작할 수 없습니다",
+        menuPortInUseShort: "포트 %d은 다른 앱이 사용 중입니다.",
+        menuQualityCaption: "60fps 기준; 120fps 스트림은 두 배를 받습니다.",
+        menuVirtualDesktopCaption: "기기를 위한 데스크톱, 화면 뒤에",
+        menuSendAudio: "오디오 전송 (베타)",
+        menuDirectWirelessCaption: "공유 네트워크 불필요; Wi-Fi 스트림은 끊길 수 있음",
+        menuLaunchAtLogin: "로그인 시 실행",
+        menuOpenPrivacy: "프라이버시 및 보안 열기…",
+        menuPair: "iPhone 또는 iPad 페어링…",
+        menuShowLog: "로그 보기…",
+        menuSettings: "설정…",
+        menuQuit: "Sadoyo 종료",
     )
 
     static let uk = VVFeatureStrings(
@@ -1510,6 +1678,20 @@ extension VVFeatureStrings {
         portLabel: "Порт",
         pairedLabel: "Сполучені пристрої",
         copyLabel: "Копіювати",
+        menuWaitingTitle: "Очікування на пристрій",
+        menuWaitingCaption: "Відкрийте Sill на iPhone. Цей Mac відображається як “%@”.",
+        menuRemoteCantStart: "Віддалений доступ не запускається",
+        menuPortInUseShort: "Порт %d зайнято іншим застосунком.",
+        menuQualityCaption: "За 60 fps; потік 120 fps отримує вдвічі більше.",
+        menuVirtualDesktopCaption: "Робочий стіл для пристроїв, після ваших екранів",
+        menuSendAudio: "Надсилати аудіо (бета)",
+        menuDirectWirelessCaption: "Спільна мережа не потрібна; Wi-Fi потік може перериватися",
+        menuLaunchAtLogin: "Запуск при вході",
+        menuOpenPrivacy: "Відкрити «Приватність і безпека»…",
+        menuPair: "Сполучити iPhone або iPad…",
+        menuShowLog: "Показати журнал…",
+        menuSettings: "Налаштування…",
+        menuQuit: "Вийти з Sadoyo",
     )
 
     static let zhHans = VVFeatureStrings(
@@ -1624,6 +1806,20 @@ extension VVFeatureStrings {
         portLabel: "端口",
         pairedLabel: "已配对的设备",
         copyLabel: "复制",
+        menuWaitingTitle: "正在等待设备",
+        menuWaitingCaption: "在 iPhone 上打开 Sill。此 Mac 显示为 “%@”。",
+        menuRemoteCantStart: "远程访问无法启动",
+        menuPortInUseShort: "端口 %d 正被其他 App 占用。",
+        menuQualityCaption: "按 60 fps 计；120 fps 流会获得两倍。",
+        menuVirtualDesktopCaption: "为你的设备提供桌面，位于你的屏幕之后",
+        menuSendAudio: "发送音频（测试版）",
+        menuDirectWirelessCaption: "无需共享网络；Wi-Fi 流可能会卡顿",
+        menuLaunchAtLogin: "登录时启动",
+        menuOpenPrivacy: "打开“隐私与安全性”…",
+        menuPair: "配对 iPhone 或 iPad…",
+        menuShowLog: "显示日志…",
+        menuSettings: "设置…",
+        menuQuit: "退出 Sadoyo",
     )
 
     static let zhTW = VVFeatureStrings(
@@ -1738,6 +1934,20 @@ extension VVFeatureStrings {
         portLabel: "通訊埠",
         pairedLabel: "已配對的裝置",
         copyLabel: "複製",
+        menuWaitingTitle: "正在等待裝置",
+        menuWaitingCaption: "在你的 iPhone 開啟 Sill。此 Mac 顯示為 “%@”。",
+        menuRemoteCantStart: "遠端存取無法啟動",
+        menuPortInUseShort: "通訊埠 %d 正被其他 App 占用。",
+        menuQualityCaption: "以 60 fps 計；120 fps 串流會獲得兩倍。",
+        menuVirtualDesktopCaption: "為你的裝置提供桌面，位於你的螢幕之後",
+        menuSendAudio: "傳送音訊（測試版）",
+        menuDirectWirelessCaption: "無需共用網路；Wi-Fi 串流可能會卡頓",
+        menuLaunchAtLogin: "登入時啟動",
+        menuOpenPrivacy: "開啟「隱私與安全性」…",
+        menuPair: "配對 iPhone 或 iPad…",
+        menuShowLog: "顯示記錄…",
+        menuSettings: "設定…",
+        menuQuit: "結束 Sadoyo",
     )
 
     static let zhHK = VVFeatureStrings(
@@ -1852,5 +2062,19 @@ extension VVFeatureStrings {
         portLabel: "通訊埠",
         pairedLabel: "已配對的裝置",
         copyLabel: "複製",
+        menuWaitingTitle: "正在等待裝置",
+        menuWaitingCaption: "在你的 iPhone 開啟 Sill。此 Mac 顯示為 “%@”。",
+        menuRemoteCantStart: "遠端存取無法啟動",
+        menuPortInUseShort: "通訊埠 %d 正被其他 App 占用。",
+        menuQualityCaption: "以 60 fps 計；120 fps 串流會獲得兩倍。",
+        menuVirtualDesktopCaption: "為你的裝置提供桌面，位於你的螢幕之後",
+        menuSendAudio: "傳送音訊（測試版）",
+        menuDirectWirelessCaption: "無需共用網路；Wi-Fi 串流可能會卡頓",
+        menuLaunchAtLogin: "登入時啟動",
+        menuOpenPrivacy: "開啟「隱私與安全性」…",
+        menuPair: "配對 iPhone 或 iPad…",
+        menuShowLog: "顯示記錄…",
+        menuSettings: "設定…",
+        menuQuit: "結束 Sadoyo",
     )
 }

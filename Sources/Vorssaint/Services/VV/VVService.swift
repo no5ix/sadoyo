@@ -231,6 +231,12 @@ final class VVService: ObservableObject {
         start()
     }
 
+    /// Opens the pairing window on demand, the menu bar's "Pair iPhone or
+    /// iPad". Safe when not running (the door is closed).
+    func openPairingWindow() {
+        remote?.openPairing(requestedBy: nil)
+    }
+
     private func makeRemoteAccess(config: HostConfig) -> RemoteAccess {
         // The identity lives in the login keychain (the app is not signed with
         // a keychain-access-groups entitlement), so a paired iOS device stays

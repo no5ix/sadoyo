@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+import AppKit
+
+/// The VV menu bar presence, built the way Sill's own menu bar app is: an
+/// `NSStatusItem` whose dropdown carries the running host's quick controls.
+/// It installs while the host runs and uninstalls when it stops, so VV never
+/// leaves an icon in the menu bar when it is off.
+///
+/// The menu is rebuilt each time it opens, so every checkmark and status line
+/// reflects the live `VVService` state (running, port in use, paired count) and
+/// the stored `HostConfig` knobs. A control writes its `DefaultsKey` and hands
+/// the whole config to `VVService.applyConfigChange()`, the host's single live
+/// path; the toggles that move a door (Direct Wireless, remote access) rebind
+/// in place, exactly as Sadoyo's settings page drives them.
+@MainActor
+final class VVMenuBarController: NSObject, NSMenuDelegate {
+    private weak var service: VVService?
+    private var statusItem: NSStatusItem?
+    private let menu = NSMenu()
+
+    init(service: VVService) {
+        self.service = service
+        super.init()
+        menu.delegate = self
+        menu.autoenablesItems = false
+    }
+
+    func install() {
+        guard statusItem == nil else { return }
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.image = NSImage(systemSymbolName: "macbook.and.iphone", accessibilityDescription: "VV")
+        item.button?.toolTip = FeatureStrings.vv(L10n.shared.language).title
+        item.menu = menu
+        statusItem = item
+    }
+
+    func uninstall() {
+        guard let item = statusItem else { return }
+        NSStatusBar.system.removeStatusItem(item)
+        statusItem = nil
+    }
+
+    // MARK: - Menu building
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let text = FeatureStrings.vv(L10n.shared.language)
+        let d = UserDefaults.standard
+
+        // Header: what to do next and how this Mac is named on the network.
+        add(text.menuWaitingTitle,
+            subtitle: String(format: text.menuWaitingCaption, addressName),
+            enabled: false)
+        if portInUse {
+            add(text.menuRemoteCantStart,
+                subtitle: String(format: text.menuPortInUseShort, d.integer(forKey: DefaultsKey.vvRemotePort)),
+                enabled: false)
+        }
+        menu.addItem(.separator())
+
+        addToggle(text.virtualDisplayLabel, subtitle: text.streamVirtualCaption,
+                  key: DefaultsKey.vvVirtualDisplay, def: true)
+        addToggle(text.vdHeading, subtitle: text.menuVirtualDesktopCaption,
+                  key: DefaultsKey.vvVirtualDesktop, def: false)
+        addSubmenu(text.frameRateLabel) { sub in
+            self.addCheck(sub, text.opt60fps, value: 60, key: DefaultsKey.vvMaxFPS)
+            self.addCheck(sub, text.opt120fps, value: 120, key: DefaultsKey.vvMaxFPS)
+        }
+        addSubmenu(text.qualityLabel, subtitle: text.menuQualityCaption) { sub in
+            self.addCheck(sub, text.qLow, value: 4, key: DefaultsKey.vvBitrateMbps)
+            self.addCheck(sub, text.qEfficient, value: 8, key: DefaultsKey.vvBitrateMbps)
+            self.addCheck(sub, text.qBalanced, value: 15, key: DefaultsKey.vvBitrateMbps)
+            self.addCheck(sub, text.qHigh, value: 25, key: DefaultsKey.vvBitrateMbps)
+            self.addCheck(sub, text.qPro, value: 40, key: DefaultsKey.vvBitrateMbps)
+            self.addCheck(sub, text.qUltra, value: 80, key: DefaultsKey.vvBitrateMbps)
+            self.addCheck(sub, text.qExtreme, value: 150, key: DefaultsKey.vvBitrateMbps)
+        }
+        addSubmenu(text.resolutionLabel) { sub in
+            self.addCheck(sub, text.optStandard, value: 1, key: DefaultsKey.vvCaptureScale)
+            self.addCheck(sub, text.optRetina, value: 2, key: DefaultsKey.vvCaptureScale)
+        }
+        addToggle(text.menuSendAudio, subtitle: text.audioCaption,
+                  key: DefaultsKey.vvSendAudio, def: true)
+        menu.addItem(.separator())
+
+        addToggle(text.directWirelessLabel, subtitle: text.menuDirectWirelessCaption,
+                  key: DefaultsKey.vvDirectWireless, def: false)
+        addToggle(text.remoteAccessLabel,
+                  subtitle: portInUse ? String(format: text.menuPortInUseShort, d.integer(forKey: DefaultsKey.vvRemotePort)) : text.remoteAccessCaption,
+                  key: DefaultsKey.vvRemoteAccess, def: false)
+        addToggle(text.menuLaunchAtLogin, key: nil, def: LaunchAtLogin.isEnabled) { [weak self] on in
+            LaunchAtLogin.setEnabled(on) { _, _ in self?.refresh() }
+        }
+        addSubmenu(text.permissionsHeading) { sub in
+            let p = Permissions.shared
+            self.addPermission(sub, text.screenPermission, granted: p.screenRecording) { p.requestScreenRecording() }
+            self.addPermission(sub, text.accessibilityPermission, granted: p.accessibility) { p.requestAccessibility() }
+            self.addPermission(sub, text.microphonePermission, granted: p.microphone == .granted) {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+            }
+            sub.addItem(.separator())
+            self.add(text.menuOpenPrivacy, action: {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security")!)
+            })
+        }
+        menu.addItem(.separator())
+
+        add(text.menuPair, action: { [weak self] in self?.service?.openPairingWindow() })
+        add(text.menuShowLog, action: {
+            NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Console.app"))
+        })
+        add(text.menuSettings, keyEquivalent: ",") { self.openSettings() }
+        add(text.menuQuit, keyEquivalent: "q") { NSApp.terminate(nil) }
+    }
+
+    // MARK: - Item builders
+
+    private func add(_ title: String, subtitle: String? = nil, keyEquivalent: String = "",
+                     enabled: Bool = true, action: (() -> Void)? = nil) {
+        let item = NSMenuItem(title: title, action: action == nil ? nil : #selector(handleItem(_:)),
+                              keyEquivalent: keyEquivalent)
+        if let subtitle, #available(macOS 14.4, *) { item.subtitle = subtitle }
+        item.isEnabled = enabled
+        item.target = self
+        if let action { item.representedObject = MenuAction(action) }
+        menu.addItem(item)
+    }
+
+    private func addToggle(_ title: String, subtitle: String? = nil,
+                           key: String, def: Bool) {
+        let item = NSMenuItem(title: title, action: #selector(handleItem(_:)), keyEquivalent: "")
+        if let subtitle, #available(macOS 14.4, *) { item.subtitle = subtitle }
+        item.target = self
+        item.state = UserDefaults.standard.object(forKey: key) as? Bool ?? def ? .on : .off
+        item.representedObject = MenuAction { [weak self] in
+            let d = UserDefaults.standard
+            let on = !(d.object(forKey: key) as? Bool ?? def)
+            d.set(on, forKey: key)
+            self?.service?.applyConfigChange()
+            self?.refresh()
+        }
+        menu.addItem(item)
+    }
+
+    private func addToggle(_ title: String, key: String?, def: Bool, set: @escaping (Bool) -> Void) {
+        let item = NSMenuItem(title: title, action: #selector(handleItem(_:)), keyEquivalent: "")
+        item.target = self
+        item.state = def ? .on : .off
+        item.representedObject = MenuAction { set(!def) }
+        menu.addItem(item)
+    }
+
+    private func addSubmenu(_ title: String, subtitle: String? = nil,
+                            _ fill: (NSMenu) -> Void) {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        if let subtitle, #available(macOS 14.4, *) { item.subtitle = subtitle }
+        item.isEnabled = true
+        let sub = NSMenu(title: title)
+        sub.autoenablesItems = false
+        fill(sub)
+        item.submenu = sub
+        menu.addItem(item)
+    }
+
+    private func addCheck(_ sub: NSMenu, _ title: String, value: Int, key: String) {
+        let item = NSMenuItem(title: title, action: #selector(handleItem(_:)), keyEquivalent: "")
+        item.target = self
+        item.state = UserDefaults.standard.integer(forKey: key) == value ? .on : .off
+        item.representedObject = MenuAction { [weak self] in
+            UserDefaults.standard.set(value, forKey: key)
+            self?.service?.applyConfigChange()
+            self?.refresh()
+        }
+        sub.addItem(item)
+    }
+
+    private func addPermission(_ sub: NSMenu, _ title: String, granted: Bool,
+                               request: @escaping () -> Void) {
+        let item = NSMenuItem(title: title, action: #selector(handleItem(_:)), keyEquivalent: "")
+        item.target = self
+        item.state = granted ? .on : .off
+        item.representedObject = MenuAction { request() }
+        sub.addItem(item)
+    }
+
+    @objc private func handleItem(_ sender: NSMenuItem) {
+        (sender.representedObject as? MenuAction)?.run()
+    }
+
+    private func refresh() {
+        // Redraw the menu on the next turn of the run loop, after the config
+        // write lands, so a reopened menu shows the new state.
+        DispatchQueue.main.async { [statusItem] in
+            statusItem?.menu?.update()
+        }
+    }
+
+    private func openSettings() {
+        NSApp.activate(ignoringOtherApps: true)
+        SettingsRouter.shared.request(FeatureSettingsDestination(.vv), sidebarFeature: .vv)
+        (NSApp.delegate as? AppDelegate)?.openSettingsWindow()
+    }
+
+    // MARK: - Live state
+
+    private var addressName: String {
+        service?.hostStatus?.snapshot.remote?.addressName
+            ?? Host.current().localizedName ?? ""
+    }
+
+    private var portInUse: Bool {
+        guard let listener = service?.hostStatus?.snapshot.remote?.listener else { return false }
+        return String(reflecting: listener).contains("portInUse")
+    }
+}
+
+/// A closure carried as an `NSMenuItem.representedObject`, so the menu's
+/// target/action can run type-erased per-item handlers.
+private final class MenuAction: NSObject {
+    let run: () -> Void
+    init(_ run: @escaping () -> Void) { self.run = run }
+}
