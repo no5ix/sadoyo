@@ -61,35 +61,80 @@ enum VVFeatureTests {
 
     private static func configMappingChecks(_ suite: TestSuite) {
         let suiteName = "vorss.tests.vvconfig"
-        if let defaults = UserDefaults(suiteName: suiteName) {
-            defaults.removePersistentDomain(forName: suiteName)
-            // Drive every mapped knob explicitly, both ways, so the assertion
-            // is about the key-by-key mapping and not about what an empty
-            // domain happens to report (cfprefsd can serve a cached value).
-            let drivenKeys = [DefaultsKey.vvRemoteAccess, DefaultsKey.vvRequirePairing,
-                              DefaultsKey.vvInternetAccess, DefaultsKey.vvSendAudio,
-                              DefaultsKey.vvShareClipboard, DefaultsKey.vvShareFiles,
-                              DefaultsKey.vvVirtualDisplay]
-            for key in drivenKeys { defaults.set(false, forKey: key) }
-            let off = VVService.makeConfig(defaults: defaults)
-            suite.expect(!off.remoteAccess && !off.requirePairing && !off.internetAccess
-                    && !off.sendAudio && !off.shareClipboard && !off.shareFiles
-                    && !off.virtualDisplay,
-                   "every driven knob set off maps to off")
-            for key in drivenKeys { defaults.set(true, forKey: key) }
-            let on = VVService.makeConfig(defaults: defaults)
-            suite.expect(on.remoteAccess && on.requirePairing && on.internetAccess
-                    && on.sendAudio && on.shareClipboard && on.shareFiles
-                    && on.virtualDisplay,
-                   "each stored switch reaches its HostConfig field")
-            // The knobs Sadoyo does not drive keep the host's own validated
-            // defaults; the remote port in particular is the unassigned 7455.
-            suite.expect(on.remotePort == HostConfig.defaultRemotePort,
-                   "the remote port keeps Sill's default")
-            defaults.removePersistentDomain(forName: suiteName)
-        } else {
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
             suite.expect(false, "the VV config test suite can be created")
+            return
         }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.removePersistentDomain(forName: suiteName)
+
+        // A fresh install: seed the suite with exactly the registered defaults
+        // and require that the mapping reproduces the host's own app config.
+        // That is the promise the feature ships on: untouched, Sadoyo's VV
+        // behaves like Sill's host, and Direct Wireless starts off (the user
+        // chooses to open the nearby peer-to-peer door).
+        for (key, value) in Defaults.registeredDefaults where key.hasPrefix("vv") {
+            defaults.set(value, forKey: key)
+        }
+        let fresh = VVService.makeConfig(defaults: defaults)
+        suite.expect(fresh.validated() == HostConfig.app,
+               "a fresh install's stored defaults map to Sill's own host config")
+        suite.expect(!fresh.directWireless,
+               "Direct Wireless starts off, so a fresh install never opens the peer-to-peer door")
+        suite.expect(fresh.remotePort == HostConfig.defaultRemotePort,
+               "the fresh remote port is Sill's default 7455")
+
+        // Drive the boolean switches both ways explicitly, so the assertion is
+        // about the key-by-key mapping and not about what an empty domain
+        // happens to report (cfprefsd can serve a cached value).
+        let switches = [DefaultsKey.vvRemoteAccess, DefaultsKey.vvRequirePairing,
+                        DefaultsKey.vvInternetAccess, DefaultsKey.vvSendAudio,
+                        DefaultsKey.vvShareClipboard, DefaultsKey.vvShareFiles,
+                        DefaultsKey.vvVirtualDisplay, DefaultsKey.vvDirectWireless,
+                        DefaultsKey.vvShareClipboardImages, DefaultsKey.vvHeadlessDisplay,
+                        DefaultsKey.vvVirtualDesktop, DefaultsKey.vvPrioritizeSpeed,
+                        DefaultsKey.vvOffConsoleView, DefaultsKey.vvDarkenKeysLock,
+                        DefaultsKey.vvLockAfterSession]
+        defaults.removePersistentDomain(forName: suiteName)
+        for key in switches { defaults.set(true, forKey: key) }
+        let on = VVService.makeConfig(defaults: defaults)
+        suite.expect(on.directWireless && on.remoteAccess && on.requirePairing
+                && on.internetAccess && on.sendAudio && on.shareClipboard
+                && on.shareClipboardImages && on.shareFiles && on.virtualDisplay
+                && on.headlessDisplay && on.virtualDesktop && on.prioritizeSpeed
+                && on.offConsoleView && on.darkenKeysLock && on.lockAfterSession,
+               "each stored switch reaches its HostConfig field")
+        for key in switches { defaults.set(false, forKey: key) }
+        let off = VVService.makeConfig(defaults: defaults)
+        suite.expect(!off.directWireless && !off.remoteAccess && !off.requirePairing
+                && !off.internetAccess && !off.sendAudio && !off.shareClipboard
+                && !off.shareClipboardImages && !off.shareFiles && !off.virtualDisplay
+                && !off.headlessDisplay && !off.virtualDesktop && !off.prioritizeSpeed
+                && !off.offConsoleView && !off.darkenKeysLock && !off.lockAfterSession,
+               "every driven switch set off maps to off")
+
+        // Quality is stored in Mbps and in a capture scale; the mapping must
+        // turn them into the host's bits-per-second and scale.
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults.set(60, forKey: DefaultsKey.vvMaxFPS)
+        defaults.set(25, forKey: DefaultsKey.vvBitrateMbps)
+        defaults.set(1, forKey: DefaultsKey.vvCaptureScale)
+        defaults.set(8, forKey: DefaultsKey.vvAwayBitrateMbps)
+        defaults.set(1, forKey: DefaultsKey.vvAwayCaptureScale)
+        defaults.set(2, forKey: DefaultsKey.vvDarkenScreen)
+        defaults.set(30, forKey: DefaultsKey.vvDarkenWait)
+        defaults.set(5, forKey: DefaultsKey.vvLockWait)
+        defaults.set(30, forKey: DefaultsKey.vvVirtualDesktopHz)
+        defaults.set("1920x1080@2", forKey: DefaultsKey.vvVirtualDesktopSize)
+        let quality = VVService.makeConfig(defaults: defaults)
+        suite.expect(quality.maxFPS == 60 && quality.bitrate == 25_000_000
+                && quality.captureScale == 1 && quality.awayBitrate == 8_000_000
+                && quality.awayCaptureScale == 1,
+               "Mbps and capture scale map to the host's bits-per-second and scale")
+        suite.expect(quality.darkenScreen == .any
+                && quality.darkenWait == .long && quality.lockWait == .short
+                && quality.virtualDesktopHz == 30 && quality.virtualDesktopSize == "1920x1080@2",
+               "the enum and picker knobs map from their stored form")
     }
 
     private static func localizationChecks(_ suite: TestSuite) {

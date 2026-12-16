@@ -337,6 +337,45 @@ enum DefaultsKey {
     static let vvShareClipboard = "vvShareClipboard"
     static let vvShareFiles = "vvShareFiles"
     static let vvVirtualDisplay = "vvVirtualDisplay"
+    // Connectivity: the cross-network / nearby doors. directWireless is the
+    // peer-to-peer (AWDL) home door: an iPhone connects near the Mac with no
+    // shared Wi-Fi, the way AirDrop does. remotePort is the remote door's port.
+    static let vvDirectWireless = "vvDirectWireless"
+    static let vvRemotePort = "vvRemotePort"
+    // Streaming quality. Quality is stored in Mbps (the host wants bits per
+    // second); resolution is a capture scale of 1 (points) or 2 (Retina).
+    static let vvMaxFPS = "vvMaxFPS"
+    static let vvBitrateMbps = "vvBitrateMbps"
+    static let vvCaptureScale = "vvCaptureScale"
+    static let vvAwayBitrateMbps = "vvAwayBitrateMbps"
+    static let vvAwayCaptureScale = "vvAwayCaptureScale"
+    static let vvPrioritizeSpeed = "vvPrioritizeSpeed"
+    // General behavior beyond the switches already above.
+    static let vvShareClipboardImages = "vvShareClipboardImages"
+    static let vvFilesFolder = "vvFilesFolder"
+    // Devices: off-console view, the darken-screen policy and the lock-on-leave
+    // policy. Darken stores 0 (off), 1 (only away), 2 (any device); the waits
+    // store their seconds (5 or 30) as the host's Int enums use them.
+    static let vvOffConsoleView = "vvOffConsoleView"
+    static let vvDarkenScreen = "vvDarkenScreen"
+    static let vvDarkenKeysLock = "vvDarkenKeysLock"
+    static let vvDarkenVoiceOverLocks = "vvDarkenVoiceOverLocks"
+    static let vvDarkenSilencesSpeakers = "vvDarkenSilencesSpeakers"
+    static let vvDarkenHidesPointer = "vvDarkenHidesPointer"
+    static let vvDarkenCoversDrops = "vvDarkenCoversDrops"
+    static let vvDarkenWait = "vvDarkenWait"
+    static let vvLockAfterSession = "vvLockAfterSession"
+    static let vvLockSleepsDisplay = "vvLockSleepsDisplay"
+    static let vvLockOnlyAfterAway = "vvLockOnlyAfterAway"
+    static let vvLockNotAfterUnlockHere = "vvLockNotAfterUnlockHere"
+    static let vvLockWait = "vvLockWait"
+    // Displays: the headless-display safety net and the Virtual Desktop.
+    static let vvHeadlessDisplay = "vvHeadlessDisplay"
+    static let vvVirtualDesktop = "vvVirtualDesktop"
+    static let vvVirtualDesktopSize = "vvVirtualDesktopSize"
+    static let vvVirtualDesktopHz = "vvVirtualDesktopHz"
+    static let vvVirtualDesktopApps = "vvVirtualDesktopApps"
+    static let vvVirtualDesktopWait = "vvVirtualDesktopWait"
     static let panelUtilityCleaner = "panelUtilityCleaner"
     static let panelUtilityHomebrew = "panelUtilityHomebrew"
     static let homebrewGroupDependencies = "homebrewGroupDependencies"
@@ -1681,6 +1720,39 @@ enum Defaults {
         DefaultsKey.vvShareClipboard: true,
         DefaultsKey.vvShareFiles: true,
         DefaultsKey.vvVirtualDisplay: true,
+        // The remaining knobs mirror Sill.app's HostConfig.app (== .standard,
+        // plus virtualDisplay and sendAudio on) so a untouched install maps to
+        // exactly the host's own defaults. Enum knobs are stored in the Int
+        // form the host's own enums use (Darken 0/1/2, the waits 5/30).
+        DefaultsKey.vvDirectWireless: false,
+        DefaultsKey.vvRemotePort: 7455,
+        DefaultsKey.vvMaxFPS: 120,
+        DefaultsKey.vvBitrateMbps: 15,
+        DefaultsKey.vvCaptureScale: 2,
+        DefaultsKey.vvAwayBitrateMbps: 4,
+        DefaultsKey.vvAwayCaptureScale: 1,
+        DefaultsKey.vvPrioritizeSpeed: false,
+        DefaultsKey.vvShareClipboardImages: true,
+        DefaultsKey.vvFilesFolder: "",
+        DefaultsKey.vvOffConsoleView: false,
+        DefaultsKey.vvDarkenScreen: 0,
+        DefaultsKey.vvDarkenKeysLock: true,
+        DefaultsKey.vvDarkenVoiceOverLocks: true,
+        DefaultsKey.vvDarkenSilencesSpeakers: false,
+        DefaultsKey.vvDarkenHidesPointer: true,
+        DefaultsKey.vvDarkenCoversDrops: true,
+        DefaultsKey.vvDarkenWait: 5,
+        DefaultsKey.vvLockAfterSession: false,
+        DefaultsKey.vvLockSleepsDisplay: true,
+        DefaultsKey.vvLockOnlyAfterAway: false,
+        DefaultsKey.vvLockNotAfterUnlockHere: true,
+        DefaultsKey.vvLockWait: 30,
+        DefaultsKey.vvHeadlessDisplay: true,
+        DefaultsKey.vvVirtualDesktop: false,
+        DefaultsKey.vvVirtualDesktopSize: "device",
+        DefaultsKey.vvVirtualDesktopHz: 0,
+        DefaultsKey.vvVirtualDesktopApps: true,
+        DefaultsKey.vvVirtualDesktopWait: 5,
         DefaultsKey.panelUtilityCleaner: true,
         DefaultsKey.panelUtilityHomebrew: true,
         DefaultsKey.homebrewGroupDependencies: true,

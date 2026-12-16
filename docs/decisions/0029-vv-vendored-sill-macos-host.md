@@ -61,3 +61,38 @@
 - Runtime restart is Sadoyo's, not Sill's: the door-moving switches call
   `shutdownForExit()` and build a fresh coordinator, because Sill's own app
   only ever starts the host once per process.
+
+## Update (2026-12-16): full host settings and Direct Wireless
+
+Manual testing confirmed local-network pairing and remote control work from the
+Sill iOS app, and it surfaced the settings gap: the first VV page exposed only
+a few switches, and an iPhone on a different network (near the Mac, no shared
+Wi-Fi) could not connect.
+
+- `VVSettings` now mirrors Sill's own settings window: a master switch, the
+  pairing notice, and tabs for General, Devices, Streaming, Displays,
+  Permissions, and Remote Access. `VVService.makeConfig` maps the whole
+  `HostConfig` surface (frame-rate limit, quality and resolution home and away,
+  prioritize-encoding-speed, clipboard and images, files folder, the
+  darken-screen policy and its sub-knobs, the lock-on-leave policy, off-console
+  view, virtual display, the headless-display safety net, the Virtual Desktop
+  and its size/refresh, Direct Wireless, and the remote door's port). Stored
+  defaults mirror `HostConfig.app` exactly, which `VVFeatureTests` pins by
+  asserting a fresh install maps to `HostConfig.app`.
+- Direct Wireless is the fix for the cross-network case. It is Sill's
+  `HostConfig.directWireless`: `StreamServer.setPeerToPeer` turns it into an
+  `NWListener` with `includePeerToPeer`, whose Bonjour registration enables the
+  Mac's AWDL radio, so a paired iPhone reaches this Mac nearby with no shared
+  network, the way AirDrop does. It needs no entitlement the app does not
+  already have (local-network/Bonjour advertising, un-sandboxed); it is the
+  home door's listener only, never the remote door.
+- The live apply path is a single `StreamCoordinator.setTarget`: its adopt step
+  rebinds the Direct-Wireless listener (`setPeerToPeer`, stream untouched) and
+  the remote door (`RemoteAccess.apply`) in place, and restarts only the encode
+  pipeline where quality changed. So `VVService.applyConfigChange()` no longer
+  tears the whole server down for a door switch; only the master switch starts
+  and stops the host. The `HostStatus` snapshot is published so the Remote
+  Access tab shows the addresses, port-in-use state, and paired-device count.
+- The darken policy is one stored `HostConfig.Darken` (off / away / any) shown
+  as a "Darken this Mac's screen" switch and an "Only while a device is away
+  from home" switch; the pair resolves to the stored value and back.

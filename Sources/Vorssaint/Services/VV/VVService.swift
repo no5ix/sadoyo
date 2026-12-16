@@ -37,6 +37,10 @@ final class VVService: ObservableObject {
     /// A keychain/store problem that leaves remote access unavailable while
     /// the home door still works.
     @Published private(set) var identityProblem: String?
+    /// The host's live status snapshot (addresses, port state, paired devices,
+    /// stream state). `HostStatus` is an `@Observable` model, so the settings
+    /// page reads its properties and redraws as they change. nil when stopped.
+    @Published private(set) var hostStatus: HostStatus?
 
     private var coordinator: StreamCoordinator?
     private var remote: RemoteAccess?
@@ -61,14 +65,81 @@ final class VVService: ObservableObject {
     /// hand-edited default can never put the host in an unsupported state.
     nonisolated static func makeConfig(defaults: UserDefaults = .standard) -> HostConfig {
         var c = HostConfig.app
+        // Connectivity: the home door's peer-to-peer (AWDL) reach, the remote
+        // door, its port, internet reach, and who the doors admit.
+        c.directWireless = defaults.bool(forKey: DefaultsKey.vvDirectWireless)
         c.remoteAccess = defaults.bool(forKey: DefaultsKey.vvRemoteAccess)
-        c.requirePairing = defaults.bool(forKey: DefaultsKey.vvRequirePairing)
+        c.remotePort = defaults.integer(forKey: DefaultsKey.vvRemotePort)
         c.internetAccess = defaults.bool(forKey: DefaultsKey.vvInternetAccess)
+        c.requirePairing = defaults.bool(forKey: DefaultsKey.vvRequirePairing)
+        // Streaming: frame-rate ceiling, quality (Mbps -> bits per second) and
+        // resolution (capture scale 1 = points, 2 = Retina), home and away.
+        c.maxFPS = defaults.integer(forKey: DefaultsKey.vvMaxFPS)
+        c.bitrate = defaults.integer(forKey: DefaultsKey.vvBitrateMbps) * 1_000_000
+        c.captureScale = CGFloat(defaults.integer(forKey: DefaultsKey.vvCaptureScale))
+        c.awayBitrate = defaults.integer(forKey: DefaultsKey.vvAwayBitrateMbps) * 1_000_000
+        c.awayCaptureScale = CGFloat(defaults.integer(forKey: DefaultsKey.vvAwayCaptureScale))
+        c.prioritizeSpeed = defaults.bool(forKey: DefaultsKey.vvPrioritizeSpeed)
+        // Behavior beyond the switches: clipboard images, files and their
+        // folder (empty string means the host's own Downloads default).
         c.sendAudio = defaults.bool(forKey: DefaultsKey.vvSendAudio)
         c.shareClipboard = defaults.bool(forKey: DefaultsKey.vvShareClipboard)
+        c.shareClipboardImages = defaults.bool(forKey: DefaultsKey.vvShareClipboardImages)
         c.shareFiles = defaults.bool(forKey: DefaultsKey.vvShareFiles)
+        c.filesFolder = defaults.string(forKey: DefaultsKey.vvFilesFolder).flatMap {
+            $0.isEmpty ? nil : $0
+        }
+        // Displays: virtual display for picked windows, the headless safety
+        // net, and the shared Virtual Desktop with its size and refresh rate.
         c.virtualDisplay = defaults.bool(forKey: DefaultsKey.vvVirtualDisplay)
+        c.headlessDisplay = defaults.bool(forKey: DefaultsKey.vvHeadlessDisplay)
+        c.virtualDesktop = defaults.bool(forKey: DefaultsKey.vvVirtualDesktop)
+        c.virtualDesktopSize = defaults.string(forKey: DefaultsKey.vvVirtualDesktopSize) ?? "device"
+        c.virtualDesktopHz = defaults.integer(forKey: DefaultsKey.vvVirtualDesktopHz)
+        c.virtualDesktopApps = defaults.bool(forKey: DefaultsKey.vvVirtualDesktopApps)
+        c.virtualDesktopWait = HostConfig.VirtualDesktopWait(rawValue: defaults.integer(forKey: DefaultsKey.vvVirtualDesktopWait)) ?? .short
+        // Devices: the off-console view, the darken-screen policy, and the
+        // lock-on-leave policy. Darken is stored as 0/1/2 (off/away/any); the
+        // waits are stored as their seconds (5/30), which is the host's raw form.
+        c.offConsoleView = defaults.bool(forKey: DefaultsKey.vvOffConsoleView)
+        c.darkenScreen = Self.darken(from: defaults.integer(forKey: DefaultsKey.vvDarkenScreen))
+        c.darkenKeysLock = defaults.bool(forKey: DefaultsKey.vvDarkenKeysLock)
+        c.darkenVoiceOverLocks = defaults.bool(forKey: DefaultsKey.vvDarkenVoiceOverLocks)
+        c.darkenSilencesSpeakers = defaults.bool(forKey: DefaultsKey.vvDarkenSilencesSpeakers)
+        c.darkenHidesPointer = defaults.bool(forKey: DefaultsKey.vvDarkenHidesPointer)
+        c.darkenCoversDrops = defaults.bool(forKey: DefaultsKey.vvDarkenCoversDrops)
+        c.darkenWait = HostConfig.DarkenWait(rawValue: defaults.integer(forKey: DefaultsKey.vvDarkenWait)) ?? .short
+        c.lockAfterSession = defaults.bool(forKey: DefaultsKey.vvLockAfterSession)
+        c.lockSleepsDisplay = defaults.bool(forKey: DefaultsKey.vvLockSleepsDisplay)
+        c.lockOnlyAfterAway = defaults.bool(forKey: DefaultsKey.vvLockOnlyAfterAway)
+        c.lockNotAfterUnlockHere = defaults.bool(forKey: DefaultsKey.vvLockNotAfterUnlockHere)
+        c.lockWait = HostConfig.LockWait(rawValue: defaults.integer(forKey: DefaultsKey.vvLockWait)) ?? .long
         return c
+    }
+
+    /// The stored `vvDarkenScreen` int (0/1/2) to the host's `Darken`. The
+    /// settings page keeps a "Darken this Mac's screen" switch and a
+    /// "Only while a device is away from home" switch; the pair resolves to
+    /// off / away / any, and only that resolved value is persisted here.
+    nonisolated static func darken(from value: Int) -> HostConfig.Darken {
+        switch value {
+        case 1: return .away
+        case 2: return .any
+        default: return .off
+        }
+    }
+
+    /// The folder files a device sends are saved to: the stored path, or the
+    /// host's own default (Downloads). Mirrors the host's `filesFolder` rule so
+    /// the settings page's "Show in Finder" opens the same place the host uses.
+    nonisolated static func filesFolderURL(
+        defaults: UserDefaults = .standard) -> URL {
+        if let stored = defaults.string(forKey: DefaultsKey.vvFilesFolder), !stored.isEmpty {
+            return URL(fileURLWithPath: stored)
+        }
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        return downloads?.appendingPathComponent("Sill")
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads/Sill")
     }
 
     /// The single start/stop decision the runtime and the settings page share.
@@ -102,6 +173,7 @@ final class VVService: ObservableObject {
                 }
                 self.remote = remote
                 self.coordinator = c
+                self.hostStatus = c.status
                 self.identityProblem = remote.identityProblem
                 await c.start(preselect: nil, promptForPermissions: false)
                 // Open the pairing window so the user can read the code out of
@@ -128,6 +200,7 @@ final class VVService: ObservableObject {
             return
         }
         coordinator = nil
+        hostStatus = nil
         remote = nil
         isRunning = false
         pairingCode = nil
@@ -138,26 +211,18 @@ final class VVService: ObservableObject {
         c.shutdownForExit()
     }
 
-    /// Applies a settings change while running. Quality knobs move the live
-    /// target in place; the knobs that open, close, or rebuild a door need a
-    /// clean restart, which is exactly what the hub's toggle and the settings
-    /// page's switches trigger.
+    /// Applies a settings change while running. `setTarget` is the host's one
+    /// live entry point: it lays quality, clipboard, images, off-console view,
+    /// lock and darkening, files and the virtual display straight onto the
+    /// running host, restarting the encode pipeline only where a change needs
+    /// it. Its adopt path also rebinds the Direct-Wireless listener
+    /// (`setPeerToPeer`) and the remote door (`RemoteAccess.apply`) in place, so
+    /// no full server restart is needed for the door switches.
     func applyConfigChange() {
-        guard coordinator != nil else { return }
+        guard let c = coordinator else { return }
         let next = Self.makeConfig()
-        // The knobs that move a listener / door: restarting is the safe path,
-        // mirroring the coordinator's own restart rule.
-        let doorChanging = next.remoteAccess != config.remoteAccess
-            || next.requirePairing != config.requirePairing
-            || next.internetAccess != config.internetAccess
-            || next.virtualDisplay != config.virtualDisplay
-        if doorChanging {
-            config = next
-            restart()
-            return
-        }
         config = next
-        coordinator?.setTarget(next)
+        c.setTarget(next)
     }
 
     /// Restarts the host so the new door configuration takes effect.
