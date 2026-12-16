@@ -237,6 +237,18 @@ final class VVService: ObservableObject {
         remote?.openPairing(requestedBy: nil)
     }
 
+    /// The menu bar's "Pair iPhone or iPad": make sure a pairing code exists,
+    /// starting the host if it is off. Sadoyo shows the code on the VV settings
+    /// page (published through `onPairingOffer`), not as a floating window, so
+    /// the caller pairs the settings page with this.
+    func requestPairing() {
+        if isRunning {
+            remote?.openPairing(requestedBy: nil)
+        } else {
+            start()   // start() opens the pairing window and publishes the code
+        }
+    }
+
     private func makeRemoteAccess(config: HostConfig) -> RemoteAccess {
         // The identity lives in the login keychain (the app is not signed with
         // a keychain-access-groups entitlement), so a paired iOS device stays

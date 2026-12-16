@@ -1743,7 +1743,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         if AppFeature.vv.isAvailable, UserDefaults.standard.bool(forKey: DefaultsKey.vvEnabled) {
             let vvTitle = FeatureStrings.vv(L10n.shared.language).title
             let vvItem = MainActor.assumeIsolated { () -> NSMenuItem in
-                if vvMenuBar == nil { vvMenuBar = VVMenuBarController(service: VVService.shared) }
+                if vvMenuBar == nil { vvMenuBar = VVMenuBarController(service: VVService.shared, app: self) }
                 let item = NSMenuItem(title: vvTitle, action: nil, keyEquivalent: "")
                 item.submenu = vvMenuBar?.makeSubmenu(title: vvTitle)
                 return item
@@ -1797,6 +1797,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     @objc private func menuToggleAwake() {
         KeepAwakeManager.shared.toggle()
+    }
+
+    /// Runs the closure a VV dropdown item carries. Every VV submenu item uses
+    /// this app delegate as its target, the same proven path as the app's own
+    /// menu items in this transient menu host.
+    @objc func vvMenuAction(_ sender: NSMenuItem) {
+        (sender.representedObject as? VVMenuAction)?.run()
     }
 
     @objc private func menuCleaningMode() {

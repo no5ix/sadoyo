@@ -17,10 +17,16 @@ import AppKit
 @MainActor
 final class VVMenuBarController: NSObject, NSMenuDelegate {
     private weak var service: VVService?
+    /// The action target for every item. It is the app delegate, the same
+    /// target the app's own menu items use in this transient menu host, so the
+    /// items fire exactly like the "Activate for…" submenu. The controller owns
+    /// the per-item closures; AppDelegate just runs the carried `VVMenuAction`.
+    private weak var actionTarget: AppDelegate?
     private let menu = NSMenu()
 
-    init(service: VVService) {
+    init(service: VVService, app: AppDelegate) {
         self.service = service
+        self.actionTarget = app
         super.init()
         menu.delegate = self
         menu.autoenablesItems = false
@@ -108,22 +114,22 @@ final class VVMenuBarController: NSObject, NSMenuDelegate {
 
     private func add(_ title: String, subtitle: String? = nil, keyEquivalent: String = "",
                      enabled: Bool = true, action: (() -> Void)? = nil) {
-        let item = NSMenuItem(title: title, action: action == nil ? nil : #selector(handleItem(_:)),
+        let item = NSMenuItem(title: title, action: action == nil ? nil : #selector(AppDelegate.vvMenuAction(_:)),
                               keyEquivalent: keyEquivalent)
         if let subtitle, #available(macOS 14.4, *) { item.subtitle = subtitle }
         item.isEnabled = enabled
-        item.target = self
-        if let action { item.representedObject = MenuAction(action) }
+        item.target = actionTarget
+        if let action { item.representedObject = VVMenuAction(action) }
         menu.addItem(item)
     }
 
     private func addToggle(_ title: String, subtitle: String? = nil,
                            key: String, def: Bool) {
-        let item = NSMenuItem(title: title, action: #selector(handleItem(_:)), keyEquivalent: "")
+        let item = NSMenuItem(title: title, action: #selector(AppDelegate.vvMenuAction(_:)), keyEquivalent: "")
         if let subtitle, #available(macOS 14.4, *) { item.subtitle = subtitle }
-        item.target = self
+        item.target = actionTarget
         item.state = UserDefaults.standard.object(forKey: key) as? Bool ?? def ? .on : .off
-        item.representedObject = MenuAction { [weak self] in
+        item.representedObject = VVMenuAction { [weak self] in
             let d = UserDefaults.standard
             let on = !(d.object(forKey: key) as? Bool ?? def)
             d.set(on, forKey: key)
@@ -134,10 +140,10 @@ final class VVMenuBarController: NSObject, NSMenuDelegate {
     }
 
     private func addToggle(_ title: String, key: String?, def: Bool, set: @escaping (Bool) -> Void) {
-        let item = NSMenuItem(title: title, action: #selector(handleItem(_:)), keyEquivalent: "")
-        item.target = self
+        let item = NSMenuItem(title: title, action: #selector(AppDelegate.vvMenuAction(_:)), keyEquivalent: "")
+        item.target = actionTarget
         item.state = def ? .on : .off
-        item.representedObject = MenuAction { set(!def) }
+        item.representedObject = VVMenuAction { set(!def) }
         menu.addItem(item)
     }
 
@@ -154,10 +160,10 @@ final class VVMenuBarController: NSObject, NSMenuDelegate {
     }
 
     private func addCheck(_ sub: NSMenu, _ title: String, value: Int, key: String) {
-        let item = NSMenuItem(title: title, action: #selector(handleItem(_:)), keyEquivalent: "")
-        item.target = self
+        let item = NSMenuItem(title: title, action: #selector(AppDelegate.vvMenuAction(_:)), keyEquivalent: "")
+        item.target = actionTarget
         item.state = UserDefaults.standard.integer(forKey: key) == value ? .on : .off
-        item.representedObject = MenuAction { [weak self] in
+        item.representedObject = VVMenuAction { [weak self] in
             UserDefaults.standard.set(value, forKey: key)
             self?.service?.applyConfigChange()
             self?.refresh()
@@ -167,15 +173,11 @@ final class VVMenuBarController: NSObject, NSMenuDelegate {
 
     private func addPermission(_ sub: NSMenu, _ title: String, granted: Bool,
                                request: @escaping () -> Void) {
-        let item = NSMenuItem(title: title, action: #selector(handleItem(_:)), keyEquivalent: "")
-        item.target = self
+        let item = NSMenuItem(title: title, action: #selector(AppDelegate.vvMenuAction(_:)), keyEquivalent: "")
+        item.target = actionTarget
         item.state = granted ? .on : .off
-        item.representedObject = MenuAction { request() }
+        item.representedObject = VVMenuAction { request() }
         sub.addItem(item)
-    }
-
-    @objc private func handleItem(_ sender: NSMenuItem) {
-        (sender.representedObject as? MenuAction)?.run()
     }
 
     private func refresh() {
@@ -187,15 +189,18 @@ final class VVMenuBarController: NSObject, NSMenuDelegate {
     // MARK: - Actions
 
     private func openPairing() {
-        // Sadoyo runs as an accessory app: activate so the host's pairing
-        // window comes forward and becomes key.
+        // Sadoyo shows the pairing code on the VV settings page (published
+        // through the host's pairing offer), not as a floating window, so open
+        // that page and make sure a code exists (start the host if it is off).
         NSApp.activate(ignoringOtherApps: true)
-        service?.openPairingWindow()
+        service?.requestPairing()
+        SettingsRouter.shared.request(FeatureSettingsDestination(.vv), sidebarFeature: .vv)
+        (NSApp.delegate as? AppDelegate)?.openSettingsWindow()
     }
 
     private func showLog() {
         let console = URL(fileURLWithPath: "/System/Applications/Utilities/Console.app")
-        NSWorkspace.shared.openApplication(at: console, configuration: NSWorkspace.OpenConfiguration())
+        NSWorkspace.shared.open(console)
     }
 
     private func openSettings() {
@@ -218,8 +223,9 @@ final class VVMenuBarController: NSObject, NSMenuDelegate {
 }
 
 /// A closure carried as an `NSMenuItem.representedObject`, so the menu's
-/// target/action can run type-erased per-item handlers.
-private final class MenuAction: NSObject {
+/// target/action can run type-erased per-item handlers. `AppDelegate.vvMenuAction`
+/// runs it, keeping the app delegate as the single action target for the menu.
+final class VVMenuAction: NSObject {
     let run: () -> Void
     init(_ run: @escaping () -> Void) { self.run = run }
 }
