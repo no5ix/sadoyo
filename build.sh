@@ -216,6 +216,40 @@ if [[ "$SDK" == "$PINNED_SDK" ]]; then
     SDK_COMPAT_FLAGS=(-Xfrontend -interface-compiler-version -Xfrontend 6.3.2)
 fi
 
+# The VV feature vendors Sill's macOS host (ThirdParty/VV) as three static
+# modules that share one Swift package name, so the Vorssaint app reaches the
+# host's package-scoped StreamCoordinator API. They are built before the app
+# and the test binary, and linked into both. Sill is Apache-2.0; see
+# ThirdPartyNotices/Sill-APACHE-2.0-LICENSE and docs/decisions/vv-feature.md.
+VV_PACKAGE_NAME="sadoyo-vv"
+VV_OUT="build/vv"
+VV_LIB_FLAGS=(-package-name "$VV_PACKAGE_NAME" -I "$VV_OUT" -L "$VV_OUT" \
+    -lSillHostCore -lSillAudio -lStreamProtocol)
+
+# Compiles the vendored host into $VV_OUT as static archives plus the module
+# interfaces the app imports. Order matters: the host depends on the two
+# shared libraries, so those are built first and searched by -I/-L.
+build_vv_modules() {
+    mkdir -p "$VV_OUT"
+    echo "▸ Compiling VV host modules (StreamProtocol, SillAudio, SillHostCore)…"
+    swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -module-name StreamProtocol -package-name "$VV_PACKAGE_NAME" \
+        -emit-library -static -emit-module -emit-module-path "$VV_OUT/StreamProtocol.swiftmodule" \
+        -o "$VV_OUT/libStreamProtocol.a" \
+        ThirdParty/VV/StreamProtocol/*.swift
+    swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -module-name SillAudio -package-name "$VV_PACKAGE_NAME" \
+        -emit-library -static -emit-module -emit-module-path "$VV_OUT/SillAudio.swiftmodule" \
+        -o "$VV_OUT/libSillAudio.a" \
+        ThirdParty/VV/SillAudio/*.swift
+    swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -module-name SillHostCore -package-name "$VV_PACKAGE_NAME" \
+        -I "$VV_OUT" -L "$VV_OUT" -lStreamProtocol -lSillAudio \
+        -emit-library -static -emit-module -emit-module-path "$VV_OUT/SillHostCore.swiftmodule" \
+        -o "$VV_OUT/libSillHostCore.a" \
+        ThirdParty/VV/SillHost/*.swift
+}
+
 # The defaults migrations under test need a real UserDefaults suite, and every
 # suite leaves an empty plist in ~/Library/Preferences. The tests already clear
 # the domains, but cfprefsd writes the emptied file back out around the time the
@@ -271,6 +305,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/AI/AIKeychain.swift
         Sources/Vorssaint/Services/AI/AIOnDeviceModel.swift
         Sources/Vorssaint/Services/AI/AIEngine.swift
+        Sources/Vorssaint/Core/VVStrings.swift
+        Sources/Vorssaint/Services/VV/VVService.swift
         Sources/Vorssaint/Core/NotchStrings.swift
         Sources/Vorssaint/Core/NotchTourStrings.swift
         Sources/Vorssaint/Core/NotchEditorStrings.swift
@@ -665,11 +701,12 @@ if (( TEST )); then
     )
     TEST_OUTPUT_FILE_MAP="$TEST_OBJECT_DIR/output-file-map.json"
     write_swift_output_file_map "$TEST_OUTPUT_FILE_MAP" "$TEST_OBJECT_DIR" "${TEST_SOURCES[@]}"
+    build_vv_modules
     echo "▸ Building & running tests against $(basename "$SDK")…"
     swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
         -module-name VorssaintTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
+        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
     test_status=0
     ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
     if (( ${#TEST_ARGS} == 0 )); then
@@ -690,6 +727,10 @@ if (( ! DEV )); then
     # changed since, and a fresh checkout has none.
     find build -mindepth 1 -maxdepth 1 ! -name objects -exec rm -rf {} + 2>/dev/null || true
 fi
+# Build the vendored VV host modules AFTER the release clean: that clean wipes
+# everything under build/ except build/objects, so building them before it here
+# would delete build/vv and the app compile would not find SillHostCore.
+build_vv_modules
 APP_OBJECT_DIR="build/objects/$EXECUTABLE"
 mkdir -p build "$APP_OBJECT_DIR"
 APP_OUTPUT_FILE_MAP="$APP_OBJECT_DIR/output-file-map.json"
@@ -701,6 +742,7 @@ write_swift_output_file_map "$APP_OUTPUT_FILE_MAP" "$APP_OBJECT_DIR" "${APP_SOUR
 swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
     -output-file-map "$APP_OUTPUT_FILE_MAP" \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
+    "${VV_LIB_FLAGS[@]}" \
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
 

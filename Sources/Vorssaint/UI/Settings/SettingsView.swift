@@ -597,6 +597,7 @@ struct SettingsView: View {
         case .sysdataClear: SysdataClearSettingsView()
         case .killProcess: KillProcessView()
         case .portManager: PortManagerView()
+        case .vv: VVSettings()
         case .urlCleaner: URLCleanerSettings()
         case .cleaner: CleanerSettings()
         case .homebrew: HomebrewSettings()

@@ -147,6 +147,7 @@ enum ReleaseChangeAliases {
         case .portManager: return ["port manager"]
         case .sysdataClear: return ["sysdata clear", "system data", "system data unpacked",
             "system data breakdown"]
+        case .vv: return ["vv", "sill", "remote control", "remote", "control my mac", "screen sharing", "ios remote", "iphone control", "pairing"]
         case .notch: return ["dynamic island", "island", "islands", "notch", "volume keys", "volume key",
             "mute key", "volume feedback", "volume indicator", "volume notice", "new track indicator",
             "displays without a notch", "displays without a camera cutout"]

@@ -390,6 +390,10 @@ enum SettingsDirectory {
                                       icon: AppFeature.sysdataClear.symbolName,
                                       keywords: ["system data", "reclaim", "simulator", "cache",
                                                  "purgeable", "trash", "developer"]),
+                SettingsDirectoryItem(page: .vv,
+                                      title: FeatureStrings.vv(language).title,
+                                      icon: "macbook.and.iphone",
+                                      keywords: ["vv", "sill", "remote", "remote control", "control", "screen sharing", "ios", "iphone", "ipad", "pair", "pairing", "server", "vnc"]),
             ]),
             (categories.utilities, [
                 SettingsDirectoryItem(page: .talkify,

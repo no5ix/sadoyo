@@ -1,0 +1,35 @@
+VV third-party notice
+=====================
+
+The VV feature runs the macOS host of the open-source project Sill, imported
+from https://github.com/Saffsanity/sill.
+
+Only the macOS host is vendored, under ThirdParty/VV:
+
+  - ThirdParty/VV/StreamProtocol   (Sill's StreamProtocol target)
+  - ThirdParty/VV/SillAudio        (Sill's SillAudio target)
+  - ThirdParty/VV/SillHost         (Sill's SillHostCore target: capture, encode,
+                                     network, input injection, virtual display)
+
+The iOS client, the probes (CaptureProbe, VirtualDisplayProbe, PenProbe), the
+update/check tooling, and the standalone menu bar app (SillMenuBar) and CLI
+(SillHostCLI) are NOT imported. VV reaches the host through Sadoyo's own
+VVService, which builds and starts the vendored StreamCoordinator inside the
+Sadoyo app process (see Sources/Vorssaint/Services/VV/VVService.swift).
+
+The three modules are compiled by build.sh as static libraries under one shared
+Swift package name (`sadoyo-vv`) and linked into the Vorssaint executable, so
+Sadoyo can use Sill's package-scoped host API without merging the two flat
+namespaces. Their sources are kept verbatim from the upstream tree.
+
+License
+-------
+
+Sill is distributed under the Apache License, Version 2.0. The full license text
+is retained in ThirdPartyNotices/Sill-APACHE-2.0-LICENSE. Apache-2.0 is
+compatible with the GPL-3.0-or-later under which Sadoyo is distributed, so
+linking Sill's host into the GPL-3.0 app is permitted. Sadoyo's own code keeps
+its GPL-3.0-or-later SPDX headers; the vendored Sill files keep their upstream
+provenance and are covered by the Apache notice above.
+
+Source: https://github.com/Saffsanity/sill

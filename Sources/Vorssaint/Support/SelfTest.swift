@@ -151,6 +151,28 @@ enum SelfTest {
             failures.append("menu bar glyph representations")
         }
 
+        // VV's dropdown carries its actions as per-item closures that the app
+        // delegate runs. A "Pair iPhone or iPad" item wired any other way is a
+        // dead click: the pairing code never opens and the iOS client keeps
+        // saying the Mac is not pairing. Build the submenu the way the menu
+        // delegate rebuilds it on open, then check the item's wiring.
+        MainActor.assumeIsolated {
+            let vvApp = AppDelegate()
+            let vvText = FeatureStrings.vv(L10n.shared.language)
+            let vvController = VVMenuBarController(service: VVService.shared, app: vvApp)
+            let vvMenu = vvController.makeSubmenu(title: vvText.title)
+            vvController.menuNeedsUpdate(vvMenu)
+            let vvPair = vvMenu.items.first { $0.title == vvText.menuPair }
+            if vvPair == nil {
+                failures.append("VV dropdown Pair item")
+            } else if vvPair?.target !== vvApp
+                || vvPair?.action != #selector(AppDelegate.vvMenuAction(_:))
+                || !(vvPair?.representedObject is VVMenuAction)
+                || vvPair?.isEnabled != true {
+                failures.append("VV dropdown Pair wiring")
+            }
+        }
+
         for warning in warnings {
             print("SELFTEST WARNING: \(warning)")
         }
