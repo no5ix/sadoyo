@@ -6,7 +6,8 @@
 import FoundationModels
 
 /// The live boundary: Apple's on-device model through FoundationModels.
-/// Nothing else in the app imports the framework, and every session is
+/// The framework's only other importer is
+/// Sources/Vorssaint/Services/AI/AIOnDeviceModel.swift, and every session is
 /// fresh — a rewrite is single-turn, so no transcript should accumulate.
 @available(macOS 26.0, *)
 extension TalkifyPromptShapingService.Client {

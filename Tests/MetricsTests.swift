@@ -235,6 +235,9 @@ struct MetricsTests {
                 TalkifyNotchPresentationTests.run(suite)
                 TalkifyPromptShapingAvailabilityTests.run(suite)
             }),
+            ("ai-engine", {
+                AIEngineTests.run(suite)
+            }),
             ("vim-keyboard", {
                 VimKeyboardFeatureTests.run(suite)
             }),

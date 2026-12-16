@@ -10,6 +10,10 @@ struct ClipboardSettings: View {
     @ObservedObject private var suxHistory = SuxClipboardHistoryService.shared
     @ObservedObject private var pastePlain = PastePlainService.shared
     @ObservedObject private var permissions = Permissions.shared
+    @ObservedObject private var aiEngine = AIEngine.shared
+    @State private var selectedAIPromptID = ""
+    @State private var editingAIPromptID: String?
+    @State private var isAIPromptEditorPresented = false
     @AppStorage(DefaultsKey.pastePlainEnabled) private var pastePlainEnabled = false
     @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var enabled = false
     @AppStorage(DefaultsKey.selectionToolbarEnabled) private var selectionToolbarEnabled = true
@@ -32,6 +36,10 @@ struct ClipboardSettings: View {
 
     private var text: ClipboardFeatureStrings {
         FeatureStrings.clipboard(l10n.language)
+    }
+
+    private var aiText: AISettingsStrings {
+        FeatureStrings.aiSettings(l10n.language)
     }
 
     var body: some View {
@@ -73,6 +81,45 @@ struct ClipboardSettings: View {
                 } header: {
                     Text("Selection Toolbar")
                 }
+
+                // The engine's prompt library, editable here because the
+                // floating toolbar's AI group and the Ctrl+V replacement
+                // picker share it; the provider itself is configured in
+                // General's AI card.
+                Section {
+                    Picker(aiText.promptPickerLabel, selection: Binding(
+                        get: { selectedAIPromptID },
+                        set: { selectedAIPromptID = $0 }
+                    )) {
+                        ForEach(aiEngine.selectionPrompts) { prompt in
+                            Text("\(prompt.icon) \(prompt.name)").tag(prompt.id)
+                        }
+                    }
+                    .disabled(aiEngine.selectionPrompts.isEmpty)
+                    HStack {
+                        Button(aiText.promptsEditButton) {
+                            editingAIPromptID = selectedAIPromptID
+                            isAIPromptEditorPresented = true
+                        }
+                        .disabled(aiEngine.selectionPrompts.first { $0.id == selectedAIPromptID } == nil)
+                        Button(aiText.promptsAddButton) {
+                            let prompt = aiEngine.addSelectionPrompt()
+                            selectedAIPromptID = prompt.id
+                            editingAIPromptID = prompt.id
+                            isAIPromptEditorPresented = true
+                        }
+                        Button(aiText.promptsRestoreButton) {
+                            aiEngine.restoreDefaultSelectionPrompts()
+                        }
+                    }
+                    Text(aiText.promptsCaption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } header: {
+                    Text(aiText.promptsTitle)
+                }
+                .settingsFormSectionAnchor(.aiSelectionPrompts)
 
                 Section {
                     Toggle(text.includeImagesFiles, isOn: $includeImagesFiles)
@@ -150,6 +197,28 @@ struct ClipboardSettings: View {
             }
         }
         .formStyle(.grouped)
+        .sheet(isPresented: $isAIPromptEditorPresented) {
+            if let id = editingAIPromptID,
+               let index = aiEngine.selectionPrompts.firstIndex(where: { $0.id == id }) {
+                AISelectionPromptEditorView(
+                    prompt: Binding(
+                        get: { aiEngine.selectionPrompts[index] },
+                        set: { aiEngine.updateSelectionPrompt($0) }
+                    ),
+                    onDelete: {
+                        aiEngine.removeSelectionPrompt(id: id)
+                        if selectedAIPromptID == id {
+                            selectedAIPromptID = aiEngine.selectionPrompts.first?.id ?? ""
+                        }
+                    }
+                )
+            }
+        }
+        .onAppear {
+            if aiEngine.selectionPrompts.first(where: { $0.id == selectedAIPromptID }) == nil {
+                selectedAIPromptID = aiEngine.selectionPrompts.first?.id ?? ""
+            }
+        }
         .onAppear {
             limit = Defaults.sanitizedClipboardHistoryLimit(limit)
             retentionDays = Defaults.sanitizedClipboardHistoryRetentionDays(retentionDays)

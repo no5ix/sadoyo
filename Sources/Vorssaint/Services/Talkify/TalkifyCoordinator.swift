@@ -227,7 +227,7 @@ final class TalkifyCoordinator: ObservableObject {
         let controller = TalkifyDirectDictationController(
             speechService: service,
             insertionService: insertionService,
-            promptShapingService: TalkifyPromptShapingService(client: .live),
+            promptShapingService: TalkifyPromptShapingService(client: .aiEngine()),
             locale: locale,
             secondaryLocale: secondaryLocale,
             translationCoordinator: translation,

@@ -265,6 +265,12 @@ if (( TEST )); then
         Sources/Vorssaint/Core/QuitProtectionSupport.swift
         Sources/Vorssaint/Core/QuitProtectionStrings.swift
         Sources/Vorssaint/Core/Defaults.swift
+        Sources/Vorssaint/Core/AISettingsStrings.swift
+        Sources/Vorssaint/Services/AI/AIProviderModel.swift
+        Sources/Vorssaint/Services/AI/AIChatRequestBuilder.swift
+        Sources/Vorssaint/Services/AI/AIKeychain.swift
+        Sources/Vorssaint/Services/AI/AIOnDeviceModel.swift
+        Sources/Vorssaint/Services/AI/AIEngine.swift
         Sources/Vorssaint/Core/NotchStrings.swift
         Sources/Vorssaint/Core/NotchTourStrings.swift
         Sources/Vorssaint/Core/NotchEditorStrings.swift

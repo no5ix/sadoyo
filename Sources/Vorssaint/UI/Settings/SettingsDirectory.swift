@@ -67,6 +67,12 @@ enum SettingsDirectory {
                             destination: FeatureSettingsDestination(
                                 .general, sectionAnchor: .panelConfiguration),
                             title: s.menuBarSection, icon: "menubar.rectangle"), at: 1)
+                        rows.insert(SettingsSidebarItem(
+                            id: .setting(.aiConfiguration),
+                            destination: FeatureSettingsDestination(
+                                .general, sectionAnchor: .aiConfiguration),
+                            title: FeatureStrings.aiSettings(language).cardTitle,
+                            icon: "brain"), at: min(2, rows.count))
                     }
                     if pageItem.page == .shortcuts, isAvailable(.brightness),
                        BrightnessService.keyboardLightIsSupported {
@@ -160,6 +166,23 @@ enum SettingsDirectory {
                 .general, sectionAnchor: .panelConfiguration),
             title: s.menuBarSection, icon: "menubar.rectangle",
             keywords: [s.showMenuBarIcon, FeatureStrings.generalSettings(language).menuBarIconTitle, "SF Symbols"]))
+        let ai = FeatureStrings.aiSettings(language)
+        items.append(SettingsSearchItem(
+            id: .setting(.aiConfiguration),
+            destination: FeatureSettingsDestination(
+                .general, sectionAnchor: .aiConfiguration),
+            title: ai.cardTitle, icon: "brain",
+            keywords: [ai.enableTitle, ai.providerTitle, ai.providerServer,
+                       ai.serverURLTitle, ai.apiKeyTitle, ai.webTitle,
+                       "AI", "provider", "endpoint", "keychain", "web"]))
+        items.append(SettingsSearchItem(
+            id: .setting(.aiSelectionPrompts),
+            destination: FeatureSettingsDestination(
+                .clipboard, sectionAnchor: .aiSelectionPrompts),
+            title: ai.promptsTitle, icon: "text.quote",
+            keywords: [ai.promptsCaption, ai.consumerToolbarTitle,
+                       ai.consumerDictationTitle, ai.promptPickerLabel,
+                       "AI prompts", "polishing", "toolbar"]))
         if BrightnessService.keyboardLightIsSupported {
             items.append(SettingsSearchSupport.keyboardBrightnessShortcutItem(language: language))
         }
