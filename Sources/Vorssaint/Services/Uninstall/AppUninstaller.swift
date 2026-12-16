@@ -244,6 +244,12 @@ final class AppUninstaller: ObservableObject {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         items[index].include = include
     }
+    /// One box for every row: the footer's select-all. Same guard as a row's
+    /// own box, so a running removal stays frozen at its chosen selection.
+    func setIncludeAll(_ include: Bool) {
+        guard !isRemoving else { return }
+        for index in items.indices { items[index].include = include }
+    }
 
     func retryHomebrewCheck() {
         guard phase == .results, homebrewCheckFailed, let target else { return }

@@ -358,6 +358,12 @@ struct UninstallerView: View {
     }
     private var footer: some View {
         HStack {
+            Toggle(isOn: selectAllBinding) {
+                Text(l10n.s.uninstallerSelectAll)
+            }
+            .toggleStyle(.checkbox)
+            .font(.system(size: 12))
+            .disabled(uninstaller.items.isEmpty)
             VStack(alignment: .leading, spacing: 1) {
                 Text(String(format: l10n.s.uninstallerSelectedFormat,
                             uninstaller.items.filter(\.include).count, uninstaller.items.count))
@@ -453,6 +459,14 @@ struct UninstallerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     // MARK: Helpers
+    /// The footer's box over every row: ticked when all are checked, and a
+    /// click checks every file on the list or clears it.
+    private var selectAllBinding: Binding<Bool> {
+        Binding(
+            get: { !uninstaller.items.isEmpty && uninstaller.items.allSatisfy(\.include) },
+            set: { uninstaller.setIncludeAll($0) }
+        )
+    }
     private func includeBinding(_ item: AppUninstaller.Leftover) -> Binding<Bool> {
         Binding(
             get: { uninstaller.items.first(where: { $0.id == item.id })?.include ?? false },

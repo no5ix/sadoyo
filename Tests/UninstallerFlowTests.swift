@@ -270,6 +270,17 @@ enum UninstallerFlowTests {
                          "other surfaces cannot reset an active plain removal")
             uninstaller.setInclude(false, for: originalItems[0].id)
             suite.expect(uninstaller.items == originalItems, "an active removal keeps its captured selection")
+            uninstaller.setIncludeAll(true)
+            suite.expect(uninstaller.items == originalItems,
+                         "the footer's box cannot open an active removal's captured selection")
+            uninstaller.phase = .results
+            uninstaller.setIncludeAll(false)
+            suite.expect(uninstaller.items.allSatisfy { !$0.include } && !uninstaller.canRemoveSelected,
+                         "the footer's box can clear every row at once")
+            uninstaller.setIncludeAll(true)
+            suite.expect(uninstaller.items.allSatisfy(\.include) && uninstaller.canRemoveSelected,
+                         "the footer's box can check every row at once")
+            uninstaller.setInclude(false, for: originalItems[0].id)
             uninstaller.phase = .results
             uninstaller.isRemovingWithHomebrew = true
             uninstaller.homebrewPackage = Package(id: "first")
