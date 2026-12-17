@@ -297,11 +297,11 @@ public enum SettingsDesignTokens {
             return SettingsTint.openClip
         case .newGroup, .iconPicker, .addApplication:
             return SettingsTint.openClip
-        case .builtinAction(let id):
+        case .builtinAction:
             return SettingsTint.openClip
         case .extensionPackage(let id):
             return SettingsTint.extensionTint(for: id)
-        case .action(let id):
+        case .action:
             return SettingsTint.openClip
         }
     }

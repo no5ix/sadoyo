@@ -11,6 +11,7 @@ import Core
 /// Change trigger between one `SettingKey` and a SwiftUI view. The value is always read live from
 /// the store; this object exists only to invalidate the view when the store publishes a change for
 /// the key, so a write made anywhere in the app refreshes every observer of that key.
+@MainActor
 final class SettingsObservation<T: Sendable>: ObservableObject {
     @Published private(set) var revision: Int = 0
     private let key: SettingKey<T>
@@ -42,6 +43,7 @@ final class SettingsObservation<T: Sendable>: ObservableObject {
 ///     @Setting(SettingKey.popupTheme) private var theme
 ///
 /// Use `$theme` for a `Binding`, matching `@AppStorage`'s ergonomics.
+@MainActor
 @propertyWrapper
 struct Setting<T: Sendable>: DynamicProperty {
     @StateObject private var observation: SettingsObservation<T>

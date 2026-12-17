@@ -127,7 +127,7 @@ public enum ExtensionTrustGate {
         var hashesChanged = false
         var hashSchemesChanged = false
         let sourcesChanged = false
-        var events: [ExtensionTrustChange] = []
+        let events: [ExtensionTrustChange] = []
         var result: [any Action] = []
 
         var packages: [String: [any Action]] = [:]

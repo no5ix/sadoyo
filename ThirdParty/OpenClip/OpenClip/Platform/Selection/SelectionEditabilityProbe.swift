@@ -132,7 +132,7 @@ internal struct SelectionEditabilityProbe: Sendable {
         guard let value = attribute(name, of: element, deadline: deadline),
               CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         // swiftlint:disable:next force_cast
-        return value as! AXUIElement
+        return (value as! AXUIElement)
     }
 
     private static func attribute(_ name: String, of element: AXUIElement, deadline: Date) -> CFTypeRef? {

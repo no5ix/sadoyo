@@ -102,7 +102,7 @@ public struct AIConfigureForm: View {
                             Text(preset.displayName).tag(preset)
                         }
                     }
-                    .onChange(of: aiManager.localPreset) { _ in
+                    .onChange(of: aiManager.localPreset) { _, _ in
                         fetchLocalModels()
                     }
 
@@ -151,20 +151,20 @@ public struct AIConfigureForm: View {
                             Text(preset.displayName).tag(preset)
                         }
                     }
-                    .onChange(of: aiManager.cliPreset) { _ in
+                    .onChange(of: aiManager.cliPreset) { _, _ in
                         fetchCLIModels()
                     }
 
                     if aiManager.cliPreset == .custom {
                         TextField("Execution Command", text: $aiManager.cliCustomCommand, prompt: Text("e.g. llm -m claude-3-5-sonnet"))
                             .textFieldStyle(.roundedBorder)
-                            .onChange(of: aiManager.cliCustomCommand) { _ in
+                            .onChange(of: aiManager.cliCustomCommand) { _, _ in
                                 scheduleCustomReadiness()
                             }
 
                         TextField("Auth Check Command (Optional)", text: $aiManager.cliCustomAuthCommand, prompt: Text("e.g. llm models or test probe command"))
                             .textFieldStyle(.roundedBorder)
-                            .onChange(of: aiManager.cliCustomAuthCommand) { _ in
+                            .onChange(of: aiManager.cliCustomAuthCommand) { _, _ in
                                 scheduleCustomReadiness()
                             }
 
@@ -215,7 +215,7 @@ public struct AIConfigureForm: View {
                             Text(provider.displayName).tag(provider)
                         }
                     }
-                    .onChange(of: aiManager.cloudServiceProvider) { _ in
+                    .onChange(of: aiManager.cloudServiceProvider) { _, _ in
                         cloudURLDebounceTask?.cancel()
                         fetchedCloudModels = []
                         cloudFetchError = nil
@@ -266,7 +266,7 @@ public struct AIConfigureForm: View {
 
                     SecureField("API Key", text: $aiManager.cloudAPIKey)
                         .textFieldStyle(.roundedBorder)
-                        .onChange(of: aiManager.cloudAPIKey) { newKey in
+                        .onChange(of: aiManager.cloudAPIKey) { _, newKey in
                             cloudKeyDebounceTask?.cancel()
                             let trimmed = newKey.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !trimmed.isEmpty else {
@@ -342,7 +342,7 @@ public struct AIConfigureForm: View {
             cloudURLDebounceTask?.cancel()
             customReadinessTask?.cancel()
         }
-        .onChange(of: aiManager.activeProviderRaw) { newRaw in
+        .onChange(of: aiManager.activeProviderRaw) { _, newRaw in
             cloudKeyDebounceTask?.cancel()
             if newRaw == AIProviderType.cli.rawValue {
                 refreshCLIReadiness()

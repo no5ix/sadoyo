@@ -2700,7 +2700,7 @@ public class PopupWindowController {
     @discardableResult
     private func handleEffect(_ result: ActionResult, delivery: DeliveryContext?, suppressDeliveryToast: Bool = false, completionActionID: String? = nil, isFinalStep: Bool = true) -> Task<Void, Never> {
         let effect = result
-        return Task { @MainActor in
+        return Task { @MainActor [self] in
             do {
                 let resolved = await resolveDelivery(effect, delivery: delivery, suppressDeliveryToast: suppressDeliveryToast)
                 guard requiredPasteTargetIsActive(delivery) else { return }

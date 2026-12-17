@@ -286,7 +286,7 @@ public final class InlineResultEvaluator {
     public func prewarm(actions: [any Action], context: ActionContext) {
         for action in actions where action.chrome.isInlineResult {
             let key = memoKey(for: action, context: context)
-            if let cached = cachedOutcome(for: key) {
+            if cachedOutcome(for: key) != nil {
                 storePrewarmed(actionID: action.id, key: key)
                 continue
             }

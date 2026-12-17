@@ -244,7 +244,6 @@ public final class DefaultActionResultHandler: ActionResultHandler, Sendable {
                     )
                 }
             }
-            let pasteboard = self.pasteboard
             writeSmartClipboard(text, marker: true)
             if targetApp != nil { Self.widenFocusedSelectionForSmartCut() }
             postKey(keyCode: Constants.deleteVirtualKey, flags: [])

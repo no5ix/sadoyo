@@ -104,7 +104,8 @@ public enum OpenClipModuleLoader {
             guard fcntl(fd, F_GETPATH, &resolvedBuffer) != -1 else {
                 throw ModuleResolutionError.notFound(specifier, tried + [url.path])
             }
-            let resolvedPath = String(cString: resolvedBuffer)
+            let pathEnd = resolvedBuffer.firstIndex(of: 0) ?? resolvedBuffer.count
+            let resolvedPath = String(decoding: resolvedBuffer[0..<pathEnd].map(UInt8.init(bitPattern:)), as: UTF8.self)
             let target = URL(fileURLWithPath: resolvedPath).standardizedFileURL
 
             guard Constants.isPathSafe(destinationURL: target, baseDirectory: canonicalRoot) else {

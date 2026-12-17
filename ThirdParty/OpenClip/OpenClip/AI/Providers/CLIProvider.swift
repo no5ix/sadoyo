@@ -527,7 +527,7 @@ public final class CLIProvider: AIProvider {
         outAccumulator.start()
         errAccumulator.start()
 
-        try await withTaskCancellationHandler {
+        await withTaskCancellationHandler {
             do {
                 try process.run()
 

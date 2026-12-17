@@ -511,7 +511,7 @@ public struct PopupView: View {
                 onDrag: { phase in onCardDrag?(phase) },
                 onResize: { edge, phase in onResize?(edge, phase) },
                 onPin: { onPinCard?() },
-                onFollowUp: onFollowUp.map { run in { instruction in run(instruction) } },
+                onFollowUp: onFollowUp,
                 onCancelFollowUp: onCancelFollowUp,
                 onStepVersion: onStepVersion
             )

@@ -75,6 +75,7 @@ public enum OpenSelection: Sendable {
     }
 
     /// Pluggable logger closure. Set this to pipe OpenSelection logs to your app's logging subsystem.
+    @available(*, deprecated, message: "Install an OpenSelectionDiagnosticsSink into DiagnosticsHub.shared")
     public static var logger: (@Sendable (String) -> Void)? {
         get { OpenSelectionLogging.logger }
         set { OpenSelectionLogging.logger = newValue }

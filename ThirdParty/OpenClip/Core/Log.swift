@@ -94,8 +94,10 @@ public struct LogMessage: ExpressibleByStringInterpolation, ExpressibleByStringL
     }
 }
 
-/// Protocol for log consumers (e.g. in-memory buffer, file appender).
-public protocol LogSink: Sendable {
+/// Protocol for log consumers (e.g. in-memory buffer, file appender). Class-bound so
+/// `removeSink(_:)` compares sink instances by identity: an `any LogSink` existential
+/// converts to `AnyObject` unconditionally, so `===` there compares the box, not the sink.
+public protocol LogSink: AnyObject, Sendable {
     func record(date: Date, category: String, level: LogLevel, message: String)
 }
 
@@ -161,12 +163,7 @@ public enum Log: Sendable {
     public static func removeSink(_ sink: any LogSink) {
         lock.lock()
         defer { lock.unlock() }
-        sinks.removeAll { existing in
-            if let a = existing as? AnyObject, let b = sink as? AnyObject {
-                return a === b
-            }
-            return false
-        }
+        sinks.removeAll { $0 === sink }
     }
 
     public static func currentSinks() -> [any LogSink] {

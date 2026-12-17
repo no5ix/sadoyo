@@ -157,7 +157,7 @@ final class VVService: ObservableObject {
         let config = Self.makeConfig()
         self.config = config
         let remote = makeRemoteAccess(config: config)
-        Task { @MainActor in
+        Task { @MainActor [self] in
             do {
                 // The identity is made before the coordinator: its TLS tag goes
                 // into the first Bonjour registration and the home door's TLS.

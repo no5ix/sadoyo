@@ -751,7 +751,11 @@ extension KeyboardShortcuts.Shortcut {
 	}
 }
 
-extension KeyboardShortcuts.Shortcut: CustomStringConvertible {
+// `@preconcurrency`: `description` must stay MainActor-isolated (`keyToCharacter()` uses TIS
+// APIs that crash off the main thread), and this module builds in Swift 5 mode, where an
+// isolated conformance is not honored. Keeps `String(shortcut)` compiling off the main actor
+// with runtime checks instead of a data-race warning.
+extension KeyboardShortcuts.Shortcut: @preconcurrency CustomStringConvertible {
 	/**
 	The string representation of the keyboard shortcut.
 

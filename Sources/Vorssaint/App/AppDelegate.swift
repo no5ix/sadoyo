@@ -1749,13 +1749,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // controller rebuilds the submenu on open, so its states are always live.
         if AppFeature.vv.isAvailable, UserDefaults.standard.bool(forKey: DefaultsKey.vvEnabled) {
             let vvTitle = FeatureStrings.vv(L10n.shared.language).title
-            let vvItem = MainActor.assumeIsolated { () -> NSMenuItem in
+            MainActor.assumeIsolated {
                 if vvMenuBar == nil { vvMenuBar = VVMenuBarController(service: VVService.shared, app: self) }
                 let item = NSMenuItem(title: vvTitle, action: nil, keyEquivalent: "")
                 item.submenu = vvMenuBar?.makeSubmenu(title: vvTitle)
-                return item
+                menu.addItem(item)
             }
-            menu.addItem(vvItem)
         }
 
         // OpenClip: when the feature is on, nest its dropdown here. The
@@ -1763,13 +1762,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // route to the OpenClip settings page, and the popup trigger.
         if AppFeature.openClip.isAvailable, UserDefaults.standard.bool(forKey: DefaultsKey.openClipEnabled) {
             let openClipTitle = FeatureStrings.openClip(L10n.shared.language).title
-            let openClipItem = MainActor.assumeIsolated { () -> NSMenuItem in
+            // The hop returns Void and appends inside it: `NSMenuItem` is `@_nonSendable`, so
+            // returning one would select `assumeIsolated`'s `T: Sendable` overload. The menu
+            // builder runs on the main actor, matching the AppKit calls it makes.
+            MainActor.assumeIsolated {
                 if openClipMenuBar == nil { openClipMenuBar = OpenClipMenuBarController(service: OpenClipService.shared, app: self) }
                 let item = NSMenuItem(title: openClipTitle, action: nil, keyEquivalent: "")
                 item.submenu = openClipMenuBar?.makeSubmenu(title: openClipTitle)
-                return item
+                menu.addItem(item)
             }
-            menu.addItem(openClipItem)
         }
 
         if menu.items.isEmpty == false {

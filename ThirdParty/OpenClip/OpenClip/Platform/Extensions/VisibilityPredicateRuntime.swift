@@ -229,7 +229,7 @@ public final class VisibilityPredicateRuntime: VisibilityPredicateEvaluating, @u
         let matchedText = hasRegex
             ? (request.context.match?.matchedText ?? selection.text)
             : selection.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        var input: [String: Any] = [
+        let input: [String: Any] = [
             "text": selection.text,
             "app": selection.sourceApp.bundleIdentifier ?? NSNull(),
             "source": source,

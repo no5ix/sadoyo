@@ -201,8 +201,9 @@ public final class OpenClipEmbeddedEngine {
             object: nil,
             queue: .main
         ) { [weak self] notification in
-            let granted = (notification.object as? Bool) ?? PermissionManager.shared.isAccessibilityGranted
+            let notificationGrant = notification.object as? Bool
             Task { @MainActor in
+                let granted = notificationGrant ?? PermissionManager.shared.isAccessibilityGranted
                 if granted {
                     self?.selectionMonitor?.start()
                     self?.doubleTapMonitor?.start()
