@@ -330,6 +330,11 @@ enum DefaultsKey {
     // the feature's primary switch; the rest map onto the host's HostConfig
     // knobs. Only the Mac's own user widens exposure (remote/internet access).
     static let vvEnabled = "vvEnabled"
+
+    // OpenClip: Sadoyo's vendored OpenClip engine (selection action bar).
+    // openClipEnabled is the feature's primary switch; the engine keeps its
+    // own knobs in OpenClip's settings store (~/.openclip + defaults domain).
+    static let openClipEnabled = "openClipEnabled"
     static let vvRemoteAccess = "vvRemoteAccess"
     static let vvRequirePairing = "vvRequirePairing"
     static let vvInternetAccess = "vvInternetAccess"
@@ -1726,6 +1731,9 @@ enum Defaults {
         // switch starts the server. The rest mirror Sill.app's HostConfig.app
         // defaults, so a paired iOS client gets the same out-of-box behavior.
         DefaultsKey.vvEnabled: false,
+        // OpenClip: the feature ships off (installedByDefault false) and its
+        // switch boots the vendored engine.
+        DefaultsKey.openClipEnabled: false,
         DefaultsKey.vvRemoteAccess: false,
         DefaultsKey.vvRequirePairing: true,
         DefaultsKey.vvInternetAccess: false,

@@ -20,7 +20,7 @@ enum AppFeature: String, CaseIterable {
          mouseClickDebounce, keyboardDebounce, textSnippets, superKey, quitWindowProtection, inputSourceMemory, trackpadGestures, vimKeyboard
     // Clipboard and files
     case clipboardHistory, pastePlain, finderCutPaste, finderRename, shelf, urlCleaner,
-         diskImageInstaller
+         diskImageInstaller, openClip
     // Sound
     case mixer, soundOutputSwitcher, audioPriority, micMute, musicBlock
     // Energy and display
@@ -107,7 +107,7 @@ extension AppFeature {
              .keyboardDebounce, .textSnippets, .superKey, .quitWindowProtection, .mouseClickDebounce, .inputSourceMemory, .trackpadGestures, .vimKeyboard:
             return .mouseKeyboard
         case .clipboardHistory, .pastePlain, .finderCutPaste, .finderRename, .shelf, .urlCleaner,
-             .diskImageInstaller:
+             .diskImageInstaller, .openClip:
             return .clipboardFiles
         case .mixer, .soundOutputSwitcher, .audioPriority, .micMute, .musicBlock:
             return .sound
@@ -160,6 +160,7 @@ extension AppFeature {
         case .mouseClickDebounce: return "cursorarrow.click"
         case .quitWindowProtection: return "shield.lefthalf.filled"
         case .clipboardHistory: return "doc.on.clipboard"
+        case .openClip: return "cursorarrow.motionlines"
         case .pastePlain: return "doc.plaintext"
         case .finderCutPaste: return "scissors"
         case .finderRename: return "pencil"
@@ -279,6 +280,9 @@ extension AppFeature {
         case .mouseClickDebounce: return [DefaultsKey.mouseClickDebounceEnabled]
         // One master switch starts the remote-control host and streams to a paired iOS device.
         case .vv: return [DefaultsKey.vvEnabled]
+        // One master switch boots the vendored OpenClip engine (selection
+        // monitors, popup, hotkeys).
+        case .openClip: return [DefaultsKey.openClipEnabled]
         case .notchGestures: return [DefaultsKey.notchGesturesEnabled]
         case .notchTimer: return [DefaultsKey.notchTimerEnabled]
         case .notchAccessories: return [DefaultsKey.notchAccessoriesEnabled]
@@ -407,6 +411,9 @@ extension AppFeature {
         // (Accessibility) and forwards the Mac's sound to a device (Microphone). Local-network
         // and Bonjour pairing are gated by Info.plist, not an AppPermission.
         case .vv: return [.screenRecording, .accessibility, .microphone]
+        // The engine reads selections and simulates paste (Accessibility) and
+        // captures text from the screen for OCR (Screen Recording).
+        case .openClip: return [.accessibility, .screenRecording]
         case .cameraPreview: return [.camera]
         case .keepAwake: return [.accessibility]
         case .brightness: return [.accessibility]
@@ -528,7 +535,8 @@ extension AppFeature {
             return true
         case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .diskImageInstaller, .audioPriority,
              .wallpaper, .killProcess, .portManager, .fanControl, .notchMascot, .spacesOrder, .quitApps,
-             .notchSplash, .inputSourceMemory, .trackpadGestures, .vimKeyboard, .sysdataClear, .vv:
+             .notchSplash, .inputSourceMemory, .trackpadGestures, .vimKeyboard, .sysdataClear, .vv,
+             .openClip:
             return false
         }
     }

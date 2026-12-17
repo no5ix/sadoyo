@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// The app layer owns the controller (it drives AppKit and settings); the
     /// service stays free of that graph. Created on first use on the main thread.
     private var vvMenuBar: VVMenuBarController?
+    private var openClipMenuBar: OpenClipMenuBarController?
 
     // MARK: - Lifecycle
 
@@ -1757,6 +1758,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             menu.addItem(vvItem)
         }
 
+        // OpenClip: when the feature is on, nest its dropdown here. The
+        // controller rebuilds the submenu on open: a status line, a direct
+        // route to the OpenClip settings page, and the popup trigger.
+        if AppFeature.openClip.isAvailable, UserDefaults.standard.bool(forKey: DefaultsKey.openClipEnabled) {
+            let openClipTitle = FeatureStrings.openClip(L10n.shared.language).title
+            let openClipItem = MainActor.assumeIsolated { () -> NSMenuItem in
+                if openClipMenuBar == nil { openClipMenuBar = OpenClipMenuBarController(service: OpenClipService.shared, app: self) }
+                let item = NSMenuItem(title: openClipTitle, action: nil, keyEquivalent: "")
+                item.submenu = openClipMenuBar?.makeSubmenu(title: openClipTitle)
+                return item
+            }
+            menu.addItem(openClipItem)
+        }
+
         if menu.items.isEmpty == false {
             menu.addItem(.separator())
         }
@@ -1810,6 +1825,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// menu items in this transient menu host.
     @objc func vvMenuAction(_ sender: NSMenuItem) {
         (sender.representedObject as? VVMenuAction)?.run()
+    }
+
+    /// Runs the closure an OpenClip dropdown item carries, same path as VV.
+    @objc func openClipMenuAction(_ sender: NSMenuItem) {
+        (sender.representedObject as? OpenClipMenuAction)?.run()
     }
 
     @objc private func menuCleaningMode() {

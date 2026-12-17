@@ -1,0 +1,82 @@
+OpenClip third-party notice
+========================
+
+The OpenClip feature runs the macOS engine of the open-source project OpenClip,
+imported from https://github.com/ganeshmshetty/openclip (commit 872f72d, the
+tip of main at import time).
+
+What is vendored, under ThirdParty/OpenClip:
+
+  - ThirdParty/OpenClip/Core              (OpenClip's Core target: selection,
+                                            settings store, actions, rules,
+                                            extensions, diagnostics, utils)
+  - ThirdParty/OpenClip/OpenClip          (OpenClip's app target: popup UI,
+                                            preferences UI, platform layer,
+                                            AI providers, OCR, JS runtimes,
+                                            icons, notifications)
+  - ThirdParty/OpenClip/OpenSelection     (OpenSelection 2.16.10, OpenClip's
+                                            selection library, from
+                                            https://github.com/ganeshmshetty/OpenSelection)
+  - ThirdParty/OpenClip/KeyboardShortcuts (KeyboardShortcuts 3.1.0 from
+                                            https://github.com/sindresorhus/KeyboardShortcuts)
+  - ThirdParty/OpenClip/Shims             (Sadoyo-authored replacements, below)
+  - ThirdParty/OpenClip/Bridge            (Sadoyo-authored composition root)
+
+What is NOT imported: OpenClip's app entry point (OpenClipApp.swift,
+AppDelegate.swift, StatusBarController.swift), the Sparkle updater
+(Platform/AppUpdateManager.swift), the app's Info.plist / entitlements / asset
+catalog / icon / string catalogs, the OpenClipTests suite, and the signing and
+release scripts. Sadoyo owns the process, the menu bar, the main menu, the
+updater, and the permission flow; the engine reaches them through Sadoyo's own
+OpenClipService (Sources/Vorssaint/Services/OpenClip/OpenClipService.swift) and
+the vendored-side bridge OpenClipEmbeddedEngine
+(ThirdParty/OpenClip/Bridge/OpenClipEmbeddedEngine.swift), which replaces the
+excluded app delegate and boots the same runtime inside Sadoyo.
+
+Modules are compiled by build.sh as static libraries and linked into the
+Vorssaint executable and the test binary. Core, OpenClip, and OpenSelection are
+compiled in Swift 6 language mode, as upstream builds them.
+
+Patches to vendored sources (all marked "Sadoyo patch" in the files):
+
+  - Core/Selection/AppFilter.swift: Sadoyo's bundle identifiers are added to
+    the self-exclusion list, so the popup never targets the host app.
+  - OpenClip/UI/Popup/(FilePreviews/)ResultMarkdownBody.swift: renders as
+    plain selectable text (the MarkdownUI package is not vendored).
+  - KeyboardShortcuts/HotKey.swift, Utilities.swift: 'isolated deinit' replaced
+    with plain deinit (Swift 6.4 rejects the upstream form on non-actor
+    classes); Utilities.swift gains a BundleToken because SwiftPM's
+    Bundle.module does not exist in this build; KeyboardShortcuts.swift marks
+    isEnabled 'nonisolated(unsafe)' (main-thread-only in Sadoyo) and
+    NSMenuItem++.swift marks its extension @MainActor; the nested @MainActor
+    RepeatState in repeatingKeyDownEvents loses its marker.
+  - OpenClip/UI/Preferences/AboutTabView.swift keeps compiling against a
+    Sadoyo-authored stub AppUpdateManager (Bridge/AppUpdateManagerStub.swift):
+    Sparkle is not vendored, so updates report as unavailable.
+
+Sadoyo-authored shims (GPL-3.0-or-later, SPDX headers in the files):
+
+  - Shims/SDWebImage: SDImageSVGCoder / SDImageCodersManager entry points the
+    vendored sources call; SVG decode returns nil, coder registration no-ops.
+    The real Objective-C/C SDWebImage, SDWebImageSVGCoder, and
+    SDWebImageSwiftUI packages are not vendored; the SDWebImageSwiftUI import
+    in PopupView is unused upstream and resolves against an empty module.
+
+License
+-------
+
+OpenClip is distributed under the GNU Affero General Public License, Version 3.
+The full license text is retained in ThirdPartyNotices/OpenClip-AGPL-3.0-LICENSE.
+OpenSelection is Apache-2.0 (ThirdPartyNotices/OpenSelection-APACHE-2.0-LICENSE)
+and KeyboardShortcuts is MIT (ThirdPartyNotices/KeyboardShortcuts-MIT-LICENSE);
+both licenses permit the static-library embedding performed here. This tree
+carries the vendored OpenClip sources with their upstream provenance and no
+SPDX headers of their own. Because OpenClip is AGPL-3.0, anyone who receives
+Sadoyo builds containing it is entitled to the Corresponding Source of the
+combined work under the AGPL-3.0 terms; that obligation is not addressed by
+anything in this repository and is the responsibility of whoever distributes
+such a build.
+
+Source: https://github.com/ganeshmshetty/openclip
+Source: https://github.com/ganeshmshetty/OpenSelection
+Source: https://github.com/sindresorhus/KeyboardShortcuts

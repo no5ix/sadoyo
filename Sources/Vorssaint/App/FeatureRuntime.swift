@@ -412,6 +412,9 @@ final class FeatureRuntime: ObservableObject {
         // coordinator; FeatureRuntime runs its bindings on the main thread, so
         // assuming isolation here is safe (unlike a background caller).
         .vv: { MainActor.assumeIsolated { VVService.shared.syncWithPreferences() } },
+        // OpenClipService is a main-actor service driving the vendored engine's
+        // main-actor runtime; same isolation rule as VV above.
+        .openClip: { MainActor.assumeIsolated { OpenClipService.shared.syncWithPreferences() } },
         .monitorCPU: { FeatureRuntime.syncMonitor() },
         .monitorGPU: { FeatureRuntime.syncMonitor() },
         .monitorMemory: { FeatureRuntime.syncMonitor() },

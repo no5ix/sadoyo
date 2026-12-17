@@ -1,0 +1,3 @@
+OpenSelection is Apache-2.0 licensed; see ThirdPartyNotices/OpenSelection-APACHE-2.0-LICENSE.
+It is vendored as the selection library of the OpenClip feature. See
+ThirdPartyNotices/OpenClip-NOTICE.txt for the scope and patches.

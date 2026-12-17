@@ -394,6 +394,10 @@ enum SettingsDirectory {
                                       title: FeatureStrings.vv(language).title,
                                       icon: "macbook.and.iphone",
                                       keywords: ["vv", "sill", "remote", "remote control", "control", "screen sharing", "ios", "iphone", "ipad", "pair", "pairing", "server", "vnc"]),
+                SettingsDirectoryItem(page: .openClip,
+                                      title: FeatureStrings.openClip(language).title,
+                                      icon: AppFeature.openClip.symbolName,
+                                      keywords: ["openclip", "clipboard", "selection", "popup", "paste", "copy", "actions", "hotkey", "search", "transform", "extensions", "ai"]),
             ]),
             (categories.utilities, [
                 SettingsDirectoryItem(page: .talkify,

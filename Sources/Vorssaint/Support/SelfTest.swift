@@ -173,6 +173,29 @@ enum SelfTest {
             }
         }
 
+        // OpenClip's dropdown routes "Open OpenClip Settings" through the
+        // app delegate's openClipMenuAction with a carried closure, the same
+        // wiring as VV's items. A dead click here would leave the vendored
+        // engine's configuration unreachable from the menu bar. Build the
+        // submenu the way the menu delegate rebuilds it on open, then check
+        // the item's wiring.
+        MainActor.assumeIsolated {
+            let ocApp = AppDelegate()
+            let ocText = FeatureStrings.openClip(L10n.shared.language)
+            let ocController = OpenClipMenuBarController(service: OpenClipService.shared, app: ocApp)
+            let ocMenu = ocController.makeSubmenu(title: ocText.title)
+            ocController.menuNeedsUpdate(ocMenu)
+            let ocSettings = ocMenu.items.first { $0.title == ocText.openSettings }
+            if ocSettings == nil {
+                failures.append("OpenClip dropdown Open Settings item")
+            } else if ocSettings?.target !== ocApp
+                || ocSettings?.action != #selector(AppDelegate.openClipMenuAction(_:))
+                || !(ocSettings?.representedObject is OpenClipMenuAction)
+                || ocSettings?.isEnabled != true {
+                failures.append("OpenClip dropdown Open Settings wiring")
+            }
+        }
+
         for warning in warnings {
             print("SELFTEST WARNING: \(warning)")
         }

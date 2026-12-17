@@ -250,6 +250,70 @@ build_vv_modules() {
         ThirdParty/VV/SillHost/*.swift
 }
 
+# The OpenClip feature vendors OpenClip (github.com/ganeshmshetty/openclip), its
+# selection library OpenSelection, and KeyboardShortcuts as static modules under
+# ThirdParty/OpenClip, linked into the app and the test binary. SDWebImage* is
+# replaced by Sadoyo shims. See ThirdPartyNotices/OpenClip-NOTICE.txt and
+# docs/decisions/ for the scope. Upstream is AGPL-3.0; sources are kept verbatim
+# except the documented patches.
+OC_OUT="build/openclip"
+# FoundationModels macros (@Generable/@Guide in the vendored AI provider) are not
+# serialized into the .swiftmodule, so the -Onone test and dev-app compiles that
+# import the OpenClip module load the toolchain plugin library directly.
+OC_PLUGIN_FLAGS=()
+OC_MACROS_PLUGIN="$(xcrun --sdk macosx --show-sdk-platform-path)/Developer/usr/lib/swift/host/plugins/libFoundationModelsMacros.dylib"
+if [[ -f "$OC_MACROS_PLUGIN" ]]; then
+    OC_PLUGIN_FLAGS=(-load-plugin-library "$OC_MACROS_PLUGIN")
+fi
+OC_LIB_FLAGS=(-I "$OC_OUT" -L "$OC_OUT" \
+    -lOpenClip -lCore -lOpenSelection -lKeyboardShortcuts \
+    -lSDWebImage -lSDWebImageSVGCoder -lSDWebImageSwiftUI)
+
+build_openclip_modules() {
+    mkdir -p "$OC_OUT"
+    # -O for the vendored modules even in a dev build: -O serializes the SwiftUI
+    # macro expansions into the .swiftmodule, so the -Onone app and test compiles that
+    # import these modules never need the macro plugins at import time.
+    echo "▸ Compiling OpenClip modules (OpenSelection, KeyboardShortcuts, Core, SDWebImage shims, OpenClip)…"
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name OpenSelection \
+        -emit-library -static -emit-module -emit-module-path "$OC_OUT/OpenSelection.swiftmodule" \
+        -o "$OC_OUT/libOpenSelection.a" \
+        ThirdParty/OpenClip/OpenSelection/*.swift \
+        ThirdParty/OpenClip/OpenSelection/Diagnostics/*.swift
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -module-name KeyboardShortcuts \
+        -emit-library -static -emit-module -emit-module-path "$OC_OUT/KeyboardShortcuts.swiftmodule" \
+        -o "$OC_OUT/libKeyboardShortcuts.a" \
+        ThirdParty/OpenClip/KeyboardShortcuts/*.swift
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name Core -I "$OC_OUT" -L "$OC_OUT" -lOpenSelection \
+        -emit-library -static -emit-module -emit-module-path "$OC_OUT/Core.swiftmodule" \
+        -o "$OC_OUT/libCore.a" \
+        $(find ThirdParty/OpenClip/Core -name '*.swift')
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name SDWebImage \
+        -emit-library -static -emit-module -emit-module-path "$OC_OUT/SDWebImage.swiftmodule" \
+        -o "$OC_OUT/libSDWebImage.a" \
+        ThirdParty/OpenClip/Shims/SDWebImage/*.swift
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name SDWebImageSVGCoder -I "$OC_OUT" -L "$OC_OUT" -lSDWebImage \
+        -emit-library -static -emit-module -emit-module-path "$OC_OUT/SDWebImageSVGCoder.swiftmodule" \
+        -o "$OC_OUT/libSDWebImageSVGCoder.a" \
+        ThirdParty/OpenClip/Shims/SDWebImageSVGCoder/*.swift
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name SDWebImageSwiftUI \
+        -emit-library -static -emit-module -emit-module-path "$OC_OUT/SDWebImageSwiftUI.swiftmodule" \
+        -o "$OC_OUT/libSDWebImageSwiftUI.a" \
+        ThirdParty/OpenClip/Shims/SDWebImageSwiftUI/*.swift
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name OpenClip -I "$OC_OUT" -L "$OC_OUT" "${OC_PLUGIN_FLAGS[@]}" \
+        -lCore -lOpenSelection -lKeyboardShortcuts -lSDWebImage -lSDWebImageSVGCoder -lSDWebImageSwiftUI \
+        -emit-library -static -emit-module -emit-module-path "$OC_OUT/OpenClip.swiftmodule" \
+        -o "$OC_OUT/libOpenClip.a" \
+        $(find ThirdParty/OpenClip/OpenClip -name '*.swift') ThirdParty/OpenClip/Bridge/*.swift
+}
+
 # The defaults migrations under test need a real UserDefaults suite, and every
 # suite leaves an empty plist in ~/Library/Preferences. The tests already clear
 # the domains, but cfprefsd writes the emptied file back out around the time the
@@ -307,6 +371,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/AI/AIEngine.swift
         Sources/Vorssaint/Core/VVStrings.swift
         Sources/Vorssaint/Services/VV/VVService.swift
+        Sources/Vorssaint/Core/OpenClipStrings.swift
+        Sources/Vorssaint/Services/OpenClip/OpenClipService.swift
         Sources/Vorssaint/Core/NotchStrings.swift
         Sources/Vorssaint/Core/NotchTourStrings.swift
         Sources/Vorssaint/Core/NotchEditorStrings.swift
@@ -702,11 +768,12 @@ if (( TEST )); then
     TEST_OUTPUT_FILE_MAP="$TEST_OBJECT_DIR/output-file-map.json"
     write_swift_output_file_map "$TEST_OUTPUT_FILE_MAP" "$TEST_OBJECT_DIR" "${TEST_SOURCES[@]}"
     build_vv_modules
+    build_openclip_modules
     echo "▸ Building & running tests against $(basename "$SDK")…"
     swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
         -module-name VorssaintTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
+        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
     test_status=0
     ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
     if (( ${#TEST_ARGS} == 0 )); then
@@ -731,6 +798,9 @@ fi
 # everything under build/ except build/objects, so building them before it here
 # would delete build/vv and the app compile would not find SillHostCore.
 build_vv_modules
+# The release clean above wipes build/, so the OpenClip modules are built after it
+# (same ordering rule as build/vv).
+build_openclip_modules
 APP_OBJECT_DIR="build/objects/$EXECUTABLE"
 mkdir -p build "$APP_OBJECT_DIR"
 APP_OUTPUT_FILE_MAP="$APP_OBJECT_DIR/output-file-map.json"
@@ -742,7 +812,7 @@ write_swift_output_file_map "$APP_OUTPUT_FILE_MAP" "$APP_OBJECT_DIR" "${APP_SOUR
 swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
     -output-file-map "$APP_OUTPUT_FILE_MAP" \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
-    "${VV_LIB_FLAGS[@]}" \
+    "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" \
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
 
