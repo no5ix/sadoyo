@@ -1296,13 +1296,16 @@ final class ClipboardHistoryService: ObservableObject {
     /// says so the way Paste as Plain Text does (#186) instead of doing nothing.
     /// No target means the window opened over Vorssaint itself or an app
     /// without a Dock icon, where a pick is only a copy and stays silent.
+    ///
+    /// The target is not activated: the paste is addressed to its pid the way
+    /// Direct Dictation's "Insert into the app" addresses it, so picking an entry
+    /// no longer orders the target's other windows forward.
     private func pasteIntoPreviousApp(_ app: NSRunningApplication?) {
         guard let app else { return }
         guard !app.isTerminated else {
             NSSound.beep()
             return
         }
-        app.activate(options: [])
         guard AXIsProcessTrusted() else {
             if promptedForAccessibility {
                 NSSound.beep()
@@ -1313,23 +1316,17 @@ final class ClipboardHistoryService: ObservableObject {
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            Self.postPasteShortcut()
+            Self.postPasteShortcut(to: app.processIdentifier)
         }
     }
 
-    private static func postPasteShortcut() {
-        guard let source = CGEventSource(stateID: .hidSystemState),
-              let keyDown = CGEvent(keyboardEventSource: source,
-                                    virtualKey: CGKeyCode(kVK_ANSI_V),
-                                    keyDown: true),
-              let keyUp = CGEvent(keyboardEventSource: source,
-                                  virtualKey: CGKeyCode(kVK_ANSI_V),
-                                  keyDown: false)
-        else { return }
-        keyDown.flags = .maskCommand
-        keyUp.flags = .maskCommand
-        keyDown.post(tap: .cghidEventTap)
-        keyUp.post(tap: .cghidEventTap)
+    /// The shared addressed insertion behind a dictation insert: the target's own
+    /// Paste command, and a Cmd+V posted to the target's pid when it has no
+    /// enabled Paste item to press.
+    private static func postPasteShortcut(to pid: pid_t) {
+        Task { @MainActor in
+            _ = await ClipboardPasteCommand.deliver(to: pid)
+        }
     }
 
     private func ensurePanel() -> NSPanel {

@@ -3,6 +3,7 @@
 
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 
 /// Delivers one paste to an application by pressing that application's own
 /// Paste command over Accessibility.
@@ -98,6 +99,51 @@ enum ClipboardPasteCommand {
                 completion(outcome)
             }
         }
+    }
+
+    /// Hands one payload to `pid` the way Direct Dictation's "Insert into the
+    /// app" does: the target's own Paste command first, an addressed Cmd+V only
+    /// when there is nothing to press, and no activation of the target.
+    ///
+    /// Leaving the target alone is the point. `NSRunningApplication.activate`
+    /// and the Accessibility frontmost write order the target's windows forward,
+    /// so a two-window Safari was raised by a clipboard history paste; the two
+    /// routes here are addressed to the pid, so the window that holds the
+    /// insertion point receives the payload and the target's other windows stay
+    /// where they were.
+    ///
+    /// Resolves on the main thread: true when a route ran, false when neither
+    /// one could.
+    @MainActor
+    static func deliver(to pid: pid_t) async -> Bool {
+        await withCheckedContinuation { continuation in
+            press(pid: pid) { outcome in
+                switch outcome {
+                case .pressed:
+                    continuation.resume(returning: true)
+                case .pressRefused, .unavailable:
+                    continuation.resume(returning: postAddressedPaste(to: pid))
+                }
+            }
+        }
+    }
+
+    /// Cmd+V posted to the target's pid, the route the selection toolbar uses
+    /// for its Copy and Cut. The keystroke enters the target's own event queue,
+    /// so the window server's keyboard-focus routing is not in the path and no
+    /// window is raised on the way.
+    private static func postAddressedPaste(to pid: pid_t) -> Bool {
+        guard pid > 0,
+              let source = CGEventSource(stateID: .combinedSessionState),
+              let keyDown = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true),
+              let keyUp = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false) else {
+            return false
+        }
+        keyDown.flags = .maskCommand
+        keyUp.flags = .maskCommand
+        keyDown.postToPid(pid)
+        keyUp.postToPid(pid)
+        return true
     }
 
     /// The walk, on a worker thread: it touches only the target's Accessibility

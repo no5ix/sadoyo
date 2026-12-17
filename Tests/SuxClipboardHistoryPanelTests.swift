@@ -22,6 +22,7 @@ struct SuxClipboardHistoryPanelTests {
         chips(suite)
         selection(suite)
         batches(suite)
+        pasteHandoff(suite)
         previews(suite)
         keyboard(suite)
         columns(suite)
@@ -259,6 +260,31 @@ struct SuxClipboardHistoryPanelTests {
         suite.expect(SuxClipboardHistoryPastePlan.textBatch([old, image("pic", at: base)]) == nil,
                      "a batch with an image in it is pasted item by item, not joined")
         suite.expect(SuxClipboardHistoryPastePlan.textBatch([]) == nil, "an empty batch joins to nothing")
+    }
+
+    // MARK: - The paste handoff
+
+    /// The gate in front of every clipboard paste. The panel is a non-activating
+    /// window and the delivery is addressed to the target's pid, so the target is
+    /// already the frontmost application: what the gate waits for is the panel's
+    /// own exit, never an activation the panel no longer asks for.
+    private static func pasteHandoff(_ suite: TestSuite) {
+        suite.expect(SuxClipboardPasteHandoff.step(panelHoldsFocus: true, targetIsFrontmost: true, elapsed: 0) == .wait,
+                     "a paste waits for the panel to leave the screen instead of posting over it")
+        suite.expect(SuxClipboardPasteHandoff.step(panelHoldsFocus: false, targetIsFrontmost: true,
+                                                   elapsed: SuxClipboardPasteHandoff.pollInterval) == .post,
+                     "the paste goes as soon as the panel is gone and the target is frontmost, with no activation step in front of it")
+        suite.expect(SuxClipboardPasteHandoff.step(panelHoldsFocus: false, targetIsFrontmost: false, elapsed: 0) == .wait,
+                     "a paste is aimed at the application being worked in, not at whatever window is frontmost")
+        suite.expect(SuxClipboardPasteHandoff.step(panelHoldsFocus: false, targetIsFrontmost: false,
+                                                   elapsed: SuxClipboardPasteHandoff.timeout) == .postAfterTimeout,
+                     "a paste whose target never answers is delivered anyway, so the panel never leaves the pasteboard rewritten with nothing typed")
+        suite.expect(SuxClipboardPasteHandoff.step(panelHoldsFocus: true, targetIsFrontmost: true,
+                                                   elapsed: SuxClipboardPasteHandoff.timeout) == .postAfterTimeout,
+                     "a panel that never reports itself closed cannot hold a paste hostage")
+        suite.expect(SuxClipboardPasteHandoff.pollInterval < SuxClipboardPasteHandoff.settleDelay
+                     && SuxClipboardPasteHandoff.settleDelay < SuxClipboardPasteHandoff.timeout,
+                     "the handoff polls faster than it settles, and its timeout stays its last resort")
     }
 
     // MARK: - Manual preview

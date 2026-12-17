@@ -29,12 +29,14 @@ enum ClipboardFeatureTests {
     }
 
     /// Runs the production `pasteIntoPreviousApp` with a target app, the
-    /// Accessibility grant, the beep and the paste all recorded as events.
+    /// Accessibility grant, the beep and the paste all recorded as events. The
+    /// target exposes a pid for the addressed insertion and no `activate`, so a
+    /// paste that activated the app would not compile against this host.
     final class QuickPasteHost {
         final class App {
             let isTerminated: Bool
+            let processIdentifier: pid_t = 4242
             init(isTerminated: Bool) { self.isTerminated = isTerminated }
-            func activate(options: [Int]) { host?.events.append("activate") }
         }
         typealias NSRunningApplication = App
         enum Sound {
@@ -57,7 +59,7 @@ enum ClipboardFeatureTests {
         var promptedForAccessibility = false
         init() { Self.host = self }
         func AXIsProcessTrusted() -> Bool { trusted }
-        static func postPasteShortcut() { host?.events.append("paste") }
+        static func postPasteShortcut(to pid: pid_t) { host?.events.append("paste") }
     }
 
     /// Runs the production source check against the apps that came to the
@@ -1616,8 +1618,8 @@ enum ClipboardFeatureTests {
                "inside the island the clipboard panel asks above it instead of hanging a sheet from it")
         for (terminated, trusted, expected) in [
             (true, true, ["beep"]),
-            (false, false, ["activate", "prompt", "activate", "beep"]),
-            (false, true, ["activate", "paste"]),
+            (false, false, ["prompt", "beep"]),
+            (false, true, ["paste"]),
         ] {
             let host = QuickPasteHost()
             host.trusted = trusted

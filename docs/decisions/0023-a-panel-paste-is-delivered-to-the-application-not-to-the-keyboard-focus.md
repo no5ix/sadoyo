@@ -4,7 +4,10 @@
 
 Accepted — 2026-12-11. Supersedes the delivery half of
 [0022](0022-a-synthetic-paste-waits-for-the-panel-to-let-go-of-the-keyboard.md);
-its handoff gate stays.
+its handoff gate stays. Its "Activation asks three ways" rule is superseded by
+[0034](0034-a-clipboard-paste-is-inserted-the-way-direct-dictation-inserts.md):
+a paste no longer activates its target, because raising an application raises
+its windows.
 
 ## Context
 
@@ -64,7 +67,10 @@ Two supporting rules come with it:
   `activate(from:)`, the plain `activate(options:)`, and the Accessibility
   `kAXFrontmostAttribute` write. The panel is an accessory app, and an accessory
   app asking for another app to come forward is refused by the first two more
-  often than by the last.
+  often than by the last. Superseded by
+  [0034](0034-a-clipboard-paste-is-inserted-the-way-direct-dictation-inserts.md):
+  raising an application raises its windows, so a two-window Safari was raised by
+  a paste, and the addressed routes need no frontmost target.
 - **A batch delivers before it advances.** `pasteStep` hands one item over, and
   the target's own Paste command reads the payload at press time, so the next
   item's pasteboard write is scheduled by the delivery's completion instead of a
@@ -104,7 +110,8 @@ needs a target application, Accessibility, and a real menu bar.
 - `Sources/Vorssaint/Services/Clipboard/ClipboardPasteCommand.swift`
 - `Sources/Vorssaint/Services/Clipboard/SuxClipboardHistoryService.swift`
   (`deliverPaste`, `pasteToTarget`, `pasteHandoffStep`, `paste`, `pasteStep`,
-  `pastePath`, `postPasteShortcut`, `activatePasteTarget`, `showPanel`)
+  `pastePath`, `showPanel`; its `activatePasteTarget` and its own
+  `postPasteShortcut` are gone, see 0034)
 - `Sources/Vorssaint/Services/Clipboard/SuxClipboardHistoryModel.swift`
   (`SuxClipboardPasteHandoff`)
 - `Sources/Vorssaint/Services/QuickTools/PastePlainService.swift`

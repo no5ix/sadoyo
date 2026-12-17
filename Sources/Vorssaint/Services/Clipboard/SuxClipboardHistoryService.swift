@@ -445,7 +445,6 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         guard let target = targetApplication, !target.isTerminated else { return }
         guard AXIsProcessTrusted() else { Permissions.shared.requestAccessibility(); return }
         closePanel()
-        activatePasteTarget(target)
         pasteGeneration += 1
         let generation = pasteGeneration
         pasteToTarget(target, generation: generation) { [weak self] in
@@ -873,57 +872,13 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         return false
     }
 
-    /// Posts Cmd+V to the target process rather than at the HID event tap.
-    ///
-    /// `postToPid` is addressed: the keystroke enters the target's own event
-    /// queue and AppKit resolves the menu's Cmd+V equivalent there, so the
-    /// window server never decides which window's keyboard focus receives it.
-    /// A panel that has not finished ordering out is therefore out of the path,
-    /// as on the primary route. The unaddressed tap stays for a target with no
-    /// pid to address.
-    private func postPasteShortcut(to pid: pid_t) {
-        guard let source = CGEventSource(stateID: .hidSystemState),
-              let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true),
-              let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false) else { return }
-        down.flags = CGEventFlags.maskCommand
-        up.flags = CGEventFlags.maskCommand
-        if pid > 0 {
-            down.postToPid(pid)
-            up.postToPid(pid)
-        } else {
-            down.post(tap: .cghidEventTap)
-            up.post(tap: .cghidEventTap)
-        }
-    }
-
-    /// Brings the paste target forward as strongly as the target allows.
-    ///
-    /// An accessory app asking another app to come forward is refused by the
-    /// cooperative `activate(from:)` more often than by the plain activation,
-    /// and by both more often than by the Accessibility frontmost write, so all
-    /// three are tried. The write is off the main thread: it reads and writes
-    /// the target, and a busy target can use the whole messaging bound.
-    private func activatePasteTarget(_ target: NSRunningApplication) {
-        if !target.activate(from: NSRunningApplication.current, options: []) {
-            target.activate(options: [])
-        }
-        guard AXIsProcessTrusted() else { return }
-        let pid = target.processIdentifier
-        DispatchQueue.global(qos: .userInitiated).async {
-            let application = AXUIElementCreateApplication(pid)
-            AXUIElementSetMessagingTimeout(application, 0.2)
-            AXUIElementSetAttributeValue(application, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-        }
-    }
-
-    /// Hands one payload to the target by exactly one route.
-    ///
-    /// The target's own Paste command is pressed first (`ClipboardPasteCommand`):
-    /// it is addressed to the target by pid, AppKit dispatches it to the
-    /// target's current first responder, and it lands whether or not the target
-    /// has finished taking keyboard focus back from the panel. The addressed
-    /// keystroke is the fallback for an app whose menu bar exposes no enabled
-    /// Cmd+V item, and the two routes are never both taken, so one click never
+    /// Hands one payload to the target by exactly one route, the route Direct
+    /// Dictation's "Insert into the app" uses: `ClipboardPasteCommand.deliver`
+    /// presses the target's own Paste command (addressed to the target by pid,
+    /// dispatched by AppKit to the target's current first responder) and falls
+    /// back to a Cmd+V posted to the target's pid. The target application is
+    /// never activated, so a paste does not order the target's other windows
+    /// forward, and the two routes are never both taken, so one click never
     /// pastes twice.
     ///
     /// `completion` runs on the main thread after the attempt, and once, so a
@@ -934,9 +889,9 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
                               completion: @escaping () -> Void) {
         guard pasteGeneration == generation, !target.isTerminated else { return }
         let pid = target.processIdentifier
-        ClipboardPasteCommand.press(pid: pid) { [weak self] outcome in
+        Task { @MainActor [weak self] in
+            _ = await ClipboardPasteCommand.deliver(to: pid)
             guard let self, self.pasteGeneration == generation, !target.isTerminated else { return }
-            if outcome != .pressed { self.postPasteShortcut(to: pid) }
             completion()
         }
     }
@@ -1014,7 +969,6 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
             guard setPasteboard(batch) else { NSSound.beep(); return }
             guard let target, !target.isTerminated else { return }
             guard AXIsProcessTrusted() else { Permissions.shared.requestAccessibility(); return }
-            activatePasteTarget(target)
             pasteToTarget(target, generation: generation) { [weak self] in
                 self?.deliverPaste(to: target, generation: generation) {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
@@ -1038,7 +992,6 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
             Permissions.shared.requestAccessibility()
             return
         }
-        activatePasteTarget(target)
         pasteToTarget(target, generation: generation) { [weak self] in
             guard let self, self.pasteGeneration == generation else { return }
             self.pasteStep(list, index: 0, target: target, generation: generation, pathsOnly: pathsOnly)

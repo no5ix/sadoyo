@@ -427,17 +427,13 @@ final class TalkifyTextInsertionService {
   /// Uses SADOYO's addressed Paste command first, so delivery is never routed
   /// by whichever window happens to hold keyboard focus. The pid-targeted
   /// keystroke is the fallback for apps without an accessible Paste menu.
+  ///
+  /// The route is the shared one the clipboard history panel uses
+  /// (`ClipboardPasteCommand.deliver`), so a dictation insert and a clipboard
+  /// history paste reach an application the same way: no target application is
+  /// activated, and no window of it is raised.
   private static func postPasteShortcut(_ processIdentifier: pid_t) async -> Bool {
-    await withCheckedContinuation { continuation in
-      ClipboardPasteCommand.press(pid: processIdentifier) { outcome in
-        switch outcome {
-        case .pressed:
-          continuation.resume(returning: true)
-        case .pressRefused, .unavailable:
-          continuation.resume(returning: postShortcut(virtualKey: 9, to: processIdentifier))
-        }
-      }
-    }
+    await ClipboardPasteCommand.deliver(to: processIdentifier)
   }
 
   private static func postShortcut(virtualKey: CGKeyCode, to processIdentifier: pid_t) -> Bool {

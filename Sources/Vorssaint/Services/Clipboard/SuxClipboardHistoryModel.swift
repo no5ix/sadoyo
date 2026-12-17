@@ -289,10 +289,10 @@ enum SuxClipboardHistoryPastePlan {
 /// timing it encodes can be read and tested without a window, a target
 /// application, or Accessibility.
 enum SuxClipboardPasteHandoff {
-    /// Beat given to the target's activation after it can take the paste, before
-    /// the paste is delivered. Shorter than the focus handoff this replaced: an
-    /// addressed delivery does not wait on the target's focus handling, only on
-    /// the activation and on the panel's own close.
+    /// Beat given to the panel's own close after the paste may go, before it is
+    /// delivered. Shorter than the focus handoff this replaced: an addressed
+    /// delivery does not wait on the target's focus handling, and the target is
+    /// never activated, so the only thing left to settle is the panel's exit.
     static let settleDelay: TimeInterval = 0.12
     /// How often a waiting handoff is re-checked.
     static let pollInterval: TimeInterval = 0.05
