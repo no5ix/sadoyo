@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// service stays free of that graph. Created on first use on the main thread.
     private var vvMenuBar: VVMenuBarController?
     private var openClipMenuBar: OpenClipMenuBarController?
+    private var tailRemoteMenuBar: TailRemoteMenuBarController?
 
     // MARK: - Lifecycle
 
@@ -1775,6 +1776,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             }
         }
 
+        // TailRemote: when the feature is on, nest its dropdown here. The
+        // controller rebuilds the submenu on open: a live status line, a
+        // direct route to the TailRemote settings page, and the app's own
+        // hub window, the same routing shape as the OpenClip submenu.
+        if AppFeature.tailRemote.isAvailable, UserDefaults.standard.bool(forKey: DefaultsKey.tailRemoteEnabled) {
+            let tailRemoteTitle = FeatureStrings.tailRemote(L10n.shared.language).title
+            MainActor.assumeIsolated {
+                if tailRemoteMenuBar == nil { tailRemoteMenuBar = TailRemoteMenuBarController(service: TailRemoteService.shared, app: self) }
+                let item = NSMenuItem(title: tailRemoteTitle, action: nil, keyEquivalent: "")
+                item.submenu = tailRemoteMenuBar?.makeSubmenu(title: tailRemoteTitle)
+                menu.addItem(item)
+            }
+        }
+
         if menu.items.isEmpty == false {
             menu.addItem(.separator())
         }
@@ -1833,6 +1848,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// Runs the closure an OpenClip dropdown item carries, same path as VV.
     @objc func openClipMenuAction(_ sender: NSMenuItem) {
         (sender.representedObject as? OpenClipMenuAction)?.run()
+    }
+
+    /// Runs the closure a TailRemote dropdown item carries, same path as
+    /// OpenClip above.
+    @objc func tailRemoteMenuAction(_ sender: NSMenuItem) {
+        (sender.representedObject as? TailRemoteMenuAction)?.run()
     }
 
     @objc private func menuCleaningMode() {

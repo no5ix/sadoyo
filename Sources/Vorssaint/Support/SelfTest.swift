@@ -196,6 +196,27 @@ enum SelfTest {
             }
         }
 
+        // TailRemote's dropdown routes "Open TailRemote Settings" through the
+        // app delegate's tailRemoteMenuAction with a carried closure, the same
+        // wiring as OpenClip's items. A dead click here would leave the vendored
+        // host's configuration unreachable from the menu bar.
+        MainActor.assumeIsolated {
+            let trApp = AppDelegate()
+            let trText = FeatureStrings.tailRemote(L10n.shared.language)
+            let trController = TailRemoteMenuBarController(service: TailRemoteService.shared, app: trApp)
+            let trMenu = trController.makeSubmenu(title: trText.title)
+            trController.menuNeedsUpdate(trMenu)
+            let trSettings = trMenu.items.first { $0.title == trText.openSettings }
+            if trSettings == nil {
+                failures.append("TailRemote dropdown Open Settings item")
+            } else if trSettings?.target !== trApp
+                || trSettings?.action != #selector(AppDelegate.tailRemoteMenuAction(_:))
+                || !(trSettings?.representedObject is TailRemoteMenuAction)
+                || trSettings?.isEnabled != true {
+                failures.append("TailRemote dropdown Open Settings wiring")
+            }
+        }
+
         for warning in warnings {
             print("SELFTEST WARNING: \(warning)")
         }

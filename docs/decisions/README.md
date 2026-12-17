@@ -65,3 +65,4 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0030. One shared AI engine owns provider configuration
 - 0031. OpenClip runs the vendored selection-action engine inside Sadoyo
 - 0032. AI and VV identity secrets live in plain files, not the Keychain
+- 0033. TailRemote runs the vendored Tailscale remote-desktop host inside Sadoyo

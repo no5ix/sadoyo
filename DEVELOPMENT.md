@@ -2,7 +2,7 @@
 
 ## Environment
 
-The project is a native macOS Swift application. See [CONTRIBUTING.md](CONTRIBUTING.md) for the supported macOS/Xcode Command Line Tools requirements and the recommended onboarding path.
+The project is a native macOS Swift application. See [CONTRIBUTING.md](CONTRIBUTING.md) for the supported macOS/Xcode Command Line Tools requirements and the recommended onboarding path. The optional TailRemote feature module (`ThirdParty/TailRemote`) additionally needs `cmake` (`brew install cmake`): `build.sh` runs the vendored upstream script that downloads and SHA-256-verifies Mbed TLS 3.6.4 and builds its minimal static libraries into the ignored `tailrtc/.deps` cache (first build only).
 
 ## Authoritative build system
 

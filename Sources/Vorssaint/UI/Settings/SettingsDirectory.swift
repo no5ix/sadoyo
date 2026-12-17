@@ -398,6 +398,10 @@ enum SettingsDirectory {
                                       title: FeatureStrings.openClip(language).title,
                                       icon: AppFeature.openClip.symbolName,
                                       keywords: ["openclip", "clipboard", "selection", "popup", "paste", "copy", "actions", "hotkey", "search", "transform", "extensions", "ai"]),
+                SettingsDirectoryItem(page: .tailRemote,
+                                      title: FeatureStrings.tailRemote(language).title,
+                                      icon: AppFeature.tailRemote.symbolName,
+                                      keywords: ["tailremote", "tailscale", "remote desktop", "remote viewer", "browser viewer", "web viewer", "share screen", "tailnet", "peer"]),
             ]),
             (categories.utilities, [
                 SettingsDirectoryItem(page: .talkify,

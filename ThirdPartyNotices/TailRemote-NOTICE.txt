@@ -1,0 +1,77 @@
+TailRemote third-party notice
+========================
+
+The TailRemote feature runs the macOS client of the open-source project
+TailRemote, imported from https://github.com/LewisOrton/tailremote (commit /tmp/docs1.mjs,
+the tip of main at import time), a remote-desktop host that serves the Mac's screen to
+browsers over Tailscale, the LAN, and share links.
+
+What is vendored, under ThirdParty/TailRemote (mirroring the upstream
+repository layout so upstream's relative-path C wrappers keep compiling):
+
+  - ThirdParty/TailRemote/macos/Sources/TailRemote
+        (TailRemote's Swift app target: the HTTP/WebSocket host, the media
+         engine, the Tailscale access layer, platform input/display/power/
+         transfer, peer discovery, wake-on-LAN, the AppKit hub UI, its own
+         15-language string catalog, and its self-contained updater types)
+  - ThirdParty/TailRemote/macos/Sources/CTailRTC
+        (TailRemote's C media transport: WebRTC-style ICE/DTLS/SRTP/SCTP,
+         RTP/RTCP, SDP, BWE, video and audio, thin wrappers that #include
+         the tailrtc implementations)
+  - ThirdParty/TailRemote/macos/Sources/VirtualDisplay
+        (TVVirtualMonitor: a small Objective-C helper around CoreGraphics'
+         private CGVirtualDisplay classes)
+  - ThirdParty/TailRemote/tailrtc
+        (the tailrtc C sources, public header, Mbed TLS config, Apple
+         AudioToolbox alternatives, and the build_mbedtls_min.sh script
+         Sadoyo's build.sh runs)
+  - ThirdParty/TailRemote/shared/transfer_pacer.h
+        (shared C header included by the CTailRTC header)
+  - ThirdParty/TailRemote/Bridge
+        (Sadoyo-authored composition root, TailRemoteEmbeddedEngine)
+  - Resources/TailRemoteWeb
+        (TailRemote's web/ viewer: HTML, JS, CSS, icons, and web i18n,
+         bundled as Contents/Resources/TailRemoteWeb)
+
+What is NOT imported: the app entry point (App.swift: @main, NSApplication
+delegate, status bar item, login-item registration), the CLI (CLI.swift),
+the UI-test harness (UITestHarness.swift), RTCAudioDeviceSupport (used only
+by upstream's WebRTC test target; the tailrtc audio path uses AudioToolbox),
+linux/, windows/, tests/, docs/, .github/, the web asset minifier, the
+MiniQr/TailOpus implementations (Windows/Linux only), Info.plist, packaging,
+icons, and the signing/release scripts. Sadoyo owns the process, the menu
+bar, the app identity, the permission flow, launch-at-login, and updates;
+the host reaches them through Sadoyo's own TailRemoteService
+(Sources/Vorssaint/Services/TailRemote/TailRemoteService.swift) and the
+vendored-side bridge TailRemoteEmbeddedEngine
+(ThirdParty/TailRemote/Bridge/TailRemoteEmbeddedEngine.swift), which
+replaces the excluded app delegate and boots the same host runtime inside
+Sadoyo. The vendored sources are otherwise verbatim.
+
+Modules are compiled by build.sh: build_tailremote_modules builds the
+minimal Mbed TLS (downloaded and SHA-256-verified by upstream's own script
+into the ignored ThirdParty/TailRemote/tailrtc/.deps cache), compiles the
+C sources into libtailrtc.a and libvirtualdisplay.a, and compiles the Swift
+host plus the Bridge as the TailRemote static module (Swift 5 mode,
+-DTAILREMOTE_RELEASE_APP), linked into the Vorssaint executable and the
+test binary.
+
+License
+-------
+
+TailRemote is distributed under the GNU Affero General Public License,
+Version 3. The full license text is in TailRemote-AGPL-3.0-LICENSE (next
+to this notice). This repository is GPL-3.0-or-later; vendoring AGPL-3.0
+code means any build that contains this feature, and that is conveyed to
+others, must be licensed as a whole under AGPL-3.0 with corresponding
+source offered, per the AGPL-3.0 terms. Private, unconveyed use (running
+your own build on your own machines) carries no distribution obligations.
+
+Mbed TLS (https://github.com/Mbed-TLS/mbedtls, Apache-2.0 OR GPL-2.0-or-
+later) is NOT vendored: build.sh downloads release 3.6.4 from upstream's
+official archive, verifies its pinned SHA-256, and links the resulting
+static libraries. Mbed TLS links against Security/CoreFoundation.
+
+Tailscale is not vendored, linked, or downloaded: the feature shells out to
+the user's own Tailscale app/CLI when present, and the direct-LAN path
+works without it.

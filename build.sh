@@ -314,6 +314,73 @@ build_openclip_modules() {
         $(find ThirdParty/OpenClip/OpenClip -name '*.swift') ThirdParty/OpenClip/Bridge/*.swift
 }
 
+# The TailRemote feature vendors the TailRemote Mac client
+# (github.com/LewisOrton/tailremote): the Swift host app, the pure-C TailRTC
+# media stack, and the private-API virtual-display helper under
+# ThirdParty/TailRemote, compiled as static modules and linked into the app
+# and the test binary, mirroring the VV/Sill and OpenClip pattern. The web
+# viewer ships from Resources/TailRemoteWeb. The app entry, CLI, login item,
+# and updater checks are excluded; ThirdParty/TailRemote/Bridge is Sadoyo's
+# composition root. See ThirdPartyNotices/TailRemote-NOTICE.txt and
+# docs/decisions/0032 for the scope. Upstream is GPL-3.0-or-later; sources are
+# kept verbatim except the documented exclusions.
+TR_OUT="build/tailremote"
+TR_MBEDTLS_PREFIX="$PWD/ThirdParty/TailRemote/tailrtc/.deps/mbedtls-min"
+TR_LIB_FLAGS=(-I "$TR_OUT" -I "$TR_OUT/include" -L "$TR_OUT" -lTailRemote -ltailrtc -lvirtualdisplay
+    "$TR_MBEDTLS_PREFIX/lib/libmbedtls_srv.a"
+    "$TR_MBEDTLS_PREFIX/lib/libmbedx509.a"
+    "$TR_MBEDTLS_PREFIX/lib/libmbedcrypto.a"
+    -framework Security)
+
+build_tailremote_modules() {
+    mkdir -p "$TR_OUT/obj" "$TR_OUT/include/CTailRTC" "$TR_OUT/include/VirtualDisplay"
+    # Mbed TLS 3.6.4 (DTLS/SRTP crypto for tailrtc) via upstream's own script:
+    # it downloads the release tarball, verifies its SHA-256, and builds the
+    # minimal + DTLS-server-only static libraries under tailrtc/.deps (cached).
+    if [[ ! -f "$TR_MBEDTLS_PREFIX/lib/libmbedtls_srv.a" ]]; then
+        if ! command -v cmake >/dev/null 2>&1; then
+            echo "▸ TailRemote needs cmake to build Mbed TLS (brew install cmake)." >&2
+            exit 1
+        fi
+        echo "▸ Building minimal Mbed TLS for TailRemote (first build only)…"
+        TAILRTC_MBEDTLS_PREFIX="$TR_MBEDTLS_PREFIX" ThirdParty/TailRemote/tailrtc/scripts/build_mbedtls_min.sh
+    fi
+    echo "▸ Compiling TailRemote C modules (tailrtc, VirtualDisplay)…"
+    # The vendored CTailRTC .c files are upstream wrappers that #include the
+    # tailrtc/src implementations through relative paths, mirroring the
+    # upstream repository layout under ThirdParty/TailRemote.
+    for c in ThirdParty/TailRemote/macos/Sources/CTailRTC/*.c; do
+        clang -c -O2 -target "$TARGET" -isysroot "$SDK" -Wno-shorten-64-to-32 \
+            -DTAILRTC_DTLS_SERVER_ONLY=1 \
+            -I ThirdParty/TailRemote/macos/Sources/CTailRTC/include \
+            -I ThirdParty/TailRemote/tailrtc/include \
+            -I ThirdParty/TailRemote/tailrtc/src \
+            -I "$TR_MBEDTLS_PREFIX/include" \
+            -o "$TR_OUT/obj/$(basename "${c%.c}").o" "$c"
+    done
+    clang -c -O2 -target "$TARGET" -isysroot "$SDK" -fobjc-arc \
+        -I ThirdParty/TailRemote/macos/Sources/VirtualDisplay/include \
+        -o "$TR_OUT/obj/TVVirtualMonitor.o" ThirdParty/TailRemote/macos/Sources/VirtualDisplay/TVVirtualMonitor.m
+    ar rcs "$TR_OUT/libtailrtc.a" "$TR_OUT"/obj/rtc_*.o
+    ar rcs "$TR_OUT/libvirtualdisplay.a" "$TR_OUT/obj/TVVirtualMonitor.o"
+    # The vendored CTailRTC header is a relative-path wrapper; the module map
+    # needs one that resolves from the build directory (repo root = 4 levels up).
+    printf '#include "../../../../ThirdParty/TailRemote/tailrtc/include/tailrtc.h"\n#include "../../../../ThirdParty/TailRemote/shared/transfer_pacer.h"\n' > "$TR_OUT/include/CTailRTC/tailrtc.h"
+    cp ThirdParty/TailRemote/macos/Sources/VirtualDisplay/include/TVVirtualMonitor.h "$TR_OUT/include/VirtualDisplay/TVVirtualMonitor.h"
+    printf 'module CTailRTC {\n    header "tailrtc.h"\n    export *\n}\n' > "$TR_OUT/include/CTailRTC/module.modulemap"
+    printf 'module VirtualDisplay {\n    header "TVVirtualMonitor.h"\n    export *\n}\n' > "$TR_OUT/include/VirtualDisplay/module.modulemap"
+    # Swift 5 language mode: the vendored host is upstream SwiftPM code
+    # (tools 5.10); -O serializes macro expansions like the other vendored modules.
+    echo "▸ Compiling TailRemote module (vendored host + Sadoyo Bridge)…"
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 5 -module-name TailRemote -DTAILREMOTE_RELEASE_APP \
+        -I "$TR_OUT/include" \
+        -emit-library -static -emit-module -emit-module-path "$TR_OUT/TailRemote.swiftmodule" \
+        -o "$TR_OUT/libTailRemote.a" \
+        $(find ThirdParty/TailRemote/macos/Sources/TailRemote -name '*.swift') \
+        ThirdParty/TailRemote/Bridge/*.swift
+}
+
 # The defaults migrations under test need a real UserDefaults suite, and every
 # suite leaves an empty plist in ~/Library/Preferences. The tests already clear
 # the domains, but cfprefsd writes the emptied file back out around the time the
@@ -373,6 +440,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/VV/VVService.swift
         Sources/Vorssaint/Core/OpenClipStrings.swift
         Sources/Vorssaint/Services/OpenClip/OpenClipService.swift
+        Sources/Vorssaint/Core/TailRemoteStrings.swift
+        Sources/Vorssaint/Services/TailRemote/TailRemoteService.swift
         Sources/Vorssaint/Core/NotchStrings.swift
         Sources/Vorssaint/Core/NotchTourStrings.swift
         Sources/Vorssaint/Core/NotchEditorStrings.swift
@@ -769,11 +838,12 @@ if (( TEST )); then
     write_swift_output_file_map "$TEST_OUTPUT_FILE_MAP" "$TEST_OBJECT_DIR" "${TEST_SOURCES[@]}"
     build_vv_modules
     build_openclip_modules
+    build_tailremote_modules
     echo "▸ Building & running tests against $(basename "$SDK")…"
     swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
         -module-name VorssaintTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
+        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
     test_status=0
     ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
     if (( ${#TEST_ARGS} == 0 )); then
@@ -801,6 +871,8 @@ build_vv_modules
 # The release clean above wipes build/, so the OpenClip modules are built after it
 # (same ordering rule as build/vv).
 build_openclip_modules
+# TailRemote’s C + Swift modules follow the same ordering rule.
+build_tailremote_modules
 APP_OBJECT_DIR="build/objects/$EXECUTABLE"
 mkdir -p build "$APP_OBJECT_DIR"
 APP_OUTPUT_FILE_MAP="$APP_OBJECT_DIR/output-file-map.json"
@@ -812,7 +884,7 @@ write_swift_output_file_map "$APP_OUTPUT_FILE_MAP" "$APP_OBJECT_DIR" "${APP_SOUR
 swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
     -output-file-map "$APP_OUTPUT_FILE_MAP" \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
-    "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" \
+    "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" \
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
 
@@ -957,6 +1029,12 @@ fi
 if ! cmp -s Resources/Gifs/highlights-notch.gif "$STAGE/Contents/Resources/Gifs/highlights-notch.gif"; then
     echo "Dynamic Island tour GIF is missing or differs from the bundled copy" >&2
     exit 1
+fi
+# TailRemote web viewer (vendored from github.com/LewisOrton/tailremote web/):
+# the host serves it from Contents/Resources/TailRemoteWeb.
+if [[ -d Resources/TailRemoteWeb ]]; then
+    mkdir -p "$STAGE/Contents/Resources/TailRemoteWeb"
+    cp -R Resources/TailRemoteWeb/* "$STAGE/Contents/Resources/TailRemoteWeb/"
 fi
 if [[ -d Resources/Images ]]; then
     mkdir -p "$STAGE/Contents/Resources/Images"
