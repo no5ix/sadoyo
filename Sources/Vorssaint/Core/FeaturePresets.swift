@@ -97,7 +97,10 @@ extension AppFeature {
              .dockPreview, .dockClick, .shelf:
             return .mouse
         // Registered Carbon hotkeys and posted keystrokes: no event tap runs.
-        case .keyboardDebounce, .finderCutPaste, .finderRename, .quitWindowProtection, .musicBlock, .vimKeyboard:
+        case .keyboardDebounce, .finderCutPaste, .finderRename, .quitWindowProtection, .musicBlock, .vimKeyboard,
+             // QDuo's popup registers Carbon hotkeys and reads selections through
+             // Accessibility and NSEvent monitors; upstream installed no event tap.
+             .qduo:
             return .keyboard
         // The switcher's tap also takes clicks and scrolls, and the Super key
         // stamps its modifiers on mouse presses from a second tap.

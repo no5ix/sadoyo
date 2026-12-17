@@ -412,6 +412,10 @@ final class FeatureRuntime: ObservableObject {
         // coordinator; FeatureRuntime runs its bindings on the main thread, so
         // assuming isolation here is safe (unlike a background caller).
         .vv: { MainActor.assumeIsolated { VVService.shared.syncWithPreferences() } },
+        // QDuoService drives the vendored QDuo popup (ThirdParty/QDuo). Its
+        // state is main-actor, like QDuo's own stores, and FeatureRuntime runs
+        // bindings on the main thread.
+        .qduo: { MainActor.assumeIsolated { QDuoService.shared.syncWithPreferences() } },
         .monitorCPU: { FeatureRuntime.syncMonitor() },
         .monitorGPU: { FeatureRuntime.syncMonitor() },
         .monitorMemory: { FeatureRuntime.syncMonitor() },

@@ -27,6 +27,18 @@ upstream naming; only the installed identity is Sadoyo's. See
   host's and the app can reach the host's `package`-scoped API. The sources are
   kept verbatim; see `docs/decisions/0029-vv-vendored-sill-macos-host.md` and
   `ThirdPartyNotices/Sill-NOTICE.txt`.
+- `ThirdParty/QDuo` vendors the QDuo text-selection popup (its popup engine,
+  selection reading, actions, ring windows, OCR, history, read-aloud, settings pages,
+  stores, JSON config file and the AIModelKit LLM package) for the QDuo feature.
+  `build.sh` compiles it as one static module (`QDuoKit`, package name
+  `sadoyo-qduo`) linked into the app and the test binary, so the flat
+  `Vorssaint` namespace never merges with QDuo's 45 colliding type names and
+  the vendored files stay verbatim. The seam is
+  `ThirdParty/QDuo/QDuoKit/Sadoyo/QDuoFeature.swift`; Sadoyo's words around the
+  pages are in `Core/QDuoStrings.swift`, the popup's own words in the two tables
+  under `Resources/QDuoL10n`. See
+  `docs/decisions/0031-qduo-text-selection-popup.md` and
+  `ThirdPartyNotices/QDuo-NOTICE.txt`.
 - `NowPlayingAdapter` contains the separately compiled Now Playing adapter loaded by the app.
 - `FanControlHelper` contains the privileged/helper-side fan-control executable.
 - `Resources` contains app resources, metadata, signing entitlements, and bundled assets.
@@ -46,6 +58,7 @@ The principal source folders are:
 | `Sources/Vorssaint/Support` | Diagnostics and supporting infrastructure; inspect the concrete subtree before assigning ownership |
 | `Sources/HIDEventSystem`, `Sources/VMStatisticsCompat` | System-library compatibility/module boundaries used by the Swift target |
 | `ThirdParty/VV` | Vendored Sill macOS host (screen capture, encode, network doors, input injection, virtual display), compiled as separate `-package-name` modules for the VV feature; owned in-app by `Services/VV/VVService` |
+| `ThirdParty/QDuo` | Vendored QDuo text-selection popup (selection reading, actions, ring windows, OCR, history, TTS, model pages, JSON config), compiled as the `QDuoKit` static module for the QDuo feature; owned in-app by `Services/QDuo/QDuoService` |
 
 Feature-specific code may span Core, Services, UI, App, and Tests. A directory name alone does not establish ownership. Trace call sites and lifecycle wiring before changing a subsystem.
 
@@ -99,6 +112,11 @@ Permissions are tied to bundle identity and signing state. Release and Developer
 
 ### VV remote-control host
 VV runs the vendored Sill macOS host (screen capture, HEVC encode, network doors, input injection, virtual display) inside Sadoyo so the Sill iOS client can pair and drive this Mac. `VVService` (`Services/VV`) is the single owner: it builds the host's `StreamCoordinator` the way Sill's own app does and starts/stops it, and it is bound in `FeatureRuntime.bindings[.vv]` to `syncWithPreferences()`, the one-binding-per-feature rule, so `syncAtLaunch()` starts the server on launch when the `.vv` feature is installed and its `vvEnabled` switch is on, and nothing about the host runs before the feature is installed. The host is a `.tools` hub feature, opt-in, and needs Screen Recording, Accessibility, Microphone, and local-network/Bonjour advertising (`_sill._tcp`). The vendored modules stay a separate namespace compiled under a shared `-package-name`; do not move their files into `Sources/Vorssaint`. See [0029](docs/decisions/0029-vv-vendored-sill-macos-host.md).
+
+### QDuo text-selection popup
+QDuo runs the vendored QDuo popup inside Sadoyo: selecting text in another app opens QDuo's ring of actions at the cursor, and the result can be copied, written back, spoken, previewed, kept in history. `QDuoService` (`Services/QDuo`) is the single owner: it calls the module seam (`QDuoFeature.start/stop`), which builds QDuo's own `AppState` and starts the input monitors, the popup hotkey and the screenshot-OCR hotkey, exactly as QDuo's app delegate did in its own process. It is bound in `FeatureRuntime.bindings[.qduo]` to `syncWithPreferences()`, the one-binding-per-feature rule, so `syncAtLaunch()` starts it on launch when the feature is installed and `qduoEnabled` is on, and nothing of QDuo is instantiated before the feature is installed. The feature is a `.tools` hub feature and is opt-in, and needs Accessibility (reading the selection) and, when OCR is on, Screen Recording.
+
+State ownership stays on the vendored side: the popup's settings are QDuo's config file (`~/.config/<slug>/config.json`) reached through the vendored `ConfigStore`, and its history is QDuo's SQLite file. Sadoyo stores exactly one key for the feature, `DefaultsKey.qduoEnabled`, and never mirrors the popup's knobs into `Defaults`. The configuration UI is QDuo's own pages, shown as a tab row by `QDuoConfigurationView` inside Sadoyo's settings detail (`SettingsPage.qduo`), and Sadoyo's language selects which of QDuo's two tables the pages read; the vendored class swizzle of `Bundle.main` was removed, because rewriting the shared bundle to move one page's words is not acceptable inside Sadoyo. QDuo keeps its own AI stack (its models page, keychain service and `AIModelKit`), which is the scoped exception to ADR 0030 recorded in ADR 0031; Sadoyo's own AI features stay on `AIEngine.shared`.
 
 ### System and hardware integrations
 Services wrap macOS APIs, IOKit/CoreAudio/Accessibility/Apple Events and other low-level interfaces as needed. Keep unsafe or privileged operations behind the existing service/helper boundaries. Include model and environment evidence for sensor/hardware changes.

@@ -146,6 +146,7 @@ struct MetricsTests {
             }),
             ("switcher-model", { SwitcherModelFeatureTests.run(suite) }),
             ("agents", { NotchAgentTests.run(suite) }),
+            ("qduo", { QDuoFeatureTests.run(suite) }),
             ("features", {
                 FeatureCatalogTests.run(suite)
                 SysdataClearTests.run(suite)
@@ -159,6 +160,7 @@ struct MetricsTests {
                 QuitAppsRuntimeTests.run(suite)
                 PortManagerRefreshTests.run(suite)
                 VVFeatureTests.run(suite)
+                QDuoFeatureTests.run(suite)
             }),
             ("settings", {
                 SettingsFeatureTests.run(suite)

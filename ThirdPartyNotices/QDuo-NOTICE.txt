@@ -1,0 +1,95 @@
+QDuo third-party notice
+======================
+
+The QDuo feature runs the popup, the pages, the stores and the configuration
+file of the open-source project QDuo, imported from
+https://github.com/XueshiQiao/qduo at commit
+31607aebcc36be8df9381dcfa0000bb5d8ed464c (2026-12-11).
+
+QDuo is GPL-3.0-or-later; so is Sadoyo. The license text is in
+ThirdPartyNotices/QDuo-GPL-3.0-LICENSE. QDuo's own files are kept verbatim at
+their upstream paths under ThirdParty/QDuo/QDuoKit (Core, PopBar, Speech, UI,
+App/AppRelaunch.swift), so the upstream comments, doc strings and history notes
+stay where they were written. The modifications Sadoyo needed are listed below
+and described in docs/decisions/0031-qduo-text-selection-popup.md.
+
+What is vendored (ThirdParty/QDuo/QDuoKit, about 150 Swift files):
+
+  - Core/            Config (JSONValue, ConfigStore, ConfigSchema, ConfigSeed),
+                     History (SQLite/FTS5), LLM, Speech (TTS engines), Backup,
+                     AgentSetup, Brand, FileLog, Preferences
+  - PopBar/          the popup: trigger, selection reading, actions, capture,
+                     OCR, window and ring rendering, history recorder
+  - Speech/          read-aloud playback, readers, streaming PCM, cache
+  - UI/              AppState, SettingsPage, AppChrome (the L() lookup), the
+                     pages (General, Advanced, Actions, OCR, History, Models,
+                     Speech, AI setup), pickers
+  - App/AppRelaunch.swift   (the backup import's restart path uses it)
+  - Sadoyo/          Sadoyo's own files inside the module (the seam and the
+                     shims named below)
+
+AIModelKit, QDuo's LLM wire package, is vendored from
+https://github.com/XueshiQiao/AIModelKit (GPL-3.0-or-later, text in
+ThirdPartyNotices/AIModelKit-GPL-3.0-LICENSE) as ThirdParty/QDuo/AIModelKit,
+compiled into the same module.
+
+What is NOT imported:
+
+  - App/main.swift, App/AppDelegate.swift, App/MenuBarController.swift,
+    App/AgentIPCServer.swift: Sadoyo owns the process, its lifecycle and its
+    menu bar, so the popup is started by QDuoService (Sources/Vorssaint/
+    Services/QDuo/QDuoService.swift) instead.
+  - App/UpdateController.swift and Sparkle: Sadoyo owns updates.
+  - Core/Analytics.swift and Aptabase: Sadoyo has its own metrics and its own
+    opt-out. No QDuo event is sent anywhere, and the telemetry project key of
+    the upstream app is not in this repository.
+  - MoreAppsKit and UI/Pages/AboutPage.swift, UI/MainWindowController.swift:
+    the author's cross-app promotion page and QDuo's own settings window.
+  - UI/Onboarding/: Sadoyo owns first-run guidance.
+  - Assets.xcassets (Lobe Icons provider marks, the app icon, the menu bar
+    icon, the popup preview backdrop): Sadoyo's bundle carries no QDuo catalog,
+    and UI/ProviderLabel.swift answers with an SF Symbol when a mark is absent.
+  - Resources/Translate.shortcut, signed for QDuo's own identity: the
+    system-translation action keeps the Translation framework route (macOS 15+)
+    and reports the Shortcut route as unavailable.
+  - skill/, marketing/, design/, screenshots/, scripts/: not code paths.
+
+Modifications Sadoyo made to the vendored sources:
+
+  - The four package imports (AIModelKit, MoreAppsKit, Sparkle, Aptabase) and
+    the cmark/MarkdownUI imports are removed; the module builds with
+    ThirdParty/QDuo/QDuoKit/Sadoyo/SadoyoQDuoShims.swift standing in for the
+    three services Sadoyo does not run.
+  - PopBar/Window/PopBarContentView.swift: the MarkdownUI view became
+    QDuoMarkdownView (Sadoyo/QDuoMarkdown.swift); the MarkdownUI theme
+    extension and image provider were removed with it.
+  - PopBar/Window/ResultExport.swift (cmark) was replaced by
+    Sadoyo/QDuoResultExport.swift, which produces the same plain and HTML pair
+    from QDuoMarkdown's block parser.
+  - Core/LocalizationOverride.swift (it rewrote the class of Bundle.main) was
+    replaced by Sadoyo/QDuoLocale.swift: the vendored words are read from the
+    two tables QDuo ships, in the language Sadoyo is showing.
+  - UI/AppChrome.swift: L(_:) reads QDuoLocale instead of NSLocalizedString.
+  - UI/Pages/GeneralPage.swift: the launch-at-login, app-language and
+    first-run-guide rows are removed; Sadoyo owns those three.
+  - UI/ProviderLabel.swift: falls back to an SF Symbol when a provider mark is
+    not in the bundle.
+  - Core/Brand.swift: `baseID` falls back to the bundle id (Sadoyo sets no
+    BrandBaseID), so the Developer variant keeps its own keychain service and
+    support directory; `slug` names the popup's own directory
+    (~/.config/sadoyo-qduo/, sadoyo-qduo-dev in the Developer variant) instead of
+    the generic ~/.config/app/ the last component of a bundle id would give.
+
+Build: QDuo's PopBar/Window/Donut/DonutShaders.metal is compiled into the app's
+default.metallib next to Talkify's shaders, because QDuo's DonutRenderer loads
+donutVertex/donutFragment from the default Metal library; without it the popup's
+liquid-ring style degrades to QDuo's flat skin (the source compiles with one
+upstream warning, unmodified).
+
+Resources: QDuo's two string tables are vendored as
+Resources/QDuoL10n/en.lproj/QDuo.strings and
+Resources/QDuoL10n/zh-Hans.lproj/QDuo.strings. Three keys were added by Sadoyo
+(qd.sadoyo.appSection.note, qd.sadoyo.needFeature, qd.sadoyo.needFeature.info).
+
+The module is built by build.sh (build_qduo_modules) as a static library
+(QDuoKit) that Sadoyo links, the way it links the vendored Sill host modules.

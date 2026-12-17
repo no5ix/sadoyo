@@ -226,6 +226,39 @@ VV_OUT="build/vv"
 VV_LIB_FLAGS=(-package-name "$VV_PACKAGE_NAME" -I "$VV_OUT" -L "$VV_OUT" \
     -lSillHostCore -lSillAudio -lStreamProtocol)
 
+
+# The QDuo feature vendors QDuo's popup, pages, stores and its LLM package
+# (ThirdParty/QDuo) as one static module, QDuoKit, that Sadoyo links the way it
+# links the VV host modules. One module keeps QDuo's names in their own
+# namespace: 45 of its type names collide with the app's single module. QDuo is
+# GPL-3.0, and so is the vendored AIModelKit; see ThirdPartyNotices/ and
+# docs/decisions/0031-qduo-text-selection-popup.md.
+QDUO_PACKAGE_NAME="sadoyo-qduo"
+QDUO_OUT="build/qduo"
+# QDuoKit's seam is public, so the app needs no package name of its own:
+# -package-name stays sadoyo-vv for the VV host modules, and QDuoKit is found
+# through -I/-L alone.
+QDUO_LIB_FLAGS=(-I "$QDUO_OUT" -L "$QDUO_OUT" -lQDuoKit)
+# QDuo's system-translation action uses Translation.framework, which is macOS
+# 15+. The module autolinks it, and Sadoyo runs on macOS 14, so the app must
+# link it weakly or dyld refuses to launch it; the SwiftUI overlay the framework
+# pulls in is weakened the same way, as upstream QDuo's project file did.
+QDUO_WEAK_FLAGS=(-Xlinker -weak_framework -Xlinker Translation \
+    -Xlinker -weak_framework -Xlinker _Translation_SwiftUI)
+
+# Compiles the vendored QDuo tree into $QDUO_OUT as a static archive plus the
+# module interface the app and the test binary import.
+build_qduo_modules() {
+    mkdir -p "$QDUO_OUT"
+    echo "▸ Compiling the vendored QDuo module (QDuoKit)…"
+    find ThirdParty/QDuo -name "*.swift" > "$QDUO_OUT/sources.txt"
+    swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -module-name QDuoKit -package-name "$QDUO_PACKAGE_NAME" \
+        -emit-library -static -emit-module -emit-module-path "$QDUO_OUT/QDuoKit.swiftmodule" \
+        -o "$QDUO_OUT/libQDuoKit.a" \
+        @"$QDUO_OUT/sources.txt"
+}
+
 # Compiles the vendored host into $VV_OUT as static archives plus the module
 # interfaces the app imports. Order matters: the host depends on the two
 # shared libraries, so those are built first and searched by -I/-L.
@@ -306,6 +339,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/AI/AIOnDeviceModel.swift
         Sources/Vorssaint/Services/AI/AIEngine.swift
         Sources/Vorssaint/Core/VVStrings.swift
+        Sources/Vorssaint/Core/QDuoStrings.swift
+        Sources/Vorssaint/Services/QDuo/QDuoService.swift
         Sources/Vorssaint/Services/VV/VVService.swift
         Sources/Vorssaint/Core/NotchStrings.swift
         Sources/Vorssaint/Core/NotchTourStrings.swift
@@ -702,11 +737,12 @@ if (( TEST )); then
     TEST_OUTPUT_FILE_MAP="$TEST_OBJECT_DIR/output-file-map.json"
     write_swift_output_file_map "$TEST_OUTPUT_FILE_MAP" "$TEST_OBJECT_DIR" "${TEST_SOURCES[@]}"
     build_vv_modules
+    build_qduo_modules
     echo "▸ Building & running tests against $(basename "$SDK")…"
     swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
         -module-name VorssaintTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
+        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${QDUO_LIB_FLAGS[@]}" "${QDUO_WEAK_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
     test_status=0
     ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
     if (( ${#TEST_ARGS} == 0 )); then
@@ -731,6 +767,9 @@ fi
 # everything under build/ except build/objects, so building them before it here
 # would delete build/vv and the app compile would not find SillHostCore.
 build_vv_modules
+# The release clean above wipes everything under build/ except build/objects, so
+# QDuoKit is built here for the same reason as the VV host modules.
+build_qduo_modules
 APP_OBJECT_DIR="build/objects/$EXECUTABLE"
 mkdir -p build "$APP_OBJECT_DIR"
 APP_OUTPUT_FILE_MAP="$APP_OBJECT_DIR/output-file-map.json"
@@ -743,13 +782,18 @@ swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysc
     -output-file-map "$APP_OUTPUT_FILE_MAP" \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
     "${VV_LIB_FLAGS[@]}" \
+    "${QDUO_LIB_FLAGS[@]}" "${QDUO_WEAK_FLAGS[@]}" \
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
 
-# Compile Talkify's selected SwiftUI stitchable shaders into the app's
-# default.metallib. SwiftUI ShaderLibrary resolves this resource from Bundle.main;
-# keeping it in Contents/Resources avoids runtime shader compilation on dictation.
-METAL_SOURCES=(Sources/Vorssaint/Services/Talkify/Shaders/*.metal)
+# Compile Talkify's selected SwiftUI stitchable shaders, and the vendored QDuo
+# popup's ring shader, into the app's default.metallib. SwiftUI ShaderLibrary
+# resolves this resource from Bundle.main; keeping it in Contents/Resources avoids
+# runtime shader compilation on dictation. QDuo's DonutRenderer loads
+# donutVertex/donutFragment from the same default library, so the liquid-ring popup
+# style needs this source compiled; without it QDuo degrades to its flat skin.
+METAL_SOURCES=(Sources/Vorssaint/Services/Talkify/Shaders/*.metal
+             ThirdParty/QDuo/QDuoKit/PopBar/Window/Donut/DonutShaders.metal)
 METAL_AIR=()
 for metal_source in "${METAL_SOURCES[@]}"; do
     air_file="build/$(basename "${metal_source%.metal}").air"
@@ -892,6 +936,16 @@ if [[ -d Resources/Images ]]; then
     mkdir -p "$STAGE/Contents/Resources/Images"
     cp Resources/Images/* "$STAGE/Contents/Resources/Images/"
 fi
+# QDuo's own words: the popup and its pages read these two tables (English and
+# Simplified Chinese, the two upstream QDuo shipped) through
+# ThirdParty/QDuo/QDuoKit/Sadoyo/QDuoLocale.swift, in the language Sadoyo is
+# showing. Sadoyo's own words around them are in every language
+# (Sources/Vorssaint/Core/QDuoStrings.swift).
+if [[ -d Resources/QDuoL10n ]]; then
+    mkdir -p "$STAGE/Contents/Resources/QDuoL10n"
+    cp -R Resources/QDuoL10n/* "$STAGE/Contents/Resources/QDuoL10n/"
+fi
+
 # Sysdata Clear string tables (upstream System Data Unpacked v0.3.7: en + tr).
 if [[ -d Resources/SysdataClear ]]; then
     mkdir -p "$STAGE/Contents/Resources/SysdataClear"

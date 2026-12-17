@@ -376,6 +376,15 @@ enum DefaultsKey {
     static let vvVirtualDesktopHz = "vvVirtualDesktopHz"
     static let vvVirtualDesktopApps = "vvVirtualDesktopApps"
     static let vvVirtualDesktopWait = "vvVirtualDesktopWait"
+
+    // QDuo: the text-selection popup vendored from QDuo (ThirdParty/QDuo).
+    // qduoEnabled is the feature's own switch, and the only Sadoyo key for it:
+    // the popup's settings live in QDuo's own config file, which the pages edit
+    // directly (docs/decisions/0031-qduo-text-selection-popup.md).
+    static let qduoEnabled = "qduoEnabled"
+    // Bookkeeping: the Accessibility prompt was already asked for from this
+    // feature's page, so re-enabling does not prompt a second time.
+    static let qduoAccessibilityPrompted = "qduoAccessibilityPrompted"
     static let panelUtilityCleaner = "panelUtilityCleaner"
     static let panelUtilityHomebrew = "panelUtilityHomebrew"
     static let homebrewGroupDependencies = "homebrewGroupDependencies"
@@ -1725,6 +1734,7 @@ enum Defaults {
         // VV host: the feature ships off (installedByDefault false) and its
         // switch starts the server. The rest mirror Sill.app's HostConfig.app
         // defaults, so a paired iOS client gets the same out-of-box behavior.
+        DefaultsKey.qduoEnabled: false,
         DefaultsKey.vvEnabled: false,
         DefaultsKey.vvRemoteAccess: false,
         DefaultsKey.vvRequirePairing: true,

@@ -6,8 +6,8 @@ You can review or change every grant in System Settings, under Privacy and Secur
 
 | Permission | Optional | Powers |
 |---|---|---|
-| Accessibility | Yes | Scroll direction, Window Layout, the app and window switcher, Dock Preview, Dock click to minimize, middle click, paste as plain text, the clipboard history panel's paste, Finder cut and paste, quit on close, radial menu key actions, optional notch notification mirroring and keyboard feedback |
-| Screen Recording | Yes | Window previews, screenshots, copy text from screen, magnified color picking and screen recordings |
+| Accessibility | Yes | Scroll direction, Window Layout, the app and window switcher, Dock Preview, Dock click to minimize, middle click, paste as plain text, the clipboard history panel's paste, Finder cut and paste, quit on close, radial menu key actions, optional notch notification mirroring and keyboard feedback, the QDuo text-selection popup reading the text you select |
+| Screen Recording | Yes | Window previews, screenshots, copy text from screen, magnified color picking, screen recordings, and the QDuo popup's screenshot-OCR box (when OCR is on) |
 | System Audio Recording | Yes | Volume mixer, optional live equalizer and system audio capture for recordings |
 | Microphone | Yes | Your voice in a screen recording, only when you turn it on |
 | Camera | Yes | The camera preview mirror, floating or inside the notch |

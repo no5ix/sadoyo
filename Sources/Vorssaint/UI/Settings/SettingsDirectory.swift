@@ -394,6 +394,10 @@ enum SettingsDirectory {
                                       title: FeatureStrings.vv(language).title,
                                       icon: "macbook.and.iphone",
                                       keywords: ["vv", "sill", "remote", "remote control", "control", "screen sharing", "ios", "iphone", "ipad", "pair", "pairing", "server", "vnc"]),
+                SettingsDirectoryItem(page: .qduo,
+                                      title: FeatureStrings.qduo(language).title,
+                                      icon: AppFeature.qduo.symbolName,
+                                      keywords: ["qduo", "selection", "select text", "popup", "translate", "polish", "llm", "ai", "speak", "read aloud", "ocr", "ring", "capsule", "write back"]),
             ]),
             (categories.utilities, [
                 SettingsDirectoryItem(page: .talkify,
