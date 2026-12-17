@@ -296,8 +296,12 @@ public final class TailRemoteEmbeddedEngine {
             object: win,
             queue: .main
         ) { _ in
+            // `setActivationPolicy` returns Bool: discarding it keeps this closure
+            // `() -> Void` so the non-generic `assumeIsolated` overload is selected.
+            // Returning the Bool would pick the `T: Sendable` overload and leave
+            // its result unused (#NoUsage).
             MainActor.assumeIsolated {
-                NSApp.setActivationPolicy(.accessory)
+                _ = NSApp.setActivationPolicy(.accessory)
             }
         }
         win.close()
