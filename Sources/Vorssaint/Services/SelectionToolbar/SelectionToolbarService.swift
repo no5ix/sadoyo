@@ -234,12 +234,12 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
             UserDefaults.standard.set(value, forKey: DefaultsKey.selectionToolbarLocalAIModel)
             AIEngine.shared.model = value
         }
-        // The key goes to the Keychain, never to UserDefaults. The engine's
-        // own migration only moves values already in UserDefaults; a key that
-        // lived solely in the legacy file reaches the Keychain here.
+        // The key goes to the engine's preferences-backed store, and the
+        // launch migration deletes the old Keychain item. A key that lived
+        // solely in the legacy file reaches the store here.
         if let value = value(for: "apiKey"), !value.isEmpty,
-           AIKeychain.secret(account: AIKeychain.customEndpointKeyAccount).isEmpty {
-            AIKeychain.setSecret(value, account: AIKeychain.customEndpointKeyAccount)
+           AIKeyStore.secret(account: AIKeyStore.customEndpointKeyAccount).isEmpty {
+            AIKeyStore.setSecret(value, account: AIKeyStore.customEndpointKeyAccount)
         }
     }
 

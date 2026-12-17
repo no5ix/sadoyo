@@ -63,3 +63,4 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0028. Dictation closes the island first and tidies itself on its completion
 - 0029. The app roster and uninstaller scan read the Spotlight index first
 - 0030. One shared AI engine owns provider configuration
+- 0031. AI and VV identity secrets live in plain files, not the Keychain

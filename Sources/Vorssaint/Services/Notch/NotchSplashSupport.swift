@@ -698,16 +698,15 @@ enum NotchSplashSupport {
     }
 
     /// The key a reading is sent with: the one written into the settings
-    /// (kept in the Keychain since the shared AI engine arrived), or the
-    /// machine's own key handed to the app in the environment. The settings
-    /// keep it and never show it; it goes only to the address the settings name.
+    /// (kept in plain preferences by `AIKeyStore`, docs/decisions/0031-ai-and-sill-secrets-in-plain-storage.md),
+    /// or the machine's own key handed to the app in the environment. The
+    /// settings keep it and never show it; it goes only to the address the
+    /// settings name.
     static func savedAPIKey(in defaults: UserDefaults = .standard,
                             environment: [String: String] = ProcessInfo.processInfo.environment) -> String {
-        // Keychain first: the app's own storage since the shared AI engine
-        // arrived. The injected store stays the read seam for the tests.
-        let keychain = trimmedKey(AIKeychain.secret(account: AIKeychain.splashAPIKeyAccount))
-        if !keychain.isEmpty { return keychain }
-        let written = trimmedKey(defaults.string(forKey: DefaultsKey.notchSplashAPIKey))
+        // The store reads the injected defaults, so the store *is* the
+        // settings key; the environment key stays the machine's own fallback.
+        let written = trimmedKey(AIKeyStore.secret(account: AIKeyStore.splashAPIKeyAccount, in: defaults))
         if !written.isEmpty { return written }
         return trimmedKey(environment[NotchSplashEndpoint.localAPIKeyEnvironment])
     }
@@ -722,8 +721,7 @@ enum NotchSplashSupport {
     /// machine's own key, handed over in the environment, stays where it was
     /// given and comes back when the field is cleared.
     static func hasWrittenAPIKey(in defaults: UserDefaults = .standard) -> Bool {
-        !trimmedKey(AIKeychain.secret(account: AIKeychain.splashAPIKeyAccount)).isEmpty
-            || !trimmedKey(defaults.string(forKey: DefaultsKey.notchSplashAPIKey)).isEmpty
+        !trimmedKey(AIKeyStore.secret(account: AIKeyStore.splashAPIKeyAccount, in: defaults)).isEmpty
     }
 
     private static func trimmedKey(_ value: String?) -> String {

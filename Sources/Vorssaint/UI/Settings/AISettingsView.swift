@@ -4,7 +4,7 @@
 import SwiftUI
 
 /// General's AI card: the one configuration surface of the shared engine.
-/// The provider, the endpoint, the Keychain-backed key and the web-site list
+/// The provider, the endpoint, the stored key and the web-site list
 /// are set here. The prompt library stays editable in the Clipboard pane,
 /// because the floating toolbar and the Ctrl+V replacement share it, and the
 /// toolbar's own quick-switch lives in the toolbar itself.
@@ -118,8 +118,8 @@ struct AISettingsView: View {
         SettingsRow(symbol: "key", title: text.apiKeyTitle,
                     caption: keyIsSet ? text.apiKeySet : text.apiKeyHint) {
             HStack(spacing: 6) {
-                // A typed key is written to the Keychain and the field is
-                // emptied: the field's job is to take a key in, not show one.
+                // A typed key is written to the engine's store and the field
+                // is emptied: the field's job is to take a key in, not show one.
                 SecureField("sk-…", text: $typedKey) { commitKey() }
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 150)
