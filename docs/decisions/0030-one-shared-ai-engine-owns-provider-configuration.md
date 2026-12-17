@@ -32,6 +32,12 @@ picker, and Prompt Shaping are clients of a shared engine.
   the Splash key; a one-time launch migration moves plaintext copies out of
   UserDefaults and deletes them. Nothing writes a secret to UserDefaults,
   tests, fixtures, logs, settings exports, or this document.
+  *Amended by docs/decisions/0032-ai-and-sill-secrets-in-plain-storage.md:
+  per-app Keychain access control made every rebuilt app ask for the login
+  keychain password. The keys now live in plain preferences (`AIKeyStore`),
+  and the launch migration runs the other way — in from the Keychain, once,
+  deleting the items — after which the app never reads the Keychain. They
+  stay out of tests, fixtures, logs, and settings exports.*
 - **General is the only configuration surface.** The toolbar's "Configure
   Local AI" NSAlert is gone. The provider quick-switch stays in the toolbar
   (the island of the design is a menu popup: Apple on-device, AI server,
@@ -68,14 +74,18 @@ after this. The shaping caption reads correctly for a server provider, and
 its privacy line states plainly that a remote provider receives the
 transcript. Costs: the toolbar now depends on the engine's availability
 wording, and the Keychain migration can prompt on first launch after the
-update. Tests cover the pure seams (`AIChatRequestBuilder`, the prompt and
-web-provider models); `AIEngine.shared` and live Keychain behavior are
-verified on the built app, not in the suite.
+update (as amended by 0032: the migration reads the Keychain once, so at
+most one prompt appears on the first launch after that change, and no
+later launch touches it). Tests cover the pure seams (`AIChatRequestBuilder`,
+the prompt and web-provider models, and the key store behind seams);
+`AIEngine.shared` and the real launch-time migration are verified on the
+built app, not in the suite.
 
 ## Related code
 
 - `Sources/Vorssaint/Services/AI/`: `AIEngine.swift`, `AIProviderModel.swift`,
-  `AIKeychain.swift`, `AIChatRequestBuilder.swift`, `AIOnDeviceModel.swift`.
+  `AIKeyStore.swift` (was `AIKeychain.swift` before 0032),
+  `AIChatRequestBuilder.swift`, `AIOnDeviceModel.swift`.
 - `Sources/Vorssaint/Services/SelectionToolbar/SelectionToolbarService.swift`:
   the provider menu, the gated dispatch, the engine-backed picker.
 - `Sources/Vorssaint/Services/Talkify/TalkifyPromptShapingClientAIEngine.swift`:

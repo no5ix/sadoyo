@@ -95,11 +95,13 @@ final class AIEngine: ObservableObject {
         }
     }
 
-    /// The endpoint's bearer token, Keychain-backed. Plaintext lived in
-    /// UserDefaults until this engine arrived.
+    /// The endpoint's bearer token. Kept in plain app preferences by
+    /// `AIKeyStore` (docs/decisions/0032-ai-and-sill-secrets-in-plain-storage.md):
+    /// these keys are not worth a Keychain password prompt on every rebuilt
+    /// launch. Never exported in a settings backup.
     var apiKey: String {
-        get { AIKeychain.secret(account: AIKeychain.customEndpointKeyAccount) }
-        set { AIKeychain.setSecret(newValue, account: AIKeychain.customEndpointKeyAccount) }
+        get { AIKeyStore.secret(account: AIKeyStore.customEndpointKeyAccount) }
+        set { AIKeyStore.setSecret(newValue, account: AIKeyStore.customEndpointKeyAccount) }
     }
 
     /// The system prompt every request carries, kept from the toolbar's
@@ -109,7 +111,6 @@ final class AIEngine: ObservableObject {
 
     private init() {
         let defaults = UserDefaults.standard
-        Self.migrateSecretsIfNeeded()
         Self.migrateProviderChoiceIfNeeded()
 
         enabled = defaults.object(forKey: DefaultsKey.aiEnabled) as? Bool ?? true
@@ -358,29 +359,13 @@ final class AIEngine: ObservableObject {
 
     // MARK: - Migrations
 
-    /// Moves the endpoint key and the Splash key from plain UserDefaults
-    /// into the Keychain once, deleting the plaintext copies. Runs on first
-    /// launch after the update; idempotent.
-    private static func migrateSecretsIfNeeded() {
-        let defaults = UserDefaults.standard
-        guard defaults.bool(forKey: DefaultsKey.aiSecretsMigrated) else { return }
-        // Already migrated once: ensure the plaintext copies stayed deleted.
-        defaults.removeObject(forKey: DefaultsKey.selectionToolbarLocalAIKey)
-        defaults.removeObject(forKey: DefaultsKey.notchSplashAPIKey)
-        defaults.set(true, forKey: DefaultsKey.aiSecretsMigrated)
-    }
-
-    /// First launch after the update: move both plaintext keys, then mark.
+    /// First launch after the update: move both keys from their old Keychain
+    /// items into plain preferences, delete the Keychain items, and mark.
+    /// That read is the app's only Keychain access, so this launch can ask
+    /// for the Keychain password at most once per key and no later launch
+    /// touches the Keychain (docs/decisions/0032-ai-and-sill-secrets-in-plain-storage.md).
     static func migrateSecretsOnLaunchIfNeeded() {
-        let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: DefaultsKey.aiSecretsMigrated) else { return }
-        AIKeychain.migratePlaintextSecret(
-            defaultsKey: DefaultsKey.selectionToolbarLocalAIKey,
-            account: AIKeychain.customEndpointKeyAccount)
-        AIKeychain.migratePlaintextSecret(
-            defaultsKey: DefaultsKey.notchSplashAPIKey,
-            account: AIKeychain.splashAPIKeyAccount)
-        defaults.set(true, forKey: DefaultsKey.aiSecretsMigrated)
+        AIKeyStore.migrateKeychainSecretsIfNeeded()
     }
 
     /// The toolbar's provider switch stored "local" / "web"; carry the

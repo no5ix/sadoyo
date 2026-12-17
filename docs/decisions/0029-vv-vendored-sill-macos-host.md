@@ -44,8 +44,11 @@
 - Permissions are the host's own: Screen Recording, Accessibility, Microphone,
   plus local-network/Bonjour advertising (`NSBonjourServices` `_sill._tcp` and
   `NSLocalNetworkUsageDescription`). No new entitlements are added; the app
-  stays un-sandboxed on hardened runtime, so the login keychain holds the
-  pairing identity for a self-signed build.
+  stays un-sandboxed on hardened runtime. Since
+  docs/decisions/0032-ai-and-sill-secrets-in-plain-storage.md the pairing
+  identity lives in plain 0600 files the app owns, so rebuilt builds read
+  their own identity without a keychain password; that trade is recorded
+  there, with the require-pairing record it also moves out of the keychain.
 
 ## Consequences
 

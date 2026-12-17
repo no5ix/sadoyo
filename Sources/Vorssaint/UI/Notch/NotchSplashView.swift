@@ -111,8 +111,7 @@ struct NotchSplashSettingsControls: View {
     private func commitKey() {
         let typed = typedKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { return }
-        AIKeychain.setSecret(typed, account: AIKeychain.splashAPIKeyAccount)
-        UserDefaults.standard.removeObject(forKey: DefaultsKey.notchSplashAPIKey)
+        AIKeyStore.setSecret(typed, account: AIKeyStore.splashAPIKeyAccount)
         typedKey = ""
         keyIsSet = true
         NotchSplashService.shared.syncWithPreferences()
@@ -121,8 +120,7 @@ struct NotchSplashSettingsControls: View {
     /// Taking back a key written by hand, which leaves the key the app starts
     /// with in place. The key itself is not named.
     private func clearKey() {
-        AIKeychain.setSecret("", account: AIKeychain.splashAPIKeyAccount)
-        UserDefaults.standard.removeObject(forKey: DefaultsKey.notchSplashAPIKey)
+        AIKeyStore.setSecret("", account: AIKeyStore.splashAPIKeyAccount)
         typedKey = ""
         keyIsSet = NotchSplashSupport.hasAPIKey()
         NotchSplashService.shared.syncWithPreferences()

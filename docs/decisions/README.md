@@ -64,3 +64,4 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0029. The app roster and uninstaller scan read the Spotlight index first
 - 0030. One shared AI engine owns provider configuration
 - 0031. OpenClip runs the vendored selection-action engine inside Sadoyo
+- 0032. AI and VV identity secrets live in plain files, not the Keychain

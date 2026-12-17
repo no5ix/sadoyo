@@ -640,7 +640,7 @@ enum DefaultsKey {
     static let selectionToolbarProvider = "selectionToolbarProvider"
     static let selectionToolbarLocalAIBaseURL = "selectionToolbarLocalAIBaseURL"
     static let selectionToolbarLocalAIModel = "selectionToolbarLocalAIModel"
-    static let selectionToolbarLocalAIKey = "selectionToolbarLocalAIKey"
+    static let selectionToolbarLocalAIKey = "selectionToolbarLocalAIKey"  // bearer token, plain prefs, never exported (docs/decisions/0032)
 
     // Shared AI engine (General > AI). The provider choice, the browser-site
     // list, and the toolbar/replacement prompt library. The endpoint keeps
@@ -652,7 +652,7 @@ enum DefaultsKey {
     static let aiSelectedWebProviderID = "aiSelectedWebProviderID"
     static let aiWebProviders = "aiWebProviders"
     static let aiSelectionPrompts = "aiSelectionPrompts"
-    static let aiSecretsMigrated = "aiSecretsMigrated"           // plaintext keys moved to Keychain
+    static let aiSecretsMigrated = "aiSecretsMigrated"           // old Keychain items moved to prefs once (docs/decisions/0032)
     static let aiProviderKindMigrated = "aiProviderKindMigrated" // "local"/"web" carried over
 
     // Auto clear: wipes the system pasteboard on a delay or on sleep and lock.
@@ -965,7 +965,7 @@ enum DefaultsKey {
     static let notchSplashEnabled = "notchSplashEnabled"
     static let notchSplashHost = "notchSplashHost"           // host or address, no scheme
     static let notchSplashPort = "notchSplashPort"           // the port the server answers on
-    static let notchSplashAPIKey = "notchSplashAPIKey"       // sent as a bearer token, when set
+    static let notchSplashAPIKey = "notchSplashAPIKey"       // sent as a bearer token, when set; plain prefs, never exported (docs/decisions/0032)
     static let notchSplashIntervalSeconds = "notchSplashIntervalSeconds" // whole seconds between readings
     static let notchCalendarEnabled = "notchCalendarEnabled"
     static let notchCalendarCountdown = "notchCalendarCountdown"

@@ -129,6 +129,11 @@ enum SettingsBackupSupport {
     /// out by construction (they are not preference keys), listed here only
     /// when they would otherwise slip in through the registered set.
     static let machineStateKeys: Set<String> = [
+        // The AI endpoint key and the Splash key are plain preferences since
+        // docs/decisions/0032-ai-and-sill-secrets-in-plain-storage.md: they
+        // belong to this Mac's endpoints, so they never travel in a backup.
+        DefaultsKey.selectionToolbarLocalAIKey,
+        DefaultsKey.notchSplashAPIKey,
         DefaultsKey.displaysSwitchedOff,
         DefaultsKey.displaysSwitchedOffFingerprints,
         // Agent profiles are folders on this Mac whose sign-in the cards use,

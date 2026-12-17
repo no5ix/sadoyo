@@ -366,7 +366,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/AISettingsStrings.swift
         Sources/Vorssaint/Services/AI/AIProviderModel.swift
         Sources/Vorssaint/Services/AI/AIChatRequestBuilder.swift
-        Sources/Vorssaint/Services/AI/AIKeychain.swift
+        Sources/Vorssaint/Services/AI/AIKeyStore.swift
         Sources/Vorssaint/Services/AI/AIOnDeviceModel.swift
         Sources/Vorssaint/Services/AI/AIEngine.swift
         Sources/Vorssaint/Core/VVStrings.swift

@@ -3,11 +3,13 @@
 
 import Foundation
 import SillHostCore
+import StreamProtocol
 
 /// Regression tests for the VV remote-control feature: its place in the feature
 /// catalog, the one start/stop rule the runtime and settings share, the mapping
-/// from Sadoyo's stored preferences onto the host's configuration, and the
-/// completeness of its localized words in every language.
+/// from Sadoyo's stored preferences onto the host's configuration, the
+/// file-backed identity store the app injects, and the completeness of its
+/// localized words in every language.
 ///
 /// These do not start the host, open a socket, ask for a permission, or touch a
 /// device. They assert the decisions that route a feature switch to a running
@@ -18,7 +20,66 @@ enum VVFeatureTests {
         catalogChecks(suite)
         startStopRuleChecks(suite)
         configMappingChecks(suite)
+        identityStoreChecks(suite)
         localizationChecks(suite)
+    }
+
+    /// The identity the host presents is plain files the app owns
+    /// (docs/decisions/0032-ai-and-sill-secrets-in-plain-storage.md): the
+    /// key, the recognition key, the trust list and the require-pairing
+    /// record all survive a store instance, files stay 0600, and the flock
+    /// leaves one host per directory. The store runs in a temporary
+    /// directory; no host, socket, permission, or device is involved.
+    private static func identityStoreChecks(_ suite: TestSuite) {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("vv-identity-tests-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+        try? FileManager.default.removeItem(at: dir)
+        do {
+            let store = try FileIdentityStore(directory: dir)
+            let first = RemoteKey.publicPoint(try store.loadOrCreateKey())
+            let second = RemoteKey.publicPoint(try store.loadOrCreateKey())
+            suite.expect(first != nil && first == second,
+                   "the host key is made once and read back as the same identity")
+
+            let recognitionOne = try store.loadOrCreateRecognitionKey()
+            let recognitionTwo = try store.loadOrCreateRecognitionKey()
+            suite.expect(recognitionOne.count == 32 && recognitionOne == recognitionTwo,
+                   "the recognition key is 32 bytes, made once and stable")
+
+            suite.expect((try store.loadPaired()).isEmpty,
+                   "no device is paired before one is saved")
+            let device = PairedDevice(fingerprint: "AA:BB:CC:DD:EE:FF", name: "Test iPhone",
+                                      model: "iPhone", pairedAt: 1_000, method: "code")
+            try store.savePaired([device])
+            suite.expect((try store.loadPaired()) == [device],
+                   "the trust list survives a store instance: files, not memory")
+
+            suite.expect(try store.loadRequirePairing() == nil,
+                   "a missing require-pairing record reads as nil, which means on")
+            try store.saveRequirePairing(Data([0x31]))
+            suite.expect(try store.loadRequirePairing() == Data([0x31]),
+                   "the require-pairing record round-trips")
+
+            let mode = try FileManager.default
+                .attributesOfItem(atPath: dir.appendingPathComponent("host-key").path)[.posixPermissions] as? Int
+            suite.expect(mode == 0o600, "the private key file is created mode 0600")
+
+            var siblingRefused = false
+            do { _ = try FileIdentityStore(directory: dir) } catch { siblingRefused = true }
+            suite.expect(siblingRefused,
+                   "the flock leaves one Sill host per identity directory")
+        } catch {
+            suite.expect(false, "the file identity store threw: \(error)")
+        }
+        do {
+            let fresh = dir.appendingPathComponent("fresh", isDirectory: true)
+            let store = try FileIdentityStore(directory: fresh)
+            suite.expect(RemoteKey.publicPoint(try store.loadOrCreateKey()) != nil,
+                   "a fresh directory yields a fresh identity")
+        } catch {
+            suite.expect(false, "the fresh identity store threw: \(error)")
+        }
+        try? FileManager.default.removeItem(at: dir)
     }
 
     private static func catalogChecks(_ suite: TestSuite) {

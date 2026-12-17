@@ -156,9 +156,9 @@ final class VVService: ObservableObject {
         guard coordinator == nil, Self.shouldRun() else { return }
         let config = Self.makeConfig()
         self.config = config
-        let remote = makeRemoteAccess(config: config)
         Task { @MainActor [self] in
             do {
+                let remote = try makeRemoteAccess(config: config)
                 // The identity is made before the coordinator: its TLS tag goes
                 // into the first Bonjour registration and the home door's TLS.
                 let c = try StreamCoordinator(config: config, appKitLoop: true, remote: remote,
@@ -249,12 +249,32 @@ final class VVService: ObservableObject {
         }
     }
 
-    private func makeRemoteAccess(config: HostConfig) -> RemoteAccess {
-        // The identity lives in the login keychain (the app is not signed with
-        // a keychain-access-groups entitlement), so a paired iOS device stays
-        // paired across launches. A keychain failure leaves the home door
-        // closed and remote access unavailable, never crashes the app.
-        let remote = RemoteAccess(store: KeychainIdentityStore())
+    /// This app's own identity directory for the Sill host: Application
+    /// Support/<bundle id>/SillHost. Per-bundle, so the Developer variant and
+    /// the Release bundle own separate identities (docs/app-identity.md). The
+    /// identity is plain files (docs/decisions/0032-ai-and-sill-secrets-in-plain-storage.md),
+    /// mode 0600 each, not Keychain items, so a rebuilt app is not asked for
+    /// the login keychain password to read its own pairing identity.
+    private static func identityDirectory() -> URL {
+        let support = FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support")
+        let owner = Bundle.main.bundleIdentifier ?? "com.sadoyo.app"
+        return support.appendingPathComponent(owner, isDirectory: true)
+            .appendingPathComponent("SillHost", isDirectory: true)
+    }
+
+    private func makeRemoteAccess(config: HostConfig) throws -> RemoteAccess {
+        // The identity lives in plain files under Application Support
+        // (docs/decisions/0032-ai-and-sill-secrets-in-plain-storage.md), so a
+        // paired iOS device stays paired across launches and rebuilt builds
+        // are never asked for the login keychain password. The store's flock
+        // keeps a second Sadoyo host out of the same directory; a store that
+        // cannot open leaves the home door closed and remote access
+        // unavailable, never crashes the app. A signed build that wants
+        // Keychain-grade identity has KeychainIdentityStore ready for it.
+        let remote = RemoteAccess(store: try FileIdentityStore(directory: Self.identityDirectory()))
         remote.userWindowsOpenRemoteDoor = config.remoteAccess
         remote.reopensPairing = true
         remote.onPairingOffer = { [weak self] offer in

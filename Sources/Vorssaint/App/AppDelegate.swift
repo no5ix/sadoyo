@@ -87,10 +87,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         beginStartupWatch()
         Self.boundAccessibilityWaits()
-        // Move AI API keys from plain UserDefaults into the Keychain before
-        // Splash, the selection toolbar, or the AI card can read them, then
-        // wake the engine so its provider choice, prompt library, and site
-        // list seed before any feature asks a question of them.
+        // Move AI API keys from their old Keychain items into plain app
+        // preferences, deleting the items, before Splash, the selection
+        // toolbar, or the AI card can read them; this is the app's only
+        // Keychain read (docs/decisions/0032-ai-and-sill-secrets-in-plain-storage.md).
+        // Then wake the engine so its provider choice, prompt library, and
+        // site list seed before any feature asks a question of them.
         AIEngine.migrateSecretsOnLaunchIfNeeded()
         _ = AIEngine.shared
         // Pay the first AppKit process lookup before an input callback needs

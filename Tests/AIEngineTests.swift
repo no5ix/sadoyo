@@ -8,14 +8,69 @@ import Foundation
 /// identity and storage, and the persisted provider kinds.
 ///
 /// `AIEngine.shared` itself is deliberately untested here: its init reads
-/// UserDefaults and its key reads the live Keychain, which the test
-/// process does not own. Those paths are verified on the built app.
+/// UserDefaults, which the test process does not own. The key store is
+/// tested behind seams (`AIKeyStore.migrateKeychainSecretsIfNeeded`), so
+/// the suite never touches the live Keychain (docs/decisions/0032). Engine
+/// init and the real migration are verified on the built app.
 enum AIEngineTests {
     static func run(_ suite: TestSuite) {
         requestBuilder(suite)
         selectionPrompts(suite)
         webProviders(suite)
         engineKinds(suite)
+        keyStoreChecks(suite)
+    }
+
+    /// The endpoint and Splash keys: preferences-backed storage, and the
+    /// one-time migration out of the old Keychain items behind seams, so
+    /// the test process never touches the live Keychain.
+    private static func keyStoreChecks(_ suite: TestSuite) {
+        let name = "vorss.tests.keystore.\(ProcessInfo.processInfo.processIdentifier)"
+        let defaults = UserDefaults(suiteName: name) ?? .standard
+        for account in AIKeyStore.accounts { defaults.removeObject(forKey: account) }
+        defaults.removeObject(forKey: DefaultsKey.aiSecretsMigrated)
+
+        suite.expect(AIKeyStore.secret(account: AIKeyStore.customEndpointKeyAccount, in: defaults).isEmpty
+                && AIKeyStore.secret(account: AIKeyStore.splashAPIKeyAccount, in: defaults).isEmpty,
+               "both keys begin empty")
+        AIKeyStore.setSecret("sk-store-one", account: AIKeyStore.customEndpointKeyAccount, in: defaults)
+        suite.expect(AIKeyStore.secret(account: AIKeyStore.customEndpointKeyAccount, in: defaults) == "sk-store-one"
+                && defaults.string(forKey: DefaultsKey.selectionToolbarLocalAIKey) == "sk-store-one",
+               "the endpoint key round-trips, stored under the pre-engine preferences key")
+        AIKeyStore.setSecret("", account: AIKeyStore.customEndpointKeyAccount, in: defaults)
+        // The suite's own domain, not object(forKey:): an earlier suite's
+        // register(defaults:) lands in the process-wide registration domain,
+        // where the registered "" would read as a stored value.
+        suite.expect(defaults.persistentDomain(forName: name)?[DefaultsKey.selectionToolbarLocalAIKey] == nil,
+               "an emptied key leaves no value behind in its own domain")
+
+        var read: [String] = []
+        var deleted: [String] = []
+        defaults.set("sk-splash-written", forKey: DefaultsKey.notchSplashAPIKey)
+        let moved = AIKeyStore.migrateKeychainSecretsIfNeeded(
+            in: defaults,
+            readFromKeychain: { account in
+                read.append(account)
+                return account == AIKeyStore.customEndpointKeyAccount ? "sk-from-keychain" : "sk-splash-keychain"
+            },
+            deleteFromKeychain: { deleted.append($0) })
+        suite.expect(moved
+                && AIKeyStore.secret(account: AIKeyStore.customEndpointKeyAccount, in: defaults) == "sk-from-keychain"
+                && AIKeyStore.secret(account: AIKeyStore.splashAPIKeyAccount, in: defaults) == "sk-splash-written"
+                && read == AIKeyStore.accounts && deleted == AIKeyStore.accounts
+                && defaults.bool(forKey: DefaultsKey.aiSecretsMigrated),
+               "a Keychain key moves, an existing preference wins, every Keychain item is deleted, and the move is marked")
+
+        let movedAgain = AIKeyStore.migrateKeychainSecretsIfNeeded(
+            in: defaults,
+            readFromKeychain: { _ in "sk-never" },
+            deleteFromKeychain: { _ in })
+        suite.expect(!movedAgain
+                && AIKeyStore.secret(account: AIKeyStore.customEndpointKeyAccount, in: defaults) == "sk-from-keychain",
+               "the migration runs once: a second launch reads no Keychain at all")
+
+        for account in AIKeyStore.accounts { defaults.removeObject(forKey: account) }
+        defaults.removeObject(forKey: DefaultsKey.aiSecretsMigrated)
     }
 
     // MARK: - AIChatRequestBuilder
