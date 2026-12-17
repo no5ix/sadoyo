@@ -43,6 +43,7 @@ public struct ActionEditorPage: View {
         case textSnippet
         case shellScript
         case javaScript
+        case aiWebsite
 
         static let webSearch: EditKind = .openURL
     }
@@ -52,6 +53,9 @@ public struct ActionEditorPage: View {
     @State private var customShellScript: String = "echo $OPENCLIP_TEXT"
     @State private var customJavaScript: String = "function action(text) {\n    return text.toUpperCase();\n}"
     @State private var customJSIsAsync: Bool = false
+    @State private var customAIWebsiteURL: String = "https://www.doubao.com/chat"
+    @State private var customAIWebsiteWaitSeconds: Double = 5
+    @State private var customAIWebsitePrompt: String = "Translate: {text}"
     @State private var replaceSelection: Bool = true
     @State private var aiPrompt: String = ""
     @State private var isPromptExpanded = false
@@ -224,7 +228,7 @@ public struct ActionEditorPage: View {
         if isBuiltin { return false }
         if action.chrome.launchesAI { return true }
         if action is CustomAction {
-            return editKind != .openURL
+            return editKind != .openURL && editKind != .aiWebsite
         }
         if let state = manifestState,
            let meta = Self.targetMetadata(for: action.id, in: state) {
@@ -881,6 +885,7 @@ public struct ActionEditorPage: View {
                                     Text("Text Snippet").tag(EditKind.textSnippet)
                                     Text("Shell Script").tag(EditKind.shellScript)
                                     Text("JavaScript").tag(EditKind.javaScript)
+                                    Text("AI Website").tag(EditKind.aiWebsite)
                                 }
                                 .pickerStyle(.segmented)
                                 .labelsHidden()
@@ -948,6 +953,49 @@ public struct ActionEditorPage: View {
 
                                         Toggle("Run asynchronously (enable promises & fetch)", isOn: $customJSIsAsync)
                                             .font(.subheadline)
+                                    }
+                                case .aiWebsite:
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text("AI Website URL").font(.caption).foregroundStyle(.secondary)
+                                        TextField("https://www.doubao.com/chat", text: $customAIWebsiteURL)
+                                            .textFieldStyle(.plain)
+                                            .padding(8)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                    .fill(Color(white: 1.0, opacity: 0.08))
+                                            )
+
+                                        HStack(spacing: 6) {
+                                            Text("Page load wait").font(.caption).foregroundStyle(.secondary)
+                                            Spacer()
+                                            TextField("5", value: $customAIWebsiteWaitSeconds, format: .number)
+                                                .textFieldStyle(.plain)
+                                                .frame(width: 56)
+                                                .multilineTextAlignment(.trailing)
+                                                .padding(6)
+                                                .background(
+                                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                        .fill(Color(white: 1.0, opacity: 0.08))
+                                                )
+                                            Stepper("", value: $customAIWebsiteWaitSeconds, in: 0...120, step: 1)
+                                                .labelsHidden()
+                                            Text("seconds").font(.caption).foregroundStyle(.secondary)
+                                        }
+
+                                        Text("Prompt Template").font(.caption).foregroundStyle(.secondary)
+                                        TextEditor(text: $customAIWebsitePrompt)
+                                            .font(.system(.body, design: .monospaced))
+                                            .frame(height: 70)
+                                            .scrollContentBackground(.hidden)
+                                            .padding(6)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                    .fill(Color(white: 1.0, opacity: 0.08))
+                                            )
+
+                                        Text("Opens the site in your browser, waits, pastes the prompt into the page, and presses Return. Use **{text}** for the selected text.")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
                                     }
                                 }
                             }
@@ -1088,6 +1136,22 @@ public struct ActionEditorPage: View {
             guard isLoaded, !isDeleting else { return }
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled, !isDeleting else { return }
+            autoSave()
+        }
+        .task(id: customAIWebsiteURL) {
+            guard isLoaded, !isDeleting else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, !isDeleting else { return }
+            autoSave()
+        }
+        .task(id: customAIWebsitePrompt) {
+            guard isLoaded, !isDeleting else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, !isDeleting else { return }
+            autoSave()
+        }
+        .onChange(of: customAIWebsiteWaitSeconds) { _, _ in
+            guard isLoaded, !isDeleting else { return }
             autoSave()
         }
         .onReceive(router.pageCommands) { command in
@@ -1424,6 +1488,11 @@ public struct ActionEditorPage: View {
             customJavaScript = script
             customJSIsAsync = isAsync
             replaceSelection = replace
+        case .aiWebsite(let urlTemplate, let waitSeconds, let promptTemplate):
+            editKind = .aiWebsite
+            customAIWebsiteURL = urlTemplate
+            customAIWebsiteWaitSeconds = min(max(waitSeconds, 0), 120)
+            customAIWebsitePrompt = promptTemplate
         }
     }
 
@@ -1524,6 +1593,16 @@ public struct ActionEditorPage: View {
             newType = .shellScript(script: customShellScript, replaceSelection: replaceSelection)
         case .javaScript:
             newType = .javaScript(script: customJavaScript, isAsync: customJSIsAsync, replaceSelection: replaceSelection)
+        case .aiWebsite:
+            let normalized = Self.normalizedAIWebsiteURL(from: customAIWebsiteURL)
+            guard Self.isHTTPURLString(normalized) else {
+                return fail(String(localized: "Enter a valid http(s) URL for the AI Website."))
+            }
+            newType = .aiWebsite(
+                urlTemplate: normalized,
+                waitSeconds: min(max(customAIWebsiteWaitSeconds, 0), 120),
+                promptTemplate: customAIWebsitePrompt
+            )
         }
 
         let updated = CustomAction(
@@ -1536,6 +1615,22 @@ public struct ActionEditorPage: View {
         )
 
         ActionCoordinator.shared.saveCustomAction(updated)
+        return true
+    }
+
+    /// Trims an AI Website URL and adds `https://` when the user typed a bare host.
+    static func normalizedAIWebsiteURL(from raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        return trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+    }
+
+    /// True when the string parses as an http(s) URL with a host.
+    static func isHTTPURLString(_ value: String) -> Bool {
+        guard let url = URL(string: value),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else { return false }
         return true
     }
 
@@ -1678,6 +1773,11 @@ public struct ActionEditorPage: View {
                 newURL = nil
                 newType = "javascript"
                 newScriptCode = customJavaScript
+            case .aiWebsite:
+                // The manifest format has no AI Website kind: manifest-backed actions never load
+                // this edit kind, and GUI AI Website actions save through the customActions
+                // settings document. Leave the manifest fields untouched here.
+                break
             }
         }
 

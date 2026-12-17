@@ -10,6 +10,10 @@ public indirect enum ActionResult: Sendable {
     case simulatePaste
     case openURL(URL)
     case openURLInApp(url: URL, appBundleIdentifier: String)
+    /// AI Website action: opens `url` in the configured browser, waits `waitSeconds` for the page,
+    /// pastes `prompt` into the then-frontmost window (the browser), and presses Return to send it.
+    /// The selection's source app is never activated and the keystrokes go to the frontmost app.
+    case aiWebsiteSession(url: URL, prompt: String, waitSeconds: Double)
     case copy(String)
     /// Ask the original application to copy its live selection, retaining its native formats.
     case copySelection(SelectionContext)

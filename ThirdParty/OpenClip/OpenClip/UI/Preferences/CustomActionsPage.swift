@@ -1,7 +1,7 @@
 // CustomActionsPage.swift
 // OpenClip
 //
-// The user's own actions — Open URL, Text Snippet, Shell Script, JavaScript — as one sidebar page:
+// The user's own actions — Open URL, Text Snippet, Shell Script, JavaScript, AI Website — as one sidebar page:
 // a hero header, AI-assisted action creation, and quick-start cards for manual action creation.
 // Follows macOS Settings UI liquid glass and grouped Form conventions.
 
@@ -95,6 +95,13 @@ struct CustomActionsPage: View {
                     title: "JavaScript",
                     subtitle: "Transform text or call web APIs using JavaScriptCore",
                     systemImage: "curlybraces"
+                )
+
+                quickCreateRow(
+                    kind: "ai-website",
+                    title: "AI Website",
+                    subtitle: "Open an AI chat site, paste a prompt with the selection, and send it",
+                    systemImage: "sparkles"
                 )
             } header: {
                 Text(String(localized: "Create New Action"))

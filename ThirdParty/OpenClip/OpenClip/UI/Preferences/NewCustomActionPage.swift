@@ -1,7 +1,7 @@
 // NewCustomActionPage.swift
 // OpenClip
 //
-// Creating a custom action (Open URL, Text Snippet, Shell Script) as a page of the Settings
+// Creating a custom action (Open URL, Text Snippet, Shell Script, AI Website) as a page of the Settings
 // window. Newly created actions are saved as first-class CustomAction models in SettingsStore and
 // registered via ActionCoordinator; the page mirrors the action editor so the two feel like one.
 import SwiftUI
@@ -23,6 +23,7 @@ public struct NewCustomActionPage: View {
         case textSnippet
         case shellScript
         case javaScript
+        case aiWebsite
     }
     @State private var actionKind: ActionKind
     /// True when the page was opened from one of the quick-create cards, which already picked the
@@ -34,12 +35,16 @@ public struct NewCustomActionPage: View {
     @State private var customJavaScript: String = "function action(text) {\n    return text.toUpperCase();\n}"
     @State private var customJSIsAsync: Bool = false
     @State private var replaceSelection: Bool = false
+    @State private var customAIWebsiteURL: String = "https://www.doubao.com/chat"
+    @State private var customAIWebsiteWaitSeconds: Double = 5
+    @State private var customAIWebsitePrompt: String = "Translate: {text}"
 
     public init(initialKind: String? = nil) {
         let kind: ActionKind = switch initialKind {
         case "snippet", "textSnippet": .textSnippet
         case "shell", "shellScript": .shellScript
         case "js", "javascript": .javaScript
+        case "ai-website", "aiWebsite": .aiWebsite
         default: .openURL
         }
         _actionKind = State(initialValue: kind)
@@ -49,6 +54,7 @@ public struct NewCustomActionPage: View {
         case .textSnippet: "text.quote"
         case .shellScript: "terminal.fill"
         case .javaScript: "curlybraces"
+        case .aiWebsite: "sparkles"
         }
         _iconSymbol = State(initialValue: icon)
         if kind == .javaScript {
@@ -91,6 +97,7 @@ public struct NewCustomActionPage: View {
                                         Text("Text Snippet").tag(ActionKind.textSnippet)
                                         Text("Shell Script").tag(ActionKind.shellScript)
                                         Text("JavaScript").tag(ActionKind.javaScript)
+                                        Text("AI Website").tag(ActionKind.aiWebsite)
                                     }
                                     .pickerStyle(.segmented)
                                     .labelsHidden()
@@ -187,6 +194,48 @@ public struct NewCustomActionPage: View {
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
                                     }
+                                case .aiWebsite:
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text("AI Website URL")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        TextField("https://www.doubao.com/chat", text: $customAIWebsiteURL)
+                                            .textFieldStyle(.roundedBorder)
+                                        HStack(spacing: 6) {
+                                            Text("Page load wait")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                            Spacer()
+                                            TextField("5", value: $customAIWebsiteWaitSeconds, format: .number)
+                                                .textFieldStyle(.roundedBorder)
+                                                .frame(width: 56)
+                                                .multilineTextAlignment(.trailing)
+                                            Stepper("", value: $customAIWebsiteWaitSeconds, in: 0...120, step: 1)
+                                                .labelsHidden()
+                                            Text("seconds")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Text("Prompt Template")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        TextEditor(text: $customAIWebsitePrompt)
+                                            .font(.system(.body, design: .monospaced))
+                                            .frame(height: 60)
+                                            .scrollContentBackground(.hidden)
+                                            .padding(6)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                    .fill(Color.primary.opacity(0.04))
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                            .stroke(Color.primary.opacity(0.12))
+                                                    )
+                                            )
+                                        Text("Opens the site in your browser, waits, pastes the prompt into the page, and presses Return. Use **{text}** for the selected text.")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                             .padding(.horizontal, 12)
@@ -203,9 +252,36 @@ public struct NewCustomActionPage: View {
                 Button("Add Action") { addAction() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(customTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(!isFormValid)
             }
         }
+    }
+
+    /// True when every required field of the current kind is filled in; gates the Add Action button.
+    private var isFormValid: Bool {
+        guard !customTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        switch actionKind {
+        case .aiWebsite:
+            return aiWebsiteURLIsValid
+                && !customAIWebsitePrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        default:
+            return true
+        }
+    }
+
+    /// The URL with surrounding whitespace trimmed and `https://` added when the user typed a bare host.
+    private var normalizedAIWebsiteURL: String {
+        let trimmed = customAIWebsiteURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        return trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+    }
+
+    private var aiWebsiteURLIsValid: Bool {
+        guard let url = URL(string: normalizedAIWebsiteURL),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else { return false }
+        return true
     }
 
     private func addAction() {
@@ -222,6 +298,14 @@ public struct NewCustomActionPage: View {
             actionType = .shellScript(script: customShellScript, replaceSelection: replaceSelection)
         case .javaScript:
             actionType = .javaScript(script: customJavaScript, isAsync: customJSIsAsync, replaceSelection: replaceSelection)
+        case .aiWebsite:
+            guard aiWebsiteURLIsValid,
+                  !customAIWebsitePrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            actionType = .aiWebsite(
+                urlTemplate: normalizedAIWebsiteURL,
+                waitSeconds: min(max(customAIWebsiteWaitSeconds, 0), 120),
+                promptTemplate: customAIWebsitePrompt
+            )
         }
 
         let id = "custom.\(UUID().uuidString.prefix(8).lowercased())"

@@ -47,6 +47,18 @@ public struct CustomActionManifestWriter: Sendable {
                 scriptCode: script,
                 isAsync: isAsync
             )
+        case .aiWebsite(let urlTemplate, _, _):
+            // The manifest format has no AI-website kind, and the only caller (the AI action
+            // builder) never synthesizes one, so this arm keeps the writer total for the kinds
+            // the manifest round-trips. GUI quick-create stores AI Website actions in the
+            // customActions settings document, not in a manifest package.
+            actionMeta = ExtensionActionMetadata(
+                id: action.id,
+                title: action.title,
+                icon: action.iconName,
+                url: urlTemplate,
+                type: "url"
+            )
         }
         return ExtensionMetadata(
             identifier: action.id,

@@ -90,6 +90,9 @@ public final class DefaultActionResultHandler: ActionResultHandler, Sendable {
     private let appActivator: AppActivator
     private let targetActiveChecker: TargetActiveChecker
     private let frontmostPID: @MainActor () -> pid_t?
+    /// Destination resolver for the AI Website paste step: the app that receives the prompt and
+    /// Return after the browser opens. Injectable so tests pin the destination without a real app.
+    private let frontmostApp: @MainActor () -> NSRunningApplication?
     private let copyOverlayPresent: @MainActor () -> Bool
 
     public init(settingsStore: SettingsStore = DefaultSettingsStore.shared,
@@ -111,6 +114,7 @@ public final class DefaultActionResultHandler: ActionResultHandler, Sendable {
         self.appActivator = appActivator
         self.targetActiveChecker = targetActiveChecker
         self.frontmostPID = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
+        self.frontmostApp = { NSWorkspace.shared.frontmostApplication }
         self.copyOverlayPresent = {
             CopyTriggerGate.isForeignOverlayPresent(at: NSEvent.mouseLocation, intent: .explicitUserCopy)
         }
@@ -129,6 +133,7 @@ public final class DefaultActionResultHandler: ActionResultHandler, Sendable {
                 appActivator: @escaping AppActivator = { $0.activate() },
                 targetActiveChecker: @escaping TargetActiveChecker = SelectionReplacer.defaultTargetActiveChecker,
                 frontmostPID: @escaping @MainActor () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier },
+                frontmostApp: @escaping @MainActor () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication },
                 copyOverlayPresent: @escaping @MainActor () -> Bool = {
                     CopyTriggerGate.isForeignOverlayPresent(at: NSEvent.mouseLocation, intent: .explicitUserCopy)
                 }) {
@@ -143,6 +148,7 @@ public final class DefaultActionResultHandler: ActionResultHandler, Sendable {
         self.appActivator = appActivator
         self.targetActiveChecker = targetActiveChecker
         self.frontmostPID = frontmostPID
+        self.frontmostApp = frontmostApp
         self.copyOverlayPresent = copyOverlayPresent
     }
 
@@ -291,6 +297,9 @@ public final class DefaultActionResultHandler: ActionResultHandler, Sendable {
             await openResolvedURL(url, requestedAppBundleIdentifier: appBundleIdentifier)
             scheduleICSFileCleanupIfNeeded(for: url)
 
+        case .aiWebsiteSession(let url, let prompt, let waitSeconds):
+            try await runAIWebsiteSession(url: url, prompt: prompt, waitSeconds: waitSeconds)
+
         case .showServices(let text):
             let picker = NSSharingServicePicker(items: [text])
             if let view {
@@ -412,6 +421,37 @@ public final class DefaultActionResultHandler: ActionResultHandler, Sendable {
             openURL(url)
         }
     }
+
+    /// AI Website flow: open the site in the browser, give the page `waitSeconds` to load, paste
+    /// `prompt` into the then-frontmost window (the browser), and press Return to send it. The
+    /// keystrokes follow the frontmost app, so the selection's source app is never activated.
+    private func runAIWebsiteSession(url: URL, prompt: String, waitSeconds: Double) async throws {
+        await openResolvedURL(url, requestedAppBundleIdentifier: nil)
+        let clamped = min(max(waitSeconds, 0), Self.maxAIWebsiteWaitSeconds)
+        if clamped > 0 {
+            try await Task.sleep(nanoseconds: UInt64(clamped * 1_000_000_000))
+        }
+        try Task.checkCancellation()
+        let destinationApp = frontmostApp()
+        let copyToClipboard = settingsStore.get(.completionCopyToClipboard)
+        try await OpenSelection.replace(
+            with: prompt,
+            in: destinationApp,
+            pasteboard: self.pasteboard,
+            restoreDelay: self.pasteboardRestoreDelay,
+            restorePasteboard: !copyToClipboard,
+            appActivator: self.appActivator,
+            targetActiveChecker: self.targetActiveChecker,
+            keyPoster: { [weak self] keyCode, flags in
+                self?.postKey(keyCode: keyCode, flags: flags)
+            }
+        )
+        // The prompt sits in the page's input field; Return sends it, mirroring the user's Enter key.
+        postKeyPress(KeyPressSpec(key: "return"))
+    }
+
+    /// Upper bound for a configured AI Website page-load wait, so a stray value cannot park the flow.
+    static let maxAIWebsiteWaitSeconds: Double = 120
 
     // MARK: - Temporary .ics cleanup
 
