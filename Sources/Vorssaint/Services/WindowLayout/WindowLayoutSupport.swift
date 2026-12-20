@@ -434,6 +434,15 @@ enum WindowLayoutSideRepeat {
 /// contain windows from inactive Spaces or windows that have since closed;
 /// only currently eligible IDs survive. WindowServer front-to-back order is
 /// the deterministic fallback for windows not yet present in the history.
+/// Assigns a window to the display containing its center. This gives
+/// arrangement actions a deterministic display boundary even when the
+/// WindowServer on-screen list contains windows from several displays.
+enum WindowLayoutDisplayMembership {
+    static func contains(frame: CGRect, screenFrame: CGRect) -> Bool {
+        screenFrame.contains(CGPoint(x: frame.midX, y: frame.midY))
+    }
+}
+
 enum WindowLayoutArrangementOrder {
     static func orderedWindowIDs(mostRecentFirst: [CGWindowID],
                                  frontToBack: [CGWindowID],
