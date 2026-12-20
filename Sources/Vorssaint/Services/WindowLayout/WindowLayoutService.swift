@@ -425,9 +425,10 @@ final class WindowLayoutService: ObservableObject {
         guard let screen = bestScreen(for: focusedTarget.frame, screens: screens) else {
             return finish(.failure(.failed))
         }
-        guard let onScreenWindowIDs = onScreenWindowIDs() else {
+        guard let frontToBackWindowIDs = onScreenWindowOrder() else {
             return finish(.failure(.failed))
         }
+        let onScreenWindowIDs = Set(frontToBackWindowIDs)
         // The usable region is the one every placement already uses: the
         // visible frame with the Stage Manager reserve layered on top.
         let visibleFrame = screen.windowLayoutVisibleFrame
@@ -439,7 +440,7 @@ final class WindowLayoutService: ObservableObject {
         var targets: [WindowLayoutTarget] = [focusedTarget]
         var seen = Set<WindowLayoutWindowKey>([focusedTarget.key])
         if targets.count < slots.count {
-            for candidate in arrangementCandidates(onScreenWindowIDs: onScreenWindowIDs) {
+            for candidate in arrangementCandidates(onScreenWindowIDs: onScreenWindowIDs,\n                                                                  frontToBackWindowIDs: frontToBackWindowIDs) {
                 guard targets.count < slots.count else { break }
                 if seen.insert(candidate.key).inserted {
                     targets.append(candidate)
@@ -487,7 +488,8 @@ final class WindowLayoutService: ObservableObject {
     /// comes from the window server, so windows parked on other Spaces are
     /// not in it and are never touched; a window whose membership cannot be
     /// established is left alone.
-    private func arrangementCandidates(onScreenWindowIDs: Set<CGWindowID>) -> [WindowLayoutTarget] {
+    private func arrangementCandidates(onScreenWindowIDs: Set<CGWindowID>,
+                                       frontToBackWindowIDs: [CGWindowID]) -> [WindowLayoutTarget] {
         let ownBundleID = Bundle.main.bundleIdentifier
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
@@ -495,7 +497,11 @@ final class WindowLayoutService: ObservableObject {
             .reduce(into: [pid_t]()) { result, pid in
                 if !result.contains(pid) { result.append(pid) }
             }
-        var candidates: [WindowLayoutTarget] = []
+        // AXWindows ordering is not a reliable window-MRU signal. Build a
+        // lookup by the exact WindowServer ID, then order those candidates
+        // using the tracker's cross-application window history. Unknown/new
+        // windows fall back to WindowServer's front-to-back ordering.
+        var candidatesByWindowID: [CGWindowID: WindowLayoutTarget] = [:]
         for pid in pids {
             guard pid != ownPID,
                   let app = NSRunningApplication(processIdentifier: pid),
@@ -510,15 +516,18 @@ final class WindowLayoutService: ObservableObject {
             AXUIElementSetMessagingTimeout(axApp, 0.35)
             guard let windows = windowsAttribute(axApp) else { continue }
             for window in windows {
-                if let target = target(from: window,
-                                       app: app,
-                                       onScreenWindowIDs: onScreenWindowIDs,
-                                       capability: .frame) {
-                    candidates.append(target)
-                }
+                guard let target = target(from: window,
+                                          app: app,
+                                          onScreenWindowIDs: onScreenWindowIDs,
+                                          capability: .frame) else { continue }
+                candidatesByWindowID[target.key.windowID] = target
             }
         }
-        return candidates
+        let orderedIDs = WindowLayoutArrangementOrder.orderedWindowIDs(
+            mostRecentFirst: WindowUseTracker.shared.windows,
+            frontToBack: frontToBackWindowIDs,
+            eligibleWindowIDs: Set(candidatesByWindowID.keys))
+        return orderedIDs.compactMap { candidatesByWindowID[$0] }
     }
 
     private func focusedTarget(for action: WindowLayoutAction) -> WindowLayoutTarget? {
@@ -608,12 +617,19 @@ final class WindowLayoutService: ObservableObject {
     }
 
     private func onScreenWindowIDs() -> Set<CGWindowID>? {
+        guard let ordered = onScreenWindowOrder() else { return nil }
+        return Set(ordered)
+    }
+
+    /// WindowServer returns on-screen windows front-to-back. Keep that order
+    /// for deterministic fallback when the MRU tracker has no entry yet.
+    private func onScreenWindowOrder() -> [CGWindowID]? {
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                        kCGNullWindowID) as? [[String: Any]]
         else { return nil }
-        return Set(windows.compactMap {
+        return windows.compactMap {
             ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value
-        })
+        }
     }
 
     /// Removes histories whose process or window no longer exists. This runs
@@ -811,7 +827,7 @@ final class WindowLayoutService: ObservableObject {
     private func verified(_ context: SettleContext) -> Bool {
         guard let actual = frame(of: context.window) else { return false }
         return actual.isClose(to: context.frame, tolerance: frameTolerance)
-            || accepted(actual: actual, targetRect: context.targetRect, action: context.action)
+            || accepted(actual: actual, targetRect: context.targetRect, action: context.action,\n                        visibleFrame: context.screenVisibleFrame)
     }
 
     // The action already reported success while the window was settling, so a
@@ -865,7 +881,7 @@ final class WindowLayoutService: ObservableObject {
                        on: window)
             guard let actual = self.frame(of: window) else { continue }
             if actual.isClose(to: frame, tolerance: frameTolerance)
-                || accepted(actual: actual, targetRect: targetRect, action: action) {
+                || accepted(actual: actual, targetRect: targetRect, action: action, visibleFrame: visibleFrame) {
                 return true
             }
         }
@@ -927,8 +943,16 @@ final class WindowLayoutService: ObservableObject {
 
     private func accepted(actual: WindowLayoutFrame,
                           targetRect: NSRect,
-                          action: WindowLayoutAction) -> Bool {
+                          action: WindowLayoutAction,
+                          visibleFrame: NSRect? = nil) -> Bool {
         let actualRect = appKitFrame(fromAX: actual)
+        if action.isArrangement, let visibleFrame {
+            return WindowLayoutGeometry.acceptsArrangement(actualRect: actualRect,
+                                                           targetRect: targetRect,
+                                                           action: action,
+                                                           visibleFrame: visibleFrame,
+                                                           anchorTolerance: anchorTolerance)
+        }
         return WindowLayoutGeometry.accepts(actualRect: actualRect,
                                             targetRect: targetRect,
                                             action: action,

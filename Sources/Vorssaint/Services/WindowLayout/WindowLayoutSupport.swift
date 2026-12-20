@@ -430,6 +430,21 @@ enum WindowLayoutSideRepeat {
     }
 }
 
+/// Stable window-level MRU ordering for multi-window arrangements. History may
+/// contain windows from inactive Spaces or windows that have since closed;
+/// only currently eligible IDs survive. WindowServer front-to-back order is
+/// the deterministic fallback for windows not yet present in the history.
+enum WindowLayoutArrangementOrder {
+    static func orderedWindowIDs(mostRecentFirst: [CGWindowID],
+                                 frontToBack: [CGWindowID],
+                                 eligibleWindowIDs: Set<CGWindowID>) -> [CGWindowID] {
+        var seen = Set<CGWindowID>()
+        return (mostRecentFirst + frontToBack).filter { id in
+            eligibleWindowIDs.contains(id) && seen.insert(id).inserted
+        }
+    }
+}
+
 enum WindowLayoutGeometry {
     enum DisplayDirection {
         case left, right, up, down
@@ -955,15 +970,45 @@ enum WindowLayoutGeometry {
 
         if size.width <= visibleFrame.width {
             origin.x = min(max(origin.x, visibleFrame.minX), visibleFrame.maxX - size.width)
+        } else if action.isArrangement {
+            // A window wider than the entire display cannot fit any slot.
+            // Center it over its assigned slot rather than making every slot
+            // collapse to the display's left edge.
+            origin.x = targetRect.midX - size.width / 2
         } else {
             origin.x = visibleFrame.minX
         }
         if size.height <= visibleFrame.height {
             origin.y = min(max(origin.y, visibleFrame.minY), visibleFrame.maxY - size.height)
+        } else if action.isArrangement {
+            origin.y = targetRect.midY - size.height / 2
         } else {
             origin.y = visibleFrame.minY
         }
         return CGRect(origin: origin, size: size).integral
+    }
+
+    /// Arrangement verification is slot-specific. The ordinary placement
+    /// acceptance rules intentionally allow edge-anchored, minimum-size-clamped
+    /// windows; applying those broad rules to every arrangement slot can accept
+    /// a window in the wrong column. Recompute the exact anchor for this slot
+    /// using the size the app actually accepted, then verify that position.
+    static func acceptsArrangement(actualRect: CGRect,
+                                   targetRect: CGRect,
+                                   action: WindowLayoutAction,
+                                   visibleFrame: CGRect,
+                                   anchorTolerance: CGFloat) -> Bool {
+        guard action.isArrangement, actualRect.width > 80, actualRect.height > 80 else {
+            return false
+        }
+        let expected = anchoredRect(for: action,
+                                    targetRect: targetRect,
+                                    actualSize: actualRect.size,
+                                    visibleFrame: visibleFrame)
+        let correctlyAnchored = abs(actualRect.minX - expected.minX) <= anchorTolerance
+            && abs(actualRect.minY - expected.minY) <= anchorTolerance
+        let overlap = area(actualRect.intersection(targetRect)) / max(1, area(targetRect))
+        return correctlyAnchored && overlap > 0.35
     }
 
     static func accepts(actualRect: CGRect,

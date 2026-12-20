@@ -1733,5 +1733,51 @@ enum WindowLayoutFeatureTests {
                                             anchorTolerance: 36) == false,
                "window layout margin maximize rejects a merely centered small window")
 
+         let arrangementVisible = CGRect(x: 0, y: 40, width: 1440, height: 860)
+         let arrangementLeft = CGRect(x: 0, y: 40, width: 710, height: 860)
+         let arrangementRight = CGRect(x: 730, y: 40, width: 710, height: 860)
+         let leftClamped = WindowLayoutGeometry.anchoredRect(for: .arrangeLeftRight,
+                                                             targetRect: arrangementLeft,
+                                                             actualSize: CGSize(width: 900, height: 860),
+                                                             visibleFrame: arrangementVisible)
+         let rightClamped = WindowLayoutGeometry.anchoredRect(for: .arrangeLeftRight,
+                                                              targetRect: arrangementRight,
+                                                              actualSize: CGSize(width: 900, height: 860),
+                                                              visibleFrame: arrangementVisible)
+         suite.expect(leftClamped.minX == arrangementLeft.minX
+                 && rightClamped.maxX == arrangementRight.maxX
+                 && leftClamped.minX != rightClamped.minX,
+                "left/right arrangement anchors minimum-size-clamped windows to their own distinct slots")
+         suite.expect(WindowLayoutGeometry.acceptsArrangement(actualRect: rightClamped,
+                                                               targetRect: arrangementRight,
+                                                               action: .arrangeLeftRight,
+                                                               visibleFrame: arrangementVisible,
+                                                               anchorTolerance: 36)
+                 && !WindowLayoutGeometry.acceptsArrangement(actualRect: leftClamped,
+                                                              targetRect: arrangementRight,
+                                                              action: .arrangeLeftRight,
+                                                              visibleFrame: arrangementVisible,
+                                                              anchorTolerance: 36),
+                "arrangement verification rejects a window that remains in the other slot")
+         let oversizedLeft = WindowLayoutGeometry.anchoredRect(for: .arrangeLeftRight,
+                                                               targetRect: arrangementLeft,
+                                                               actualSize: CGSize(width: 1600, height: 900),
+                                                               visibleFrame: arrangementVisible)
+         let oversizedRight = WindowLayoutGeometry.anchoredRect(for: .arrangeLeftRight,
+                                                                targetRect: arrangementRight,
+                                                                actualSize: CGSize(width: 1600, height: 900),
+                                                                visibleFrame: arrangementVisible)
+         suite.expect(oversizedLeft.midX < oversizedRight.midX,
+                "windows larger than the display retain distinct slot-centered positions instead of both clamping left")
+
+         let mru: [CGWindowID] = [30, 10, 20, 30, 99]
+         let frontToBack: [CGWindowID] = [20, 40, 10]
+         let eligible: Set<CGWindowID> = [10, 20, 30, 40]
+         suite.expect(WindowLayoutArrangementOrder.orderedWindowIDs(mostRecentFirst: mru,
+                                                                     frontToBack: frontToBack,
+                                                                     eligibleWindowIDs: eligible)
+                 == [30, 10, 20, 40],
+                "multi-window arrangement follows exact window MRU and deterministically appends unseen visible windows")
+
     }
 }
