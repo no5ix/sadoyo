@@ -440,7 +440,8 @@ final class WindowLayoutService: ObservableObject {
         var targets: [WindowLayoutTarget] = [focusedTarget]
         var seen = Set<WindowLayoutWindowKey>([focusedTarget.key])
         if targets.count < slots.count {
-            for candidate in arrangementCandidates(onScreenWindowIDs: onScreenWindowIDs,\n                                                                  frontToBackWindowIDs: frontToBackWindowIDs) {
+            for candidate in arrangementCandidates(onScreenWindowIDs: onScreenWindowIDs,
+                                                                  frontToBackWindowIDs: frontToBackWindowIDs) {
                 guard targets.count < slots.count else { break }
                 if seen.insert(candidate.key).inserted {
                     targets.append(candidate)
@@ -827,7 +828,8 @@ final class WindowLayoutService: ObservableObject {
     private func verified(_ context: SettleContext) -> Bool {
         guard let actual = frame(of: context.window) else { return false }
         return actual.isClose(to: context.frame, tolerance: frameTolerance)
-            || accepted(actual: actual, targetRect: context.targetRect, action: context.action,\n                        visibleFrame: context.screenVisibleFrame)
+            || accepted(actual: actual, targetRect: context.targetRect, action: context.action,
+                        visibleFrame: context.screenVisibleFrame)
     }
 
     // The action already reported success while the window was settling, so a
