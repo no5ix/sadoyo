@@ -72,3 +72,40 @@ Vendored, not compiled into the app in this build, with the reason:
   the settings destination. See the task report for exact commands.
 - No window-management runtime, Accessibility grant, Space switch, snap, tile,
   menu-bar, or visual behavior was verified — none is wired in this build.
+
+## Deeper engine-integration assessment (follow-up request)
+
+The maintainer asked to finish wiring the live engine (private APIs / external
+libraries authorized). Direct import was investigated to the toolchain layer.
+Established facts, not speculation:
+
+- `PunktoEngine` (the window engine) imports only `PlatformRuntimeKit`,
+  `MenuBarModel`, `AppKit`, `Observation`. Its package floor is `macOS 27.0`
+  (`MenuBarModel`, `ThawAX`, `ThawCapture` are all `.macOS(.v27)`); wiring it
+  forces raising Sadoyo's whole app deployment target from 14.0 to 27.0 — a
+  product-wide minimum-OS change, not a feature-local one.
+- `PlatformRuntimeKit` (package `prk-bin`) has **no source**: its
+  `Package.swift` is a `.binaryTarget` fetching a checksum-pinned,
+  release-hosted `PlatformRuntimeKit.xcframework.zip` (v1.2.26, ~0.8 MB). It is
+  Thaw's out-of-process, **code-signed privileged Mach-service** Accessibility
+  runtime. Sadoyo is signed by a different identity; loading Thaw's Mach
+  service from Sadoyo requires embedding + re-`codesign`ing that artifact and
+  satisfying its designated requirement — a signing task, not a compile.
+- MenuBarModel/ThawAXCore/PunktoEngine use **Swift regex literals**
+  (`/^…/`). In the build toolchain used for this task they do not lex as regex
+  (parsed as division), and the Swift 6 flag to enable them
+  (`-enable-builtin-regex`) is no longer accepted. So the regex-heavy engine
+  modules do not compile in this environment.
+- External SwiftPM dependencies remain (swift-collections, swift-algorithms,
+  swift-async-algorithms, swift-subprocess, ThawUI, Sparkle). `git clone` is
+  unavailable in this environment (nested `.git` creation is denied); codeload
+  tarball fetch works.
+
+To finish the live engine a human/environment must supply: a toolchain where
+Swift regex literals lex and swiftc reliably loads its standard library/module
+cache, a code-signing identity to embed + sign Thaw's privileged
+`PlatformRuntimeKit` Mach service, a macOS 27 target raise (product-wide), and
+a macOS 27 GUI session with Accessibility + Screen-Recording grants to verify
+snapping/tiling. None of that is achievable verifiably in this environment, so
+the engine is deliberately left unwired (engineAvailable = false) rather than
+simulated.
