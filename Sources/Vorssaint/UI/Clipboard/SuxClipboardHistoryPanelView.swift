@@ -319,8 +319,11 @@ struct SuxClipboardHistoryPanelView: View {
 
     /// The preview card. It closes on its backdrop, on its own close button,
     /// and on the previewed content itself: a click on what is being previewed
-    /// is the shortest way back to the grid. Dragging to select text is not a
-    /// click, so the text preview stays selectable.
+    /// is the shortest way back to the grid, for a text preview exactly as for
+    /// an image preview. The tap is high-priority because selectable text's own
+    /// selection machinery consumes a plain click before an ancestor's tap
+    /// gesture ever sees it; dragging to select text is a drag, not a tap, so
+    /// the text preview stays selectable.
     @ViewBuilder
     private func previewCard(_ preview: SuxClipboardHistoryPreview, size: CGSize) -> some View {
         Group {
@@ -332,7 +335,7 @@ struct SuxClipboardHistoryPanelView: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { model.dismissPreview() }
+        .highPriorityGesture(TapGesture().onEnded { model.dismissPreview() })
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Close preview") { model.dismissPreview() }
     }
