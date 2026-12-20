@@ -80,6 +80,46 @@ struct HostResponse: Sendable {
     }
 }
 
+/// Sadoyo: the Direct Network auth decision, extracted as a pure function so
+/// the ordering is testable. One rule, applied at every direct-auth entry
+/// point (the /T/ link bootstrap, the ?token= bootstrap, the cookie check,
+/// and the passcode POST): a correct token authenticates first, and the
+/// failure-rate window gates only mismatches. Upstream gated every attempt
+/// on the shared 60 s / 5-failure buckets first, so failures of *other*
+/// devices on the network (stale cookies, scanners, retries) locked out
+/// peers holding a perfectly valid saved link and forced them to re-enter
+/// the access token.
+public enum DirectAuthFlow {
+    public enum Outcome: Equatable {
+        case authenticated
+        case rateLimited(retryAfter: Int)
+        case denied
+    }
+
+    public static let windowSeconds: TimeInterval = 60
+    public static let maxFailures = 5
+
+    /// `peerFailures` / `globalFailures` are the attempts recorded *before*
+    /// this one; the mismatch under evaluation counts as the next failure.
+    public static func evaluate(token: String?, expected: String,
+                                peerFailures: [Date], globalFailures: [Date],
+                                now: Date) -> Outcome {
+        if let token, DirectNetworkConfig.tokenMatches(token, expected: expected) {
+            return .authenticated
+        }
+        let peer = peerFailures.filter { now.timeIntervalSince($0) < windowSeconds } + [now]
+        let global = globalFailures.filter { now.timeIntervalSince($0) < windowSeconds }
+        var oldest: Date?
+        if peer.count >= maxFailures, let first = peer.min() { oldest = first }
+        if global.count >= maxFailures, let first = global.min() {
+            oldest = oldest.map { Swift.min($0, first) } ?? first
+        }
+        guard let oldest else { return .denied }
+        let remaining = Int(ceil(windowSeconds - now.timeIntervalSince(oldest)))
+        return .rateLimited(retryAfter: max(1, Swift.min(Int(windowSeconds), remaining)))
+    }
+}
+
 actor HostHTTPServer {
     typealias Handler = @Sendable (HostRequest) async throws -> HostResponse
     typealias UploadCreator = @Sendable (String, String, String?, String?, Bool, String?) async throws -> (url: URL, handle: FileHandle?, relativePath: String, releaseLease: (@Sendable () -> Void)?)
@@ -87,7 +127,6 @@ actor HostHTTPServer {
 
     private static let directCookieName = "tr_direct"
     private static let authWindowSeconds: TimeInterval = 60
-    private static let authMaxFailures = 5
 
     private let listener: TailHTTPServer
     private let pacer: HTTPTransferPacer
@@ -162,6 +201,26 @@ actor HostHTTPServer {
 
     func setRemoteURL(_ url: URL?) { remoteOrigin = url?.absoluteString }
     func waitUntilListening() async throws { try await listener.waitUntilListening() }
+
+    /// Sadoyo: the direct (LAN/VPN) listener binds 0.0.0.0, so interface
+    /// teardown around sleep can end its accept loop for good, while the
+    /// loopback listener that Tailscale Serve fronts is untouched — the
+    /// Tailscale link keeps working and the saved LAN link goes dead. The
+    /// bridge calls this after wake and on network recovery; it restarts
+    /// the direct listener exactly when Direct Network is wanted and is
+    /// not listening.
+    func ensureDirectListening() async throws {
+        guard directConfig.enabled else { return }
+        let alive: Bool
+        if let directListener {
+            alive = await directListener.listeningPort != nil
+        } else {
+            alive = false
+        }
+        guard !alive else { return }
+        NSLog("TailRemote Direct Network: listener is down; restarting it on port \(directConfig.port).")
+        try await configureDirect(directConfig)
+    }
 
     var listeningPort: UInt16? {
         get async {
@@ -296,50 +355,46 @@ actor HostHTTPServer {
            (request.path.hasPrefix("/T/") || request.path.hasPrefix("/t/")) {
             let pathToken = String(request.path.dropFirst(3))
             if !pathToken.isEmpty && !pathToken.contains("/") {
-                if let retryAfter = rateLimitRetryAfter(peerIP) {
-                    return rateLimitedResponse(retryAfter: retryAfter)
-                }
-                let matchedToken = directConfig.token
-                if DirectNetworkConfig.tokenMatches(pathToken, expected: matchedToken) {
-                    clearAuthFailures(peerIP)
+                // Sadoyo: validate the link token before consulting the
+                // failure windows; a saved link keeps working no matter how
+                // many other devices tripped the limiter.
+                switch directAuthOutcome(token: pathToken, peerIP: peerIP) {
+                case .authenticated:
                     return HostResponse(
                         status: 302,
                         headers: [
                             "location": "/",
                             "cache-control": "no-store",
                             "referrer-policy": "no-referrer",
-                            "set-cookie": makeDirectCookie(token: matchedToken),
+                            "set-cookie": makeDirectCookie(token: directConfig.token),
+                            "x-frame-options": "DENY",
+                            "x-content-type-options": "nosniff"
+                        ]
+                    )
+                case .rateLimited(let retryAfter):
+                    return rateLimitedResponse(retryAfter: retryAfter)
+                case .denied:
+                    return HostResponse(
+                        status: 302,
+                        headers: [
+                            "location": "/",
+                            "cache-control": "no-store",
                             "x-frame-options": "DENY",
                             "x-content-type-options": "nosniff"
                         ]
                     )
                 }
-                recordAuthFailure(peerIP)
-                return HostResponse(
-                    status: 302,
-                    headers: [
-                        "location": "/",
-                        "cache-control": "no-store",
-                        "x-frame-options": "DENY",
-                        "x-content-type-options": "nosniff"
-                    ]
-                )
             }
         }
 
         // One-click QR / link bootstrap: GET /?token=<secret> sets HttpOnly cookie and strips token from URL.
         if request.method == "GET" && !request.path.hasPrefix("/api/"),
            let queryToken = request.query["token"], !queryToken.isEmpty {
-            if let retryAfter = rateLimitRetryAfter(peerIP) {
-                return rateLimitedResponse(retryAfter: retryAfter)
-            }
-            let matchedToken = directConfig.token
-            if DirectNetworkConfig.tokenMatches(queryToken, expected: matchedToken) {
-                clearAuthFailures(peerIP)
+            // Sadoyo: token first, failures after (as in the /T/ bootstrap).
+            if case .authenticated = directAuthOutcome(token: queryToken, peerIP: peerIP) {
                 let base = await response(to: request, local: false, direct: true, origin: origin, clientIP: peerIP, hostHeader: host, inlineStatus: true)
-                return makeBootstrapResponse(base: base, path: request.path, token: matchedToken)
+                return makeBootstrapResponse(base: base, path: request.path, token: directConfig.token)
             }
-            recordAuthFailure(peerIP)
         }
 
         // Handle POST /api/auth before checking cookie.
@@ -353,16 +408,14 @@ actor HostHTTPServer {
         var authenticated = false
         var clearStaleCookie = false
         if let cookieValue = extractDirectCookie(request) {
-            if let retryAfter = rateLimitRetryAfter(peerIP) {
-                return rateLimitedResponse(retryAfter: retryAfter)
-            }
-            if !directConfig.token.isEmpty && DirectNetworkConfig.constantTimeEqual(cookieValue, directConfig.token) {
+            // Sadoyo: a valid cookie authenticates first; only mismatches
+            // consult and feed the failure windows.
+            switch directAuthOutcome(token: cookieValue, peerIP: peerIP) {
+            case .authenticated:
                 authenticated = true
-            } else {
-                recordAuthFailure(peerIP)
-                if let retryAfter = rateLimitRetryAfter(peerIP) {
-                    return rateLimitedResponse(retryAfter: retryAfter, clearCookie: true)
-                }
+            case .rateLimited(let retryAfter):
+                return rateLimitedResponse(retryAfter: retryAfter, clearCookie: true)
+            case .denied:
                 clearStaleCookie = true
             }
         }
@@ -405,24 +458,6 @@ actor HostHTTPServer {
         )
     }
 
-    private func rateLimitRetryAfter(_ peerIP: String) -> Int? {
-        let now = Date()
-        let recentPeer = (authFailures[peerIP] ?? []).filter { now.timeIntervalSince($0) < Self.authWindowSeconds }
-        authFailures[peerIP] = recentPeer.isEmpty ? nil : recentPeer
-        globalAuthFailures = globalAuthFailures.filter { now.timeIntervalSince($0) < Self.authWindowSeconds }
-
-        var oldest: Date?
-        if recentPeer.count >= Self.authMaxFailures, let first = recentPeer.first {
-            oldest = first
-        }
-        if globalAuthFailures.count >= Self.authMaxFailures, let first = globalAuthFailures.first {
-            oldest = oldest.map { min($0, first) } ?? first
-        }
-        guard let oldest else { return nil }
-        let remaining = Int(ceil(Self.authWindowSeconds - now.timeIntervalSince(oldest)))
-        return max(1, min(Int(Self.authWindowSeconds), remaining))
-    }
-
     private func rateLimitedResponse(retryAfter: Int, clearCookie: Bool = false) -> HostResponse {
         var extra = ["Retry-After": String(retryAfter)]
         if clearCookie { extra["Set-Cookie"] = makeClearDirectCookie() }
@@ -454,9 +489,6 @@ actor HostHTTPServer {
     }
 
     private func handleDirectAuth(_ request: HTTPRequest, peerIP: String) async -> HostResponse {
-        if let retryAfter = rateLimitRetryAfter(peerIP) {
-            return rateLimitedResponse(retryAfter: retryAfter)
-        }
         let body: Data
         do {
             body = try await request.readBodyData(maxBytes: 4096)
@@ -475,22 +507,44 @@ actor HostHTTPServer {
         guard let dict = try? JSONObject.decode(body), let token = dict["token"] as? String else {
             return .error("Enter the passcode to connect.", status: 400, authRequired: true)
         }
-        if let retryAfter = rateLimitRetryAfter(peerIP) {
-            return rateLimitedResponse(retryAfter: retryAfter)
-        }
         let candidate = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard DirectNetworkConfig.tokenMatches(candidate, expected: directConfig.token) else {
-            recordAuthFailure(peerIP)
+        // Sadoyo: verify the typed passcode first, so the rate windows gate
+        // wrong attempts, not the person entering the right code after a
+        // storm of failures from elsewhere on the network.
+        switch directAuthOutcome(token: candidate, peerIP: peerIP) {
+        case .authenticated:
+            do {
+                return try .json(["ok": true], status: 200, extraHeaders: [
+                    "Set-Cookie": makeDirectCookie(token: directConfig.token)
+                ])
+            } catch {
+                return .error(error.localizedDescription, status: 500)
+            }
+        case .rateLimited(let retryAfter):
+            return rateLimitedResponse(retryAfter: retryAfter)
+        case .denied:
             return .error("Incorrect passcode.", status: 401, authRequired: true)
         }
-        clearAuthFailures(peerIP)
-        do {
-            return try .json(["ok": true], status: 200, extraHeaders: [
-                "Set-Cookie": makeDirectCookie(token: directConfig.token)
-            ])
-        } catch {
-            return .error(error.localizedDescription, status: 500)
+    }
+
+    /// Sadoyo: applies `DirectAuthFlow.evaluate` to the server's failure
+    /// bookkeeping. A match clears this peer's failures; a mismatch is
+    /// recorded and then gated by the shared window.
+    private func directAuthOutcome(token: String?, peerIP: String) -> DirectAuthFlow.Outcome {
+        let outcome = DirectAuthFlow.evaluate(
+            token: token,
+            expected: directConfig.token,
+            peerFailures: authFailures[peerIP] ?? [],
+            globalFailures: globalAuthFailures,
+            now: Date()
+        )
+        switch outcome {
+        case .authenticated:
+            clearAuthFailures(peerIP)
+        case .denied, .rateLimited:
+            recordAuthFailure(peerIP)
         }
+        return outcome
     }
 
     private func extractDirectCookie(_ request: HTTPRequest) -> String? {
