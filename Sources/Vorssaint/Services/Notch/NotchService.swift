@@ -2355,7 +2355,13 @@ final class NotchService: ObservableObject {
         // and the pointer's moves are asked for no more.
         syncPointerWatching()
         if noticeExpanded { noticeWork?.cancel(); noticeWork = nil }
-        mutatePresentation(transitionContent: expanded || peeking || noticeExpanded ? .dismiss : .none) {
+        // Ordinary expanded pages leave with the shape, rather than using the
+        // delayed .dismiss reveal. The compact surface is already installed by
+        // the state mutation below; keep the shared hosting layer hidden until
+        // the window that owned the page has finished its collapse.
+        let collapseTransition: NotchContentTransition = noticeExpanded || peeking ? .dismiss
+            : expanded ? .depart : .none
+        mutatePresentation(transitionContent: collapseTransition) {
             if noticeExpanded { notice = nil; noticeExpanded = false }
             expanded = false
             // No display carries the page: every window of the island goes back
@@ -2372,6 +2378,14 @@ final class NotchService: ObservableObject {
             sectionQuery = ""
             highlightedSection = nil
             sectionRow = 0
+        }
+        if collapseTransition == .depart {
+            surface?.whenSettled { [weak self, weak surface] in
+                // A reopen or a newer presentation takes ownership of the
+                // hosting layer. Never finish an obsolete departure over it.
+                guard let self, let surface, !self.expanded, surface.departsContent else { return }
+                surface.finishDeparture()
+            }
         }
         surface?.panel.acceptsKeyFocus = false
         resignPanelKey()
