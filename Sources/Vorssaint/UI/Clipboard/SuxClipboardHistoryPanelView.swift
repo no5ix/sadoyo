@@ -335,7 +335,7 @@ struct SuxClipboardHistoryPanelView: View {
             }
         }
         .contentShape(Rectangle())
-        .highPriorityGesture(TapGesture()) { model.dismissPreview() }
+        .highPriorityGesture(TapGesture().onEnded { model.dismissPreview() })
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Close preview") { model.dismissPreview() }
     }
