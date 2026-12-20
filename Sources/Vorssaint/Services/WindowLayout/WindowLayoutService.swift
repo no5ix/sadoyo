@@ -422,7 +422,12 @@ final class WindowLayoutService: ObservableObject {
     private func applyArrangement(_ action: WindowLayoutAction,
                                   focusedTarget: WindowLayoutTarget) -> WindowLayoutResult {
         let screens = NSScreen.screens
-        guard let screen = bestScreen(for: focusedTarget.frame, screens: screens) else {
+        let focusedRect = appKitFrame(fromAX: focusedTarget.frame)
+        let focusedCenter = CGPoint(x: focusedRect.midX, y: focusedRect.midY)
+        // Arrangement is scoped to the display containing the focused window,
+        // not the global on-screen window list across every connected display.
+        guard let screen = screens.first(where: { $0.frame.contains(focusedCenter) })
+                ?? bestScreen(for: focusedTarget.frame, screens: screens) else {
             return finish(.failure(.failed))
         }
         guard let frontToBackWindowIDs = onScreenWindowOrder() else {
@@ -441,7 +446,8 @@ final class WindowLayoutService: ObservableObject {
         var seen = Set<WindowLayoutWindowKey>([focusedTarget.key])
         if targets.count < slots.count {
             for candidate in arrangementCandidates(onScreenWindowIDs: onScreenWindowIDs,
-                                                   frontToBackWindowIDs: frontToBackWindowIDs) {
+                                                   frontToBackWindowIDs: frontToBackWindowIDs,
+                                                   screenFrame: screen.frame) {
                 guard targets.count < slots.count else { break }
                 if seen.insert(candidate.key).inserted {
                     targets.append(candidate)
@@ -489,7 +495,8 @@ final class WindowLayoutService: ObservableObject {
     /// not in it and are never touched; a window whose membership cannot be
     /// established is left alone.
     private func arrangementCandidates(onScreenWindowIDs: Set<CGWindowID>,
-                                       frontToBackWindowIDs: [CGWindowID]) -> [WindowLayoutTarget] {
+                                       frontToBackWindowIDs: [CGWindowID],
+                                       screenFrame: NSRect) -> [WindowLayoutTarget] {
         let ownBundleID = Bundle.main.bundleIdentifier
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
@@ -520,6 +527,14 @@ final class WindowLayoutService: ObservableObject {
                                           app: app,
                                           onScreenWindowIDs: onScreenWindowIDs,
                                           capability: .frame) else { continue }
+                // WindowServer's on-screen list is system-wide. Stage Manager
+                // and multi-display setups therefore need a second, geometric
+                // display boundary before a window can become an arrangement
+                // candidate. Attribute a window to the display containing its
+                // center so a spanning window is never moved from another display.
+                let rect = appKitFrame(fromAX: target.frame)
+                guard WindowLayoutDisplayMembership.contains(frame: rect,
+                                                                     screenFrame: screenFrame) else { continue }
                 candidatesByWindowID[target.key.windowID] = target
             }
         }

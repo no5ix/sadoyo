@@ -1779,5 +1779,18 @@ enum WindowLayoutFeatureTests {
                  == [30, 10, 20, 40],
                 "multi-window arrangement follows exact window MRU and deterministically appends unseen visible windows")
 
+         let displayOne = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+         let displayTwo = CGRect(x: 1920, y: 0, width: 1920, height: 1080)
+         suite.expect(WindowLayoutDisplayMembership.contains(
+                         frame: CGRect(x: 300, y: 200, width: 900, height: 650),
+                         screenFrame: displayOne)
+                 && !WindowLayoutDisplayMembership.contains(
+                         frame: CGRect(x: 2100, y: 200, width: 900, height: 650),
+                         screenFrame: displayOne)
+                 && WindowLayoutDisplayMembership.contains(
+                         frame: CGRect(x: 2100, y: 200, width: 900, height: 650),
+                         screenFrame: displayTwo),
+                "arrangement candidates are restricted to the display containing each window center")
+
     }
 }
