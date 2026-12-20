@@ -487,6 +487,7 @@ public final class TailRemoteEmbeddedEngine {
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.tailnetRecovery?.handleWake()
+                    self?.restartDirectListenerIfNeeded()
                 }
             }
         }
@@ -500,11 +501,30 @@ public final class TailRemoteEmbeddedEngine {
                     self.lastNetworkPathStatus = status
                     if hadInitialSnapshot && status == .satisfied {
                         self.tailnetRecovery?.handleNetworkSatisfied(isConnected: self.host?.access != nil)
+                        self.restartDirectListenerIfNeeded()
                     }
                 }
             }
             monitor.start(queue: pathMonitorQueue)
             pathMonitor = monitor
+        }
+    }
+
+    /// Sadoyo: interface teardown around sleep can leave the direct
+    /// (0.0.0.0) LAN listener's accept loop dead for the rest of the run
+    /// while the loopback listener Tailscale Serve fronts keeps working —
+    /// exactly the reported "Tailscale connects, the saved LAN link is
+    /// dead" split. Ask the server to re-arm the direct listener after a
+    /// wake or a satisfied network path; it is a no-op when the listener
+    /// is healthy.
+    private func restartDirectListenerIfNeeded() {
+        guard isRunning, let server else { return }
+        Task {
+            do {
+                try await server.ensureDirectListening()
+            } catch {
+                NSLog("Sadoyo TailRemote Direct Network restart: %@", error.localizedDescription)
+            }
         }
     }
 

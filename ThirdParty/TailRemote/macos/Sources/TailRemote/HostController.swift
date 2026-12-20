@@ -343,7 +343,18 @@ final class HostController {
 
     @inline(never)
     private func parseOffer(_ req: HostRequest) throws -> ParsedOffer {
-        PlatformPower.wakeDisplay()
+        // Sadoyo: wake-for-view only on an unlocked console. Waking the
+        // display into the lock transition is what drove Sadoyo's observed
+        // AppKit crash (a background-role window layout pass racing the
+        // login-window switch, -[BSKeyedSettings …] unrecognized selector in
+        // the view-tree layout); it also wakes a display the person asleep
+        // in front of it locked on purpose. An incoming offer's own viewer
+        // capture runs against the display objects once the machine is
+        // awake; a locked console unlocks first, and every *legitimate*
+        // wake (power button, Wake-on-LAN, unlock) needs nothing from here.
+        if !SessionGate.screenIsLocked {
+            PlatformPower.wakeDisplay()
+        }
         let o = try JSONObject.decode(req.body)
         guard let sdp = o["sdp"] as? String,
               let displayID = o["displayID"] as? String,

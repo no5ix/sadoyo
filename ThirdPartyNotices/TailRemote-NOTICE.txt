@@ -46,7 +46,16 @@ the host reaches them through Sadoyo's own TailRemoteService
 vendored-side bridge TailRemoteEmbeddedEngine
 (ThirdParty/TailRemote/Bridge/TailRemoteEmbeddedEngine.swift), which
 replaces the excluded app delegate and boots the same host runtime inside
-Sadoyo. The vendored sources are otherwise verbatim.
+Sadoyo. The vendored sources are verbatim apart from Sadoyo's
+tracked fixes, marked `Sadoyo:` at each site (see
+docs/decisions/0035-tailremote-locked-session-and-direct-listener-lifecycle.md):
+Platform/SessionGate.swift (new, the locked-console probe);
+HostController.swift (no display wake for a remote-desktop offer while
+the console is locked); Server.swift (DirectAuthFlow: a valid direct
+network token authenticates before the failure windows, which gate
+mismatches only; ensureDirectListening restarts the 0.0.0.0 LAN/VPN
+listener after sleep/wake when it is down; the Bridge calls it on wake
+and on network recovery).
 
 Modules are compiled by build.sh: build_tailremote_modules builds the
 minimal Mbed TLS (downloaded and SHA-256-verified by upstream's own script

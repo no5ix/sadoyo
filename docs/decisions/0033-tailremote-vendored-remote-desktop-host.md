@@ -23,7 +23,9 @@
   @main entry, status item, login item), CLI.swift, UITestHarness.swift,
   RTCAudioDeviceSupport (WebRTC test path only), the MiniQr/TailOpus
   implementations (Windows/Linux only), packaging, and the release scripts.
-  The vendored sources are verbatim. A Sadoyo-authored composition root,
+  The vendored sources are verbatim apart from the Sadoyo fixes listed
+  in 0035 (`ThirdParty/TailRemote/macos/Sources/TailRemote/Platform/SessionGate.swift`
+  is Sadoyo-authored). A Sadoyo-authored composition root,
   `TailRemoteEmbeddedEngine` (`ThirdParty/TailRemote/Bridge`), replaces the app
   delegate: it boots HostController + HostHTTPServer (web root from the bundle,
   loopback port 17581, Tailscale Serve fronts https on 7443), the direct-LAN

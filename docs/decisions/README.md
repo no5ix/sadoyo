@@ -67,3 +67,4 @@ Decisions must reflect an explicit design choice, not a guess about the code. Up
 - 0032. AI and VV identity secrets live in plain files, not the Keychain
 - 0033. TailRemote runs the vendored Tailscale remote-desktop host inside Sadoyo
 - 0034. A clipboard paste is inserted the way Direct Dictation inserts
+- 0035. The vendored TailRemote host carries Sadoyo's locked-session and LAN-lifecycle fixes
