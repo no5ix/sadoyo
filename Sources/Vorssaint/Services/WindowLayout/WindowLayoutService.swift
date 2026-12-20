@@ -533,7 +533,8 @@ final class WindowLayoutService: ObservableObject {
                 // candidate. Attribute a window to the display containing its
                 // center so a spanning window is never moved from another display.
                 let rect = appKitFrame(fromAX: target.frame)
-                guard screenFrame.contains(CGPoint(x: rect.midX, y: rect.midY)) else { continue }
+                guard WindowLayoutDisplayMembership.contains(frame: rect,
+                                                                     screenFrame: screenFrame) else { continue }
                 candidatesByWindowID[target.key.windowID] = target
             }
         }
