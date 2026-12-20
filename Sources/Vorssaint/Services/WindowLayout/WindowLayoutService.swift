@@ -412,9 +412,9 @@ final class WindowLayoutService: ObservableObject {
     }
 
     /// Arranges several windows on the current Space in one press. The
-    /// focused window takes the first slot; the remaining eligible windows
-    /// follow in the front-to-back order the app already keeps, and the
-    /// layout fills its slots from there. Windows on other Spaces,
+    /// focused window takes the first slot; remaining eligible windows follow
+    /// exact window-level MRU history, with WindowServer front-to-back order
+    /// as the deterministic fallback for untracked windows. Windows on other Spaces,
     /// minimized, floating, full-screen, and windows that cannot be proven
     /// eligible are never touched. Every target frame is computed before
     /// the first write, and one window's failure never cancels the windows
@@ -441,7 +441,7 @@ final class WindowLayoutService: ObservableObject {
         var seen = Set<WindowLayoutWindowKey>([focusedTarget.key])
         if targets.count < slots.count {
             for candidate in arrangementCandidates(onScreenWindowIDs: onScreenWindowIDs,
-                                                                  frontToBackWindowIDs: frontToBackWindowIDs) {
+                                                   frontToBackWindowIDs: frontToBackWindowIDs) {
                 guard targets.count < slots.count else { break }
                 if seen.insert(candidate.key).inserted {
                     targets.append(candidate)
@@ -478,10 +478,9 @@ final class WindowLayoutService: ObservableObject {
         return finish(.success(restored: false))
     }
 
-    /// Every eligible window on the active Space, front-to-back: apps in
-    /// the same front-to-back order the focused-target walk uses (frontmost
-    /// application, then the use tracker's MRU list), and inside an app,
-    /// Accessibility's own front-to-back window order. Eligibility is the
+    /// Every eligible window on the active Space, ordered by the shared
+    /// window-level MRU tracker rather than AXWindows' unspecified array order.
+    /// WindowServer front-to-back order supplies a stable fallback. Eligibility is the
     /// exact filter every existing placement already applies: an on-screen
     /// (active-Space) window id, real AXWindow role, not minimized, not a
     /// floating panel, at least 80pt on both axes, not in a native full
