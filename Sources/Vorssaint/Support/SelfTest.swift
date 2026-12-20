@@ -173,6 +173,27 @@ enum SelfTest {
             }
         }
 
+        // Thaw's dropdown carries its actions the same way, as per-item closures
+        // the app delegate runs. A "Settings…" item wired any other way is a dead
+        // click: Thaw's page never opens. Build the submenu the way the menu
+        // delegate rebuilds it on open, then check the item's wiring.
+        MainActor.assumeIsolated {
+            let thawApp = AppDelegate()
+            let thawText = FeatureStrings.thaw(L10n.shared.language)
+            let thawController = ThawMenuBarController(service: ThawService.shared, app: thawApp)
+            let thawMenu = thawController.makeSubmenu(title: thawText.title)
+            thawController.menuNeedsUpdate(thawMenu)
+            let thawSettings = thawMenu.items.first { $0.title == thawText.menuSettings }
+            if thawSettings == nil {
+                failures.append("Thaw dropdown Settings item")
+            } else if thawSettings?.target !== thawApp
+                || thawSettings?.action != #selector(AppDelegate.thawMenuAction(_:))
+                || !(thawSettings?.representedObject is ThawMenuAction)
+                || thawSettings?.isEnabled != true {
+                failures.append("Thaw dropdown Settings wiring")
+            }
+        }
+
         for warning in warnings {
             print("SELFTEST WARNING: \(warning)")
         }

@@ -1,0 +1,25 @@
+Thaw — vendored source in ThirdParty/Thaw/
+
+This Sadoyo build vendors the Thaw macOS window-manager source as a feature
+(FeatureCatalog case .thaw). The vendored code is a private-use, educational
+import requested by the maintainer; it has not been audited for license
+compatibility, redistribution, signing, App Store, or release use, and it is
+not enabled for those uses. Sadoyo does not redistribute Thaw.
+
+Upstream:  https://github.com/thaw-app/Thaw
+Commit:    feae967b4913cee48d954ca9f9d5de0ba13337fb (2026-12-16)
+License:   GNU GPL-3.0-only (see Thaw-GPL-3.0-LICENSE) with the
+           LICENSE-EXCEPTION granting an additional permission to combine the
+           Program with PlatformRuntimeKit. See Thaw-LICENSE-EXCEPTION.
+SPDX:      GPL-3.0-only (upstream); Sadoyo's own new files keep Sadoyo's
+           license header. The vendored files retain their upstream headers.
+
+Sadoyo compiles a dependency-light subset (ThawConcurrency, ThawModuleKit,
+TriggersCore) as static modules via build.sh. The full window-management engine
+(PunktoEngine) is vendored but NOT compiled into the app in this build: it
+requires external SwiftPM packages (swift-collections, swift-algorithms,
+swift-async-algorithms, swift-subprocess, Sparkle), a Mach-service helper
+(PlatformRuntimeKit, prk-bin), an accessibility XPC provider, a menu-bar
+capture bundle, ScreenCaptureKit/Synchronization APIs at macOS 15, and Swift
+regex literals. Those boundaries are documented in
+docs/decisions/thaw-feature.md.

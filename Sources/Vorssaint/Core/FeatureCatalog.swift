@@ -28,7 +28,7 @@ enum AppFeature: String, CaseIterable {
     // Tools
     case quickLauncher, quickToggles, quitApps, colorPicker, screenOCR, cleaningMode, mediaTools,
          cleaner, uninstaller, homebrew, appUpdates, screenshot, cameraPreview, radialMenu, scratchpad,
-         commandBar, screenRecorder, wallpaper, killProcess, portManager, sysdataClear, vv
+         commandBar, screenRecorder, wallpaper, killProcess, portManager, sysdataClear, vv, thaw
     // Dynamic Island, then its extensions
     case notch, notchCalendar, notchNotifications, notchGestures, notchTimer, notchAccessories, notchLyrics,
          notchQueue, notchLiveEqualizer, notchDownloads, notchAgents, notchWatch, notchSplash, notchMascot
@@ -115,7 +115,7 @@ extension AppFeature {
             return .energyDisplay
         case .quickLauncher, .quickToggles, .quitApps, .colorPicker, .screenOCR, .cleaningMode, .mediaTools,
              .cleaner, .uninstaller, .homebrew, .appUpdates, .screenshot, .cameraPreview, .radialMenu,
-             .scratchpad, .commandBar, .screenRecorder, .wallpaper, .killProcess, .portManager, .sysdataClear, .vv:
+             .scratchpad, .commandBar, .screenRecorder, .wallpaper, .killProcess, .portManager, .sysdataClear, .vv, .thaw:
             return .tools
         case .notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories,
              .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch,
@@ -214,6 +214,8 @@ extension AppFeature {
         case .sysdataClear: return "internaldrive"
         // A Mac driven from a phone on the same network: the remote-control host.
         case .vv: return "macbook.and.iphone"
+        // A window snapped into a screen's edge: the window manager.
+        case .thaw: return "macwindow.on.rectangle"
         case .monitorCPU: return "cpu"
         case .monitorGPU: return "rectangle.connected.to.line.below"
         case .monitorMemory: return "memorychip"
@@ -279,6 +281,8 @@ extension AppFeature {
         case .mouseClickDebounce: return [DefaultsKey.mouseClickDebounceEnabled]
         // One master switch starts the remote-control host and streams to a paired iOS device.
         case .vv: return [DefaultsKey.vvEnabled]
+        // One master switch loads the vendored Thaw modules and their surfaces.
+        case .thaw: return [DefaultsKey.thawEnabled]
         case .notchGestures: return [DefaultsKey.notchGesturesEnabled]
         case .notchTimer: return [DefaultsKey.notchTimerEnabled]
         case .notchAccessories: return [DefaultsKey.notchAccessoriesEnabled]
@@ -407,6 +411,10 @@ extension AppFeature {
         // (Accessibility) and forwards the Mac's sound to a device (Microphone). Local-network
         // and Bonjour pairing are gated by Info.plist, not an AppPermission.
         case .vv: return [.screenRecording, .accessibility, .microphone]
+        // Window management reads other apps' windows and their frames
+        // (Accessibility) and needs the screen's window geometry
+        // (Screen Recording). It streams no audio, so no microphone grant.
+        case .thaw: return [.accessibility, .screenRecording]
         case .cameraPreview: return [.camera]
         case .keepAwake: return [.accessibility]
         case .brightness: return [.accessibility]
@@ -528,7 +536,7 @@ extension AppFeature {
             return true
         case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .diskImageInstaller, .audioPriority,
              .wallpaper, .killProcess, .portManager, .fanControl, .notchMascot, .spacesOrder, .quitApps,
-             .notchSplash, .inputSourceMemory, .trackpadGestures, .vimKeyboard, .sysdataClear, .vv:
+             .notchSplash, .inputSourceMemory, .trackpadGestures, .vimKeyboard, .sysdataClear, .vv, .thaw:
             return false
         }
     }

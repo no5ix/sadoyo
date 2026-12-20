@@ -412,6 +412,10 @@ final class FeatureRuntime: ObservableObject {
         // coordinator; FeatureRuntime runs its bindings on the main thread, so
         // assuming isolation here is safe (unlike a background caller).
         .vv: { MainActor.assumeIsolated { VVService.shared.syncWithPreferences() } },
+        // ThawService is a main-actor service over the vendored Thaw modules;
+        // FeatureRuntime runs its bindings on the main thread, so assuming
+        // isolation here is safe (unlike a background caller).
+        .thaw: { MainActor.assumeIsolated { ThawService.shared.syncWithPreferences() } },
         .monitorCPU: { FeatureRuntime.syncMonitor() },
         .monitorGPU: { FeatureRuntime.syncMonitor() },
         .monitorMemory: { FeatureRuntime.syncMonitor() },

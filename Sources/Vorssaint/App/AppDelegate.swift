@@ -71,6 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// service stays free of that graph. Created on first use on the main thread.
     private var vvMenuBar: VVMenuBarController?
 
+    /// Thaw's dropdown, nested under the app menu's "Thaw Window Manager" item.
+    /// Owned by the app layer for the same reason, created on first use.
+    private var thawMenuBar: ThawMenuBarController?
+
     // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -1757,6 +1761,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             menu.addItem(vvItem)
         }
 
+        // Thaw: when the feature is on, nest its window-manager dropdown here.
+        // The controller rebuilds the submenu on open, so its states are live.
+        if AppFeature.thaw.isAvailable, UserDefaults.standard.bool(forKey: DefaultsKey.thawEnabled) {
+            let thawTitle = FeatureStrings.thaw(L10n.shared.language).title
+            let thawItem = MainActor.assumeIsolated { () -> NSMenuItem in
+                if thawMenuBar == nil { thawMenuBar = ThawMenuBarController(service: ThawService.shared, app: self) }
+                let item = NSMenuItem(title: thawTitle, action: nil, keyEquivalent: "")
+                item.submenu = thawMenuBar?.makeSubmenu(title: thawTitle)
+                return item
+            }
+            menu.addItem(thawItem)
+        }
+
         if menu.items.isEmpty == false {
             menu.addItem(.separator())
         }
@@ -1810,6 +1827,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// menu items in this transient menu host.
     @objc func vvMenuAction(_ sender: NSMenuItem) {
         (sender.representedObject as? VVMenuAction)?.run()
+    }
+
+    /// Runs the closure a Thaw dropdown item carries. Every Thaw submenu item
+    /// uses this app delegate as its target, the same proven path as the app's
+    /// own menu items in this transient menu host.
+    @objc func thawMenuAction(_ sender: NSMenuItem) {
+        (sender.representedObject as? ThawMenuAction)?.run()
     }
 
     @objc private func menuCleaningMode() {

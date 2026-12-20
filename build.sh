@@ -209,6 +209,51 @@ else
     SDK="$(xcrun --show-sdk-path)"
 fi
 SDK_COMPAT_FLAGS=()
+# The Thaw feature vendors the Thaw window-manager (ThirdParty/Thaw) as static
+# Swift modules, the same way VV vendors Sill. Only the dependency-light,
+# system-frameworks-only spine compiles at the macOS 14 target: ThawConcurrency,
+# ThawModuleKit, and TriggersCore. The full window-management engine
+# (PunktoEngine) is vendored but not compiled: it needs external SwiftPM
+# packages, a PlatformRuntimeKit Mach-service helper, an accessibility XPC
+# provider, macOS 15 APIs, and Swift regex. Thaw is GPL-3.0; see
+# ThirdPartyNotices/Thaw-NOTICE.txt and docs/decisions/thaw-feature.md.
+#
+# The package name is Sadoyo's VV package name ON PURPOSE. One swiftc call takes
+# one -package-name and the last flag wins: naming the app module "sadoyo-thaw"
+# hides SillHostCore's `package`-scoped API (declared in package sadoyo-vv), so
+# VVService stops compiling the moment both vendored flag sets are linked into
+# the app and the test binary. Vendoring a second external spine into this app
+# therefore means ONE Swift package identity for both: the Thaw modules are
+# built as sadoyo-vv, and Thaw's compiled spine exports only `public` symbols,
+# so it is fully visible to a client compiled as sadoyo-vv.
+THAW_PACKAGE_NAME="sadoyo-vv"
+THAW_OUT="build/thaw"
+THAW_LIB_FLAGS=(-package-name "$THAW_PACKAGE_NAME" -I "$THAW_OUT" -L "$THAW_OUT" \
+    -lTriggersCore -lThawModuleKit -lThawConcurrency)
+
+# Compiles the dependency-light vendored Thaw modules into $THAW_OUT as static
+# archives plus the module interfaces the main app and test compile import with
+# THAW_LIB_FLAGS. Order is by dependency, exactly like the VV modules above.
+build_thaw_modules() {
+    mkdir -p "$THAW_OUT"
+    echo "Compiling Thaw host modules (ThawConcurrency, ThawModuleKit, TriggersCore)"
+    swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -module-name ThawConcurrency -package-name "$THAW_PACKAGE_NAME" \
+        -emit-library -static -emit-module -emit-module-path "$THAW_OUT/ThawConcurrency.swiftmodule" \
+        -o "$THAW_OUT/libThawConcurrency.a" \
+        ThirdParty/Thaw/packages/ThawConcurrency/Sources/ThawConcurrency/*.swift
+    swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -module-name ThawModuleKit -package-name "$THAW_PACKAGE_NAME" \
+        -emit-library -static -emit-module -emit-module-path "$THAW_OUT/ThawModuleKit.swiftmodule" \
+        -o "$THAW_OUT/libThawModuleKit.a" \
+        ThirdParty/Thaw/packages/ThawModuleKit/Sources/ThawModuleKit/*.swift
+    swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -module-name TriggersCore -package-name "$THAW_PACKAGE_NAME" \
+        -I "$THAW_OUT" -L "$THAW_OUT" -lThawModuleKit \
+        -emit-library -static -emit-module -emit-module-path "$THAW_OUT/TriggersCore.swiftmodule" \
+        -o "$THAW_OUT/libTriggersCore.a" \
+        ThirdParty/Thaw/packages/ThawTriggers/Sources/TriggersCore/*.swift
+}
 VM_STATISTICS_COMPAT_FLAGS=(-I Sources/VMStatisticsCompat)
 HID_EVENT_SYSTEM_FLAGS=(-I Sources/HIDEventSystem)
 if [[ "$SDK" == "$PINNED_SDK" ]]; then
@@ -307,6 +352,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/AI/AIEngine.swift
         Sources/Vorssaint/Core/VVStrings.swift
         Sources/Vorssaint/Services/VV/VVService.swift
+        Sources/Vorssaint/Core/ThawStrings.swift
+        Sources/Vorssaint/Services/Thaw/ThawService.swift
         Sources/Vorssaint/Core/NotchStrings.swift
         Sources/Vorssaint/Core/NotchTourStrings.swift
         Sources/Vorssaint/Core/NotchEditorStrings.swift
@@ -702,11 +749,12 @@ if (( TEST )); then
     TEST_OUTPUT_FILE_MAP="$TEST_OBJECT_DIR/output-file-map.json"
     write_swift_output_file_map "$TEST_OUTPUT_FILE_MAP" "$TEST_OBJECT_DIR" "${TEST_SOURCES[@]}"
     build_vv_modules
+    build_thaw_modules
     echo "▸ Building & running tests against $(basename "$SDK")…"
     swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
         -module-name VorssaintTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
+        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${THAW_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
     test_status=0
     ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
     if (( ${#TEST_ARGS} == 0 )); then
@@ -730,7 +778,9 @@ fi
 # Build the vendored VV host modules AFTER the release clean: that clean wipes
 # everything under build/ except build/objects, so building them before it here
 # would delete build/vv and the app compile would not find SillHostCore.
+# The Thaw modules are wiped by the same clean, so they build here too.
 build_vv_modules
+build_thaw_modules
 APP_OBJECT_DIR="build/objects/$EXECUTABLE"
 mkdir -p build "$APP_OBJECT_DIR"
 APP_OUTPUT_FILE_MAP="$APP_OBJECT_DIR/output-file-map.json"
@@ -743,6 +793,7 @@ swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysc
     -output-file-map "$APP_OUTPUT_FILE_MAP" \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
     "${VV_LIB_FLAGS[@]}" \
+    "${THAW_LIB_FLAGS[@]}" \
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
 

@@ -376,6 +376,11 @@ enum DefaultsKey {
     static let vvVirtualDesktopHz = "vvVirtualDesktopHz"
     static let vvVirtualDesktopApps = "vvVirtualDesktopApps"
     static let vvVirtualDesktopWait = "vvVirtualDesktopWait"
+
+    // Thaw: Sadoyo's window manager (vendored Thaw, ThirdParty/Thaw).
+    // thawEnabled is the feature's primary switch; it mirrors vvEnabled's
+    // pattern, and the feature's raw value is its availability key's suffix.
+    static let thawEnabled = "thawEnabled"
     static let panelUtilityCleaner = "panelUtilityCleaner"
     static let panelUtilityHomebrew = "panelUtilityHomebrew"
     static let homebrewGroupDependencies = "homebrewGroupDependencies"
@@ -1766,6 +1771,10 @@ enum Defaults {
         DefaultsKey.vvVirtualDesktopHz: 0,
         DefaultsKey.vvVirtualDesktopApps: true,
         DefaultsKey.vvVirtualDesktopWait: 5,
+        // Thaw: the feature ships off (installedByDefault false) and its switch
+        // loads the vendored modules. The engine is not compiled in this build,
+        // so the switch starts no window management (ThawService.engineIsCompiled).
+        DefaultsKey.thawEnabled: false,
         DefaultsKey.panelUtilityCleaner: true,
         DefaultsKey.panelUtilityHomebrew: true,
         DefaultsKey.homebrewGroupDependencies: true,

@@ -1,0 +1,279 @@
+//
+//  MenuBarAgentWindow.swift
+//  Project: Thaw
+//
+//  Copyright (Thaw) © 2026 Toni Förster
+//  Licensed under the GNU GPLv3
+
+import ApplicationServices
+import CoreGraphics
+
+/// What MenuBarAgent's own window says is drawn on the menu bar.
+///
+/// The window has one child per item on the bar, Apple's and other apps' alike, and the element
+/// inside each child belongs to the app that owns the item. One read of one process therefore
+/// says which apps have something on the bar, without asking any of them. Hidden items are not
+/// in it.
+public enum MenuBarAgentWindow {
+    public struct Entry: Equatable, Sendable {
+        public let ownerPID: pid_t
+        public let frame: CGRect
+        /// Whether the child is the agent's overflow control: the arrows standing for the items that did not fit.
+        public let isOverflowIndicator: Bool
+
+        public let isDepartingPlaceholder: Bool
+
+        public init(ownerPID: pid_t, frame: CGRect, isOverflowIndicator: Bool = false, isDepartingPlaceholder: Bool = false) {
+            self.ownerPID = ownerPID
+            self.frame = frame
+            self.isOverflowIndicator = isOverflowIndicator
+            self.isDepartingPlaceholder = isDepartingPlaceholder
+        }
+
+        init(resolvedOwnerPID: pid_t?, agentPID: pid_t, frame: CGRect?, isOverflowIndicator: Bool) {
+            self.init(
+                ownerPID: resolvedOwnerPID ?? agentPID,
+                frame: frame ?? .zero,
+                isOverflowIndicator: isOverflowIndicator,
+                isDepartingPlaceholder: resolvedOwnerPID == agentPID && frame?.size == .zero && !isOverflowIndicator
+            )
+        }
+    }
+
+    /// Whether identifier names the agent's overflow control. On macOS 27.3 the control is a child of the window
+    /// of each display whose bar overflows, while the extras bar lists only the focused display's. Its identifier
+    /// is menu-bar-overflow-indicator, with a suffix while the items behind it are shown.
+    public static func isOverflowIndicator(identifier: String?) -> Bool {
+        identifier?.hasPrefix("menu-bar-overflow-indicator") ?? false
+    }
+
+    public enum OverflowPressResult: Equatable, Sendable {
+        case pressed
+        case notAtPoint
+        case lookupUnavailable
+        case actionFailed(AXError)
+    }
+
+    static func retryUnresolvedOverflowPress(_ attempt: () -> OverflowPressResult) async -> OverflowPressResult {
+        guard !Task.isCancelled else { return .lookupUnavailable }
+        let result = attempt()
+        // Only retry before an action could have run. Read the new hierarchy instead of reusing the element.
+        guard result == .lookupUnavailable, (try? await Task.sleep(for: .milliseconds(16))) != nil else { return result }
+        return attempt()
+    }
+
+    /// Only invoke AXPress for the named control's live frame. An unreadable or unplaced frame is not a miss.
+    static func pressOverflowIndicator(frame: CGRect?, at point: CGPoint, perform: () -> AXError) -> OverflowPressResult {
+        guard let frame, !frame.isEmpty else { return .lookupUnavailable }
+        guard frame.contains(point) else { return .notAtPoint }
+        let error = perform()
+        return error == .success ? .pressed : .actionFailed(error)
+    }
+
+    /// The frames of the overflow controls among entries.
+    public static func overflowIndicatorFrames(in entries: [Entry]) -> [CGRect] {
+        entries.filter { $0.isOverflowIndicator && !$0.frame.isEmpty }.map(\.frame)
+    }
+
+    /// Whether an overflow control among entries has no usable frame: it is there, and where is not known.
+    /// A read that holds one cannot say the control is clear of anything.
+    public static func hasUnplacedOverflowIndicator(in entries: [Entry]) -> Bool {
+        entries.contains { $0.isOverflowIndicator && $0.frame.isEmpty }
+    }
+
+    /// One of the agent's windows: a display's bar, and what is drawn on it.
+    public struct Bar: Equatable, Sendable {
+        /// The window's frame, or nil when it could not be read.
+        public let frame: CGRect?
+        public let entries: [Entry]
+
+        public init(frame: CGRect?, entries: [Entry]) {
+            self.frame = frame
+            self.entries = entries
+        }
+    }
+
+    /// The apps with an item drawn on the bar, or nil when the read cannot be trusted.
+    ///
+    /// While an item leaves, the window keeps an empty child for it for a moment: no owner of its
+    /// own and no size. A read that holds one was taken mid-change, and so was an empty one.
+    public static func drawnOwners(in entries: [Entry]) -> Set<pid_t>? {
+        settled(entries).map { Set($0.map(\.ownerPID)) }
+    }
+
+    /// The entries as given when they describe a bar at rest, or nil when the read was empty or
+    /// taken mid-change. Two settled reads that are equal describe a bar that has not moved.
+    public static func settled(_ entries: [Entry]) -> [Entry]? {
+        guard !entries.isEmpty,
+              entries.allSatisfy({ $0.frame.width > 0 && $0.frame.height > 0 })
+        else { return nil }
+        return entries
+    }
+
+    /// Which of the agent's windows is the bar of display: the first whose middle lies on it. A nil frame matches
+    /// none. Apple documents no window order, and on the one Mac checked the first was not the main display's.
+    public static func windowIndex(onDisplay display: CGRect, among frames: [CGRect?]) -> Int? {
+        frames.firstIndex { frame in
+            frame.map { display.contains(CGPoint(x: $0.midX, y: $0.midY)) } ?? false
+        }
+    }
+
+    /// The process that owns the item inside one child of the window, or the agent if the owner cannot be read.
+    public static func ownerPID<Element>(
+        of child: Element,
+        agentPID: pid_t,
+        pid: (Element) -> pid_t?,
+        children: (Element) -> [Element]
+    ) -> pid_t {
+        resolvedOwnerPID(of: child, agentPID: agentPID, pid: pid) { children($0) } ?? agentPID
+    }
+
+    /// A failed read must not turn a zero-size item into a confirmed departing placeholder.
+    ///
+    /// The wrappers around an item belong to the agent, and the first element that does not is the
+    /// item itself. The descent stops there and asks that element nothing. An item of this app's own
+    /// is answered in-process, on the calling thread, and AppKit's accessibility is main-thread only:
+    /// asking it for its children from a background walk crashed the app.
+    static func resolvedOwnerPID<Element>(
+        of child: Element,
+        agentPID: pid_t,
+        pid: (Element) -> pid_t?,
+        children: (Element) -> [Element]?
+    ) -> pid_t? {
+        var element = child
+        while true {
+            guard let owner = pid(element) else { return nil }
+            guard owner == agentPID else { return owner }
+            guard let children = children(element) else { return nil }
+            guard let next = children.first else { return agentPID }
+            element = next
+        }
+    }
+}
+
+public extension AXPrimitives {
+    /// One entry per child of MenuBarAgent's window, or nil when the agent or its window cannot be read.
+    /// The window is the agent's first, which can be any display's bar, unless display names the bar to read.
+    static func menuBarAgentWindowEntries(
+        onDisplay display: CGRect? = nil,
+        messagingTimeout: Float = defaultMessagingTimeout
+    ) -> [MenuBarAgentWindow.Entry]? {
+        autoreleasepool {
+            guard let (window, agentPID) = menuBarAgentWindow(onDisplay: display, messagingTimeout: messagingTimeout) else { return nil }
+            return menuBarAgentEntries(in: window, agentPID: agentPID)
+        }
+    }
+
+    /// Rechecks the named control's live frame under the release point. The seat
+    /// may move between the press, the release, and this off-main lookup.
+    @concurrent
+    static func pressMenuBarAgentOverflow(
+        at point: CGPoint, on display: CGDirectDisplayID, agentPID: pid_t
+    ) async -> MenuBarAgentWindow.OverflowPressResult {
+        await MenuBarAgentWindow.retryUnresolvedOverflowPress {
+            autoreleasepool {
+                pressLiveOverflow(at: point, on: display, agentPID: agentPID)
+            }
+        }
+    }
+
+    private static func pressLiveOverflow(
+        at point: CGPoint, on display: CGDirectDisplayID, agentPID: pid_t
+    ) -> MenuBarAgentWindow.OverflowPressResult {
+        guard menuBarAgentPID() == agentPID else { return .notAtPoint }
+        guard let window = menuBarAgentWindow(for: agentPID, onDisplay: CGDisplayBounds(display), messagingTimeout: 0.05),
+              let children = menuBarAgentChildElements(window)
+        else { return .lookupUnavailable }
+
+        var incomplete = false
+        for child in children {
+            var value: CFTypeRef?
+            switch AXUIElementCopyAttributeValue(child, kAXIdentifierAttribute as CFString, &value) {
+            case .success: break
+            case .noValue, .attributeUnsupported: continue
+            default:
+                incomplete = true
+                continue
+            }
+            guard MenuBarAgentWindow.isOverflowIndicator(identifier: value as? String) else { continue }
+            guard let pid = pid(of: child) else {
+                incomplete = true
+                continue
+            }
+            guard pid == agentPID else { return .notAtPoint }
+            // A window has at most one named overflow control. Do not look for another target if it moved.
+            return MenuBarAgentWindow.pressOverflowIndicator(frame: frame(of: child), at: point) {
+                AXUIElementPerformAction(child, kAXPressAction as CFString)
+            }
+        }
+        return incomplete ? .lookupUnavailable : .notAtPoint
+    }
+
+    private static func menuBarAgentWindow(onDisplay display: CGRect?, messagingTimeout: Float) -> (AXUIElement, pid_t)? {
+        guard let pid = menuBarAgentPID() else { return nil }
+        return menuBarAgentWindow(for: pid, onDisplay: display, messagingTimeout: messagingTimeout).map { ($0, pid) }
+    }
+
+    private static func menuBarAgentWindow(for pid: pid_t, onDisplay display: CGRect?, messagingTimeout: Float) -> AXUIElement? {
+        let agent = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(agent, messagingTimeout)
+        let windows = copyAttribute(agent, kAXWindowsAttribute) as? [AXUIElement] ?? []
+        let index = display.map { MenuBarAgentWindow.windowIndex(onDisplay: $0, among: windows.map(frame(of:))) } ?? windows.indices.first
+        return index.map { windows[$0] }
+    }
+
+    /// One Bar per window of MenuBarAgent, or nil when the agent cannot be read. For a diagnostic report:
+    /// a bar mid-change is included as it is.
+    static func menuBarAgentBars(
+        messagingTimeout: Float = defaultMessagingTimeout
+    ) -> [MenuBarAgentWindow.Bar]? {
+        autoreleasepool {
+            guard let agentPID = menuBarAgentPID() else { return nil }
+            let agent = AXUIElementCreateApplication(agentPID)
+            AXUIElementSetMessagingTimeout(agent, messagingTimeout)
+            guard let windows = copyAttribute(agent, kAXWindowsAttribute) as? [AXUIElement] else { return nil }
+            return windows.map { window in
+                MenuBarAgentWindow.Bar(frame: frame(of: window), entries: menuBarAgentEntries(in: window, agentPID: agentPID))
+            }
+        }
+    }
+
+    private static func menuBarAgentEntries(in window: AXUIElement, agentPID: pid_t) -> [MenuBarAgentWindow.Entry] {
+        children(of: window).map { child in
+            let owner = MenuBarAgentWindow.resolvedOwnerPID(of: child, agentPID: agentPID, pid: pid(of:), children: menuBarAgentChildElements)
+            // Only the agent's own children are asked, so no other app is messaged for it.
+            let isOverflowIndicator = (owner == nil || owner == agentPID)
+                && MenuBarAgentWindow.isOverflowIndicator(identifier: copyAttribute(child, kAXIdentifierAttribute) as? String)
+            return MenuBarAgentWindow.Entry(
+                resolvedOwnerPID: owner,
+                agentPID: agentPID,
+                frame: frame(of: child),
+                isOverflowIndicator: isOverflowIndicator
+            )
+        }
+    }
+
+    private static func menuBarAgentChildElements(_ element: AXUIElement) -> [AXUIElement]? {
+        var value: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) {
+        case .success: return value as? [AXUIElement]
+        case .noValue, .attributeUnsupported: return []
+        default: return nil
+        }
+    }
+
+    /// The bar as MenuBarAgent draws it right now, or nil when it could not be read or is mid-change.
+    static func menuBarAgentSettledEntries(
+        onDisplay display: CGRect? = nil,
+        messagingTimeout: Float = defaultMessagingTimeout
+    ) -> [MenuBarAgentWindow.Entry]? {
+        menuBarAgentWindowEntries(onDisplay: display, messagingTimeout: messagingTimeout).flatMap(MenuBarAgentWindow.settled)
+    }
+
+    /// See MenuBarAgentWindow.drawnOwners(in:).
+    static func menuBarAgentDrawnOwners(
+        messagingTimeout: Float = defaultMessagingTimeout
+    ) -> Set<pid_t>? {
+        menuBarAgentWindowEntries(messagingTimeout: messagingTimeout).flatMap(MenuBarAgentWindow.drawnOwners(in:))
+    }
+}

@@ -394,6 +394,10 @@ enum SettingsDirectory {
                                       title: FeatureStrings.vv(language).title,
                                       icon: "macbook.and.iphone",
                                       keywords: ["vv", "sill", "remote", "remote control", "control", "screen sharing", "ios", "iphone", "ipad", "pair", "pairing", "server", "vnc"]),
+                SettingsDirectoryItem(page: .thaw,
+                                      title: FeatureStrings.thaw(language).title,
+                                      icon: AppFeature.thaw.symbolName,
+                                      keywords: ["thaw", "window", "window manager", "tiling", "snap", "snapping", "space", "keyboard navigation", "tiling manager"]),
             ]),
             (categories.utilities, [
                 SettingsDirectoryItem(page: .talkify,

@@ -159,6 +159,7 @@ struct MetricsTests {
                 QuitAppsRuntimeTests.run(suite)
                 PortManagerRefreshTests.run(suite)
                 VVFeatureTests.run(suite)
+                ThawFeatureTests.run(suite)
             }),
             ("settings", {
                 SettingsFeatureTests.run(suite)

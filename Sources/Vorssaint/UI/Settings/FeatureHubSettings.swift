@@ -1224,6 +1224,7 @@ extension AppFeature {
         case .fanControl: return FeatureStrings.fanControl(language).title
         case .sysdataClear: return hub.titleSysdataClear
         case .vv: return FeatureStrings.vv(language).title
+        case .thaw: return FeatureStrings.thaw(language).title
         }
     }
 
@@ -1312,6 +1313,7 @@ extension AppFeature {
         case .killProcess: return FeatureStrings.killProcess(L10n.shared.language).hubDescription
         case .portManager: return FeatureStrings.portManager(L10n.shared.language).hubDescription
         case .vv: return FeatureStrings.vv(L10n.shared.language).hubDescription
+        case .thaw: return FeatureStrings.thaw(L10n.shared.language).hubDescription
         case .homebrew: return hub.descHomebrew
         case .appUpdates: return FeatureStrings.appUpdates(L10n.shared.language).hubDescription
         case .monitorCPU: return hub.descMonitorCPU

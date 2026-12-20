@@ -8,7 +8,7 @@ import Foundation
 /// below and the unit tests can reason about pages without pulling UI in.
 enum SettingsPage: Hashable {
     case general, features, energy, monitor
-    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, vv, notch, notchMascot, talkify, inputSourceMemory, trackpadGestures, vimKeyboard, sysdataClear
+    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, vv, thaw, notch, notchMascot, talkify, inputSourceMemory, trackpadGestures, vimKeyboard, sysdataClear
     case shortcuts, advanced, about, releaseNotes, support
 }
 
@@ -381,6 +381,7 @@ extension AppFeature {
         case .killProcess: return FeatureSettingsDestination(.killProcess)
         case .portManager: return FeatureSettingsDestination(.portManager)
         case .vv: return FeatureSettingsDestination(.vv)
+        case .thaw: return FeatureSettingsDestination(.thaw)
         case .homebrew: return FeatureSettingsDestination(.homebrew)
         case .appUpdates: return FeatureSettingsDestination(.appUpdates)
         case .screenshot:
@@ -442,6 +443,7 @@ enum FeatureVisibilitySupport {
         case .killProcess: return [.killProcess]
         case .portManager: return [.portManager]
         case .vv: return [.vv]
+        case .thaw: return [.thaw]
         case .keyDebounce: return [.keyboardDebounce]
         case .inputSourceMemory: return [.inputSourceMemory]
         case .superKey: return [.superKey]

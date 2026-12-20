@@ -1,0 +1,48 @@
+{
+  "name": "Thaw",
+  "feature": "thaw",
+  "upstream": "https://github.com/thaw-app/Thaw",
+  "commit": "feae967b4913cee48d954ca9f9d5de0ba13337fb",
+  "commitDate": "2026-12-16",
+  "license": "GPL-3.0-only",
+  "licenseFiles": [
+    "ThirdPartyNotices/Thaw-GPL-3.0-LICENSE",
+    "ThirdPartyNotices/Thaw-LICENSE-EXCEPTION"
+  ],
+  "importPurpose": "private-use / educational integration (maintainer request)",
+  "licenseAudit": "not performed; not cleared for redistribution/release/App Store/signing",
+  "vendoredLayout": "ThirdParty/Thaw/packages/<Pkg>/Sources/<Module>/*.swift, targets/, app-target/",
+  "compiledModules": [
+    "ThawConcurrency",
+    "ThawModuleKit",
+    "TriggersCore"
+  ],
+  "vendoredNotCompiled": [
+    "MenuBarModel",
+    "ThawLayout",
+    "ThawAXCore",
+    "ThawAX",
+    "ThawAXClient",
+    "ThawAXProvider",
+    "ThawCapture",
+    "ThawBar",
+    "ThawWidgets",
+    "ThawAutomation",
+    "ThawTriggers(full)",
+    "Punkto",
+    "PunktoEngine",
+    "MenuBarCaptureService",
+    "ThawControls"
+  ],
+  "externalDependencies": [
+    "swift-collections",
+    "swift-algorithms",
+    "swift-async-algorithms",
+    "swift-subprocess",
+    "Sparkle",
+    "PlatformRuntimeKit (prk-bin Mach service)",
+    "LightweightCodeRequirements",
+    "ThawUI"
+  ],
+  "decision": "docs/decisions/thaw-feature.md"
+}
