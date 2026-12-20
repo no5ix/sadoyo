@@ -896,6 +896,11 @@ enum DefaultsKey {
     static let windowLayoutShortcutBottomLeftSixth = "windowLayoutShortcutBottomLeftSixth"
     static let windowLayoutShortcutBottomCenterSixth = "windowLayoutShortcutBottomCenterSixth"
     static let windowLayoutShortcutBottomRightSixth = "windowLayoutShortcutBottomRightSixth"
+    static let windowLayoutShortcutArrangeLeftRight = "windowLayoutShortcutArrangeLeftRight"
+    static let windowLayoutShortcutArrangeThreeColumns = "windowLayoutShortcutArrangeThreeColumns"
+    static let windowLayoutShortcutArrangeFourQuarters = "windowLayoutShortcutArrangeFourQuarters"
+    static let windowLayoutShortcutArrangeTwoThirdsLeft = "windowLayoutShortcutArrangeTwoThirdsLeft"
+    static let windowLayoutShortcutArrangeTwoThirdsRight = "windowLayoutShortcutArrangeTwoThirdsRight"
 
     // Text snippets: type a trigger, get the expansion.
     static let textSnippetsEnabled = "textSnippetsEnabled"
@@ -2211,6 +2216,11 @@ enum Defaults {
         DefaultsKey.windowLayoutShortcutBottomCenterSixth: WindowLayoutAction.clearedShortcutStorageValue,
         DefaultsKey.windowLayoutShortcutBottomRightSixth: WindowLayoutAction.clearedShortcutStorageValue,
         DefaultsKey.windowLayoutShortcutFullScreen: WindowLayoutAction.clearedShortcutStorageValue,
+        DefaultsKey.windowLayoutShortcutArrangeLeftRight: WindowLayoutAction.clearedShortcutStorageValue,
+        DefaultsKey.windowLayoutShortcutArrangeThreeColumns: WindowLayoutAction.clearedShortcutStorageValue,
+        DefaultsKey.windowLayoutShortcutArrangeFourQuarters: WindowLayoutAction.clearedShortcutStorageValue,
+        DefaultsKey.windowLayoutShortcutArrangeTwoThirdsLeft: WindowLayoutAction.clearedShortcutStorageValue,
+        DefaultsKey.windowLayoutShortcutArrangeTwoThirdsRight: WindowLayoutAction.clearedShortcutStorageValue,
     ]
 
     static func register() {

@@ -308,7 +308,13 @@ extension WindowLayoutFeatureStrings {
         gapSmall: "작게",
         gapMedium: "중간",
         gapLarge: "크게",
-        gapExtraLarge: "아주 크게"
+        gapExtraLarge: "아주 크게",
+        arrangement: "다중 창 배치",
+        arrangeLeftRight: "왼쪽 / 오른쪽",
+        arrangeThreeColumns: "3열",
+        arrangeFourQuarters: "4분할",
+        arrangeTwoThirdsLeft: "왼쪽 2/3",
+        arrangeTwoThirdsRight: "오른쪽 2/3"
     )
 }
 
@@ -1493,6 +1499,12 @@ struct WindowLayoutFeatureStrings {
     let moveDisplayLeft: String = "Move display and left"
     let moveDisplayRight: String = "Move display and right"
     let moveDisplayMax: String = "Move display and max"
+    let arrangement: String
+    let arrangeLeftRight: String
+    let arrangeThreeColumns: String
+    let arrangeFourQuarters: String
+    let arrangeTwoThirdsLeft: String
+    let arrangeTwoThirdsRight: String
 
     static let enUS = WindowLayoutFeatureStrings(
         title: "Window layout",
@@ -1584,7 +1596,13 @@ struct WindowLayoutFeatureStrings {
         gapSmall: "Small",
         gapMedium: "Medium",
         gapLarge: "Large",
-        gapExtraLarge: "Extra large"
+        gapExtraLarge: "Extra large",
+        arrangement: "Multi-window layout",
+        arrangeLeftRight: "Left / Right",
+        arrangeThreeColumns: "Three columns",
+        arrangeFourQuarters: "Four quarters",
+        arrangeTwoThirdsLeft: "Two-thirds left",
+        arrangeTwoThirdsRight: "Two-thirds right"
     )
 
     static let ptBR = WindowLayoutFeatureStrings(
@@ -1677,7 +1695,13 @@ struct WindowLayoutFeatureStrings {
         gapSmall: "Pequeno",
         gapMedium: "Médio",
         gapLarge: "Grande",
-        gapExtraLarge: "Extragrande"
+        gapExtraLarge: "Extragrande",
+        arrangement: "Layout multijanela",
+        arrangeLeftRight: "Esquerda / direita",
+        arrangeThreeColumns: "Três colunas",
+        arrangeFourQuarters: "Quatro quartos",
+        arrangeTwoThirdsLeft: "Dois terços à esquerda",
+        arrangeTwoThirdsRight: "Dois terços à direita"
     )
 
     static let tr = WindowLayoutFeatureStrings(
@@ -1770,7 +1794,13 @@ struct WindowLayoutFeatureStrings {
         gapSmall: "Küçük",
         gapMedium: "Orta",
         gapLarge: "Büyük",
-        gapExtraLarge: "Çok büyük"
+        gapExtraLarge: "Çok büyük",
+        arrangement: "Çoklu pencere düzeni",
+        arrangeLeftRight: "Sol / sağ",
+        arrangeThreeColumns: "Üç sütun",
+        arrangeFourQuarters: "Dört çeyrek",
+        arrangeTwoThirdsLeft: "Sol iki üç",
+        arrangeTwoThirdsRight: "Sağ iki üç"
     )
 
     static let ru = WindowLayoutFeatureStrings(
@@ -1863,7 +1893,13 @@ struct WindowLayoutFeatureStrings {
         gapSmall: "Маленький",
         gapMedium: "Средний",
         gapLarge: "Большой",
-        gapExtraLarge: "Очень большой"
+        gapExtraLarge: "Очень большой",
+        arrangement: "Макет нескольких окон",
+        arrangeLeftRight: "Слева / справа",
+        arrangeThreeColumns: "Три колонки",
+        arrangeFourQuarters: "Четыре четверти",
+        arrangeTwoThirdsLeft: "Две трети слева",
+        arrangeTwoThirdsRight: "Две трети справа"
     )
 
     static let es = WindowLayoutFeatureStrings(
@@ -1956,7 +1992,13 @@ struct WindowLayoutFeatureStrings {
         gapSmall: "Pequeño",
         gapMedium: "Mediano",
         gapLarge: "Grande",
-        gapExtraLarge: "Extragrande"
+        gapExtraLarge: "Extragrande",
+        arrangement: "Diseño de ventanas múltiples",
+        arrangeLeftRight: "Izquierda / derecha",
+        arrangeThreeColumns: "Tres columnas",
+        arrangeFourQuarters: "Cuatro cuartos",
+        arrangeTwoThirdsLeft: "Dos tercios a la izquierda",
+        arrangeTwoThirdsRight: "Dos tercios a la derecha"
     )
 
     static let sk = WindowLayoutFeatureStrings(
@@ -2049,7 +2091,13 @@ struct WindowLayoutFeatureStrings {
         gapSmall: "Malá",
         gapMedium: "Stredná",
         gapLarge: "Veľká",
-        gapExtraLarge: "Extra veľká"
+        gapExtraLarge: "Extra veľká",
+        arrangement: "Rozloženie viacerých okien",
+        arrangeLeftRight: "Vľavo / vpravo",
+        arrangeThreeColumns: "Tri stĺpce",
+        arrangeFourQuarters: "Štyri štvrtiny",
+        arrangeTwoThirdsLeft: "Dve tretiny vľavo",
+        arrangeTwoThirdsRight: "Dve tretiny vpravo"
     )
 
     static let de = WindowLayoutFeatureStrings(
@@ -2142,7 +2190,13 @@ struct WindowLayoutFeatureStrings {
         gapSmall: "Klein",
         gapMedium: "Mittel",
         gapLarge: "Groß",
-        gapExtraLarge: "Sehr groß"
+        gapExtraLarge: "Sehr groß",
+        arrangement: "Multi-Window-Layout",
+        arrangeLeftRight: "Links / rechts",
+        arrangeThreeColumns: "Drei Spalten",
+        arrangeFourQuarters: "Viertel-Raster",
+        arrangeTwoThirdsLeft: "Zwei Drittel links",
+        arrangeTwoThirdsRight: "Zwei Drittel rechts"
     )
 
     static let fr = WindowLayoutFeatureStrings(
@@ -2235,7 +2289,13 @@ struct WindowLayoutFeatureStrings {
         gapSmall: "Petit",
         gapMedium: "Moyen",
         gapLarge: "Grand",
-        gapExtraLarge: "Très grand"
+        gapExtraLarge: "Très grand",
+        arrangement: "Disposition multi-fenêtres",
+        arrangeLeftRight: "Gauche / droite",
+        arrangeThreeColumns: "Trois colonnes",
+        arrangeFourQuarters: "Quatre quarts",
+        arrangeTwoThirdsLeft: "Deux tiers à gauche",
+        arrangeTwoThirdsRight: "Deux tiers à droite"
     )
 
     static let it = WindowLayoutFeatureStrings(
@@ -2328,7 +2388,13 @@ struct WindowLayoutFeatureStrings {
         gapSmall: "Piccolo",
         gapMedium: "Medio",
         gapLarge: "Grande",
-        gapExtraLarge: "Molto grande"
+        gapExtraLarge: "Molto grande",
+        arrangement: "Layout multifenestra",
+        arrangeLeftRight: "Sinistra / destra",
+        arrangeThreeColumns: "Tre colonne",
+        arrangeFourQuarters: "Quattro quarti",
+        arrangeTwoThirdsLeft: "Due terzi a sinistra",
+        arrangeTwoThirdsRight: "Due terzi a destra"
     )
 
     static let ja = WindowLayoutFeatureStrings(
@@ -2421,7 +2487,13 @@ struct WindowLayoutFeatureStrings {
         gapSmall: "小",
         gapMedium: "中",
         gapLarge: "大",
-        gapExtraLarge: "特大"
+        gapExtraLarge: "特大",
+        arrangement: "マルチウィンドウ配置",
+        arrangeLeftRight: "左 / 右",
+        arrangeThreeColumns: "3列",
+        arrangeFourQuarters: "4分割",
+        arrangeTwoThirdsLeft: "左2/3",
+        arrangeTwoThirdsRight: "右2/3"
     )
 
     static let zhHans = WindowLayoutFeatureStrings(
@@ -2514,7 +2586,13 @@ struct WindowLayoutFeatureStrings {
         gapSmall: "小",
         gapMedium: "中",
         gapLarge: "大",
-        gapExtraLarge: "特大"
+        gapExtraLarge: "特大",
+        arrangement: "多窗口布局",
+        arrangeLeftRight: "左 / 右",
+        arrangeThreeColumns: "三列",
+        arrangeFourQuarters: "四等分",
+        arrangeTwoThirdsLeft: "左侧三分之二",
+        arrangeTwoThirdsRight: "右侧三分之二"
     )
 
     static let zhTW = WindowLayoutFeatureStrings(
@@ -2607,7 +2685,13 @@ struct WindowLayoutFeatureStrings {
         gapSmall: "小",
         gapMedium: "中",
         gapLarge: "大",
-        gapExtraLarge: "特大"
+        gapExtraLarge: "特大",
+        arrangement: "多視窗佈局",
+        arrangeLeftRight: "左 / 右",
+        arrangeThreeColumns: "三欄",
+        arrangeFourQuarters: "四等分",
+        arrangeTwoThirdsLeft: "左側三分之二",
+        arrangeTwoThirdsRight: "右側三分之二"
     )
 
     static let zhHK = WindowLayoutFeatureStrings(
@@ -2700,7 +2784,13 @@ struct WindowLayoutFeatureStrings {
         gapSmall: "小",
         gapMedium: "中",
         gapLarge: "大",
-        gapExtraLarge: "特大"
+        gapExtraLarge: "特大",
+        arrangement: "多視窗佈局",
+        arrangeLeftRight: "左 / 右",
+        arrangeThreeColumns: "三欄",
+        arrangeFourQuarters: "四等分",
+        arrangeTwoThirdsLeft: "左側三分之二",
+        arrangeTwoThirdsRight: "右側三分之二"
     )
 }
 
@@ -3364,7 +3454,13 @@ extension WindowLayoutFeatureStrings {
         gapSmall: "Малий",
         gapMedium: "Середній",
         gapLarge: "Великий",
-        gapExtraLarge: "Дуже великий"
+        gapExtraLarge: "Дуже великий",
+        arrangement: "Розкладка кількох вікон",
+        arrangeLeftRight: "Ліворуч / праворуч",
+        arrangeThreeColumns: "Три колони",
+        arrangeFourQuarters: "Чотири чверті",
+        arrangeTwoThirdsLeft: "Дві третини ліворуч",
+        arrangeTwoThirdsRight: "Дві третини праворуч"
     )
 }
 

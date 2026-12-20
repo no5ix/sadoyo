@@ -305,6 +305,88 @@ enum WindowLayoutFeatureTests {
                         == WindowLayoutAction.clearedShortcutStorageValue,
                    "\(action.rawValue) starts with no combination of its own")
         }
+        let arrangementActions: [(WindowLayoutAction, UInt32, String, Int)] = [
+            (.arrangeLeftRight, 74, DefaultsKey.windowLayoutShortcutArrangeLeftRight, 2),
+            (.arrangeThreeColumns, 75, DefaultsKey.windowLayoutShortcutArrangeThreeColumns, 3),
+            (.arrangeFourQuarters, 76, DefaultsKey.windowLayoutShortcutArrangeFourQuarters, 4),
+            (.arrangeTwoThirdsLeft, 77, DefaultsKey.windowLayoutShortcutArrangeTwoThirdsLeft, 2),
+            (.arrangeTwoThirdsRight, 78, DefaultsKey.windowLayoutShortcutArrangeTwoThirdsRight, 2),
+        ]
+        // A display whose width is a multiple of 37 keeps the Stage Manager
+        // reserve (width / 37) exact, so the slot arithmetic is checked
+        // without float slack.
+        let displayFrame = CGRect(x: 0, y: 0, width: 1480, height: 925)
+        let reserved = WindowStageManagerSupport.adjustedFrame(
+            visibleFrame: displayFrame,
+            screenFrame: displayFrame,
+            enabled: true,
+            stageManagerEnabled: true,
+            autoHide: false,
+            dockPosition: "bottom")
+        suite.expect(reserved.width == displayFrame.width - displayFrame.width / 37
+                && reserved.width == 1440,
+               "the Stage Manager reserve answers display width over 37")
+        for (action, shortcutID, defaultsKey, slotCount) in arrangementActions {
+            suite.expect(WindowLayoutAction.allCases.contains(action)
+                    && action.shortcutID == shortcutID
+                    && WindowLayoutAction(shortcutID: shortcutID) == action
+                    && action.shortcutKey == defaultsKey
+                    && WindowLayoutAction.shortcutActions.contains(action)
+                    && WindowLayoutAction.arrangementActions.contains(action)
+                    && action.isArrangement
+                    && action.arrangementSlotCount == slotCount
+                    && WindowLayoutGeometry.arrangementSlots(for: action, visibleFrame: reserved).count == slotCount,
+                   "\(action.rawValue) is a multi-window layout with its own shortcut id and slots")
+            suite.expect(action.defaultShortcut == nil
+                    && Defaults.registeredDefaults[defaultsKey] as? String
+                        == WindowLayoutAction.clearedShortcutStorageValue,
+                   "\(action.rawValue) starts unassigned and has independent shortcut storage")
+            suite.expect(WindowLayoutAction.allCases.allSatisfy { $0 == action || $0.symbolName != action.symbolName },
+                   "\(action.rawValue) draws a glyph no other placement uses")
+        }
+        let lr = WindowLayoutGeometry.arrangementSlots(for: .arrangeLeftRight,
+                                                       visibleFrame: reserved,
+                                                       windowGap: 10)
+        suite.expect(lr.count == 2
+                && lr[0].minX == reserved.minX
+                && lr[1].maxX == reserved.maxX
+                && lr[1].minX - lr[0].maxX == 10
+                && lr.allSatisfy { abs($0.height - reserved.height) <= 1 },
+               "left and right split the reserved frame with one window gap between them")
+        let three = WindowLayoutGeometry.arrangementSlots(for: .arrangeThreeColumns, visibleFrame: reserved)
+        suite.expect(three.count == 3
+                && abs(three[0].width - reserved.width / 3) <= 1
+                && abs(three[1].width - reserved.width / 3) <= 1
+                && abs(three[2].width - reserved.width / 3) <= 1
+                && abs(three[0].maxX - three[1].minX) <= 1
+                && abs(three[1].maxX - three[2].minX) <= 1
+                && three[2].maxX == reserved.maxX,
+               "three columns each take a third of the reserved frame")
+        let quarters = WindowLayoutGeometry.arrangementSlots(for: .arrangeFourQuarters, visibleFrame: reserved)
+        suite.expect(quarters.count == 4
+                && quarters.allSatisfy { rect in
+                    abs(rect.width - reserved.width / 2) <= 1
+                        && abs(rect.height - reserved.height / 2) <= 1
+                        && reserved.insetBy(dx: -1, dy: -1).contains(rect.origin)
+                }
+                && abs(quarters[2].maxY - quarters[0].minY) <= 1
+                && abs(quarters[1].minX - quarters[0].maxX) <= 1,
+               "four quarters tile the reserved frame at half width and half height")
+        let twoLeft = WindowLayoutGeometry.arrangementSlots(for: .arrangeTwoThirdsLeft, visibleFrame: reserved)
+        let twoRight = WindowLayoutGeometry.arrangementSlots(for: .arrangeTwoThirdsRight, visibleFrame: reserved)
+        suite.expect(twoLeft.count == 2
+                && abs(twoLeft[0].width - reserved.width * 2 / 3) <= 1
+                && abs(twoLeft[1].width - reserved.width / 3) <= 1
+                && twoLeft[0].minX == reserved.minX
+                && twoLeft[1].maxX == reserved.maxX
+                && twoRight.count == 2
+                && abs(twoRight[0].width - reserved.width / 3) <= 1
+                && abs(twoRight[1].width - reserved.width * 2 / 3) <= 1
+                && twoRight[0].minX == reserved.minX
+                && twoRight[1].maxX == reserved.maxX,
+               "the two-thirds layouts take two thirds on their side and a third on the other")
+        suite.expect(WindowLayoutGeometry.arrangementSlots(for: .leftHalf, visibleFrame: reserved).isEmpty,
+               "single-window placements answer no slots")
         suite.expect(Set(WindowLayoutAction.allCases.map(\.shortcutID)).count
                 == WindowLayoutAction.allCases.count,
                "every layout action keeps a distinct shortcut id")
@@ -335,7 +417,13 @@ enum WindowLayoutFeatureTests {
                     && !layoutStrings.middleThird.isEmpty
                     && !layoutStrings.bottomThird.isEmpty
                     && !layoutStrings.topTwoThirds.isEmpty
-                    && !layoutStrings.bottomTwoThirds.isEmpty,
+                    && !layoutStrings.bottomTwoThirds.isEmpty
+                    && !layoutStrings.arrangement.isEmpty
+                    && !layoutStrings.arrangeLeftRight.isEmpty
+                    && !layoutStrings.arrangeThreeColumns.isEmpty
+                    && !layoutStrings.arrangeFourQuarters.isEmpty
+                    && !layoutStrings.arrangeTwoThirdsLeft.isEmpty
+                    && !layoutStrings.arrangeTwoThirdsRight.isEmpty,
                    "\(language.rawValue) names the latest window layout actions")
         }
         suite.expect(WindowLayoutGeometry.accepts(actualRect: .zero, targetRect: .zero,

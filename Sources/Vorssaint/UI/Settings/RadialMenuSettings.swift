@@ -1058,8 +1058,19 @@ private struct RadialItemEditor: View {
             }
         case .windowLayout:
             let windowText = FeatureStrings.windowLayout(l10n.language)
+            // The multi-window layouts get their own picker above the
+            // single-window placements: a dedicated "Multi-window layout"
+            // grouping, bound to the same payload. Selecting from one group
+            // leaves the other without a match, which is exactly what it
+            // holds.
+            Picker(windowText.arrangement, selection: $item.payload) {
+                ForEach(WindowLayoutAction.arrangementActions) { action in
+                    Label(action.title(windowText), systemImage: action.symbolName)
+                        .tag(action.rawValue)
+                }
+            }
             Picker(windowText.title, selection: $item.payload) {
-                ForEach(WindowLayoutAction.allCases) { action in
+                ForEach(WindowLayoutAction.allCases.filter { !$0.isArrangement }) { action in
                     Label(action.title(windowText), systemImage: action.symbolName)
                         .tag(action.rawValue)
                 }

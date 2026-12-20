@@ -48,6 +48,7 @@ struct PanelWindowLayoutView: View {
                 .bottomLeftSixth, .bottomCenterSixth, .bottomRightSixth,
             ])
             actionGroup(title: text.corners, actions: [.topLeft, .topRight, .bottomLeft, .bottomRight])
+            actionGroup(title: text.arrangement, actions: WindowLayoutAction.arrangementActions)
             actionGroup(title: text.other, actions: [
                 .maximize, .marginMaximize, .fullScreen, .center, .previousDisplay, .nextDisplay,
                 .moveDisplayLeft, .moveDisplayRight, .moveDisplayMax, .restore,

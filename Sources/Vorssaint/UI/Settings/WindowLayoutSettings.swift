@@ -366,6 +366,7 @@ struct WindowLayoutSettings: View {
     private static let cornerActions: [WindowLayoutAction] = [
         .topLeft, .topRight, .bottomLeft, .bottomRight,
     ]
+    private static let arrangementActions = WindowLayoutAction.arrangementActions
 
     /// The placement families, grouped so the form body stays within the
     /// ten-view ViewBuilder limit.
@@ -385,6 +386,7 @@ struct WindowLayoutSettings: View {
         actionSection(text.quarterColumns, Self.quarterColumnActions)
         actionSection(text.sixths, Self.sixthActions)
         actionSection(text.corners, Self.cornerActions)
+        actionSection(text.arrangement, Self.arrangementActions)
     }
 
     /// One section per placement family. Building the rows from an array keeps

@@ -36,6 +36,7 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
     case topLeft, topRight, bottomLeft, bottomRight
     case maximize, marginMaximize, fullScreen, center
     case previousDisplay, nextDisplay, moveDisplayLeft, moveDisplayRight, moveDisplayMax, restore
+    case arrangeLeftRight, arrangeThreeColumns, arrangeFourQuarters, arrangeTwoThirdsLeft, arrangeTwoThirdsRight
 
     var id: String { rawValue }
 
@@ -50,10 +51,32 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
         .topLeft, .topRight, .bottomLeft, .bottomRight,
         .maximize, .marginMaximize, .fullScreen, .center, .restore,
         .previousDisplay, .nextDisplay, .moveDisplayLeft, .moveDisplayRight, .moveDisplayMax,
+        .arrangeLeftRight, .arrangeThreeColumns, .arrangeFourQuarters, .arrangeTwoThirdsLeft, .arrangeTwoThirdsRight,
     ]
 
     var supportsShortcut: Bool {
         Self.shortcutActions.contains(self)
+    }
+
+    /// The multi-window layouts: one press arranges several windows on the
+    /// current Space. They ride the same action registry, the same shortcut
+    /// storage, the same panel grid, the same Command Bar entries and the
+    /// same radial menu kind as the single-window placements.
+    static let arrangementActions: [WindowLayoutAction] = [
+        .arrangeLeftRight, .arrangeThreeColumns, .arrangeFourQuarters,
+        .arrangeTwoThirdsLeft, .arrangeTwoThirdsRight,
+    ]
+
+    var isArrangement: Bool { Self.arrangementActions.contains(self) }
+
+    /// How many windows one press of this arrangement arranges.
+    var arrangementSlotCount: Int {
+        switch self {
+        case .arrangeThreeColumns: return 3
+        case .arrangeFourQuarters: return 4
+        case .arrangeLeftRight, .arrangeTwoThirdsLeft, .arrangeTwoThirdsRight: return 2
+        default: return 1
+        }
     }
 
     /// The actual placement performed on the display under the pointer.
@@ -125,6 +148,11 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
         case .moveDisplayLeft: return 71
         case .moveDisplayRight: return 72
         case .moveDisplayMax: return 73
+        case .arrangeLeftRight: return 74
+        case .arrangeThreeColumns: return 75
+        case .arrangeFourQuarters: return 76
+        case .arrangeTwoThirdsLeft: return 77
+        case .arrangeTwoThirdsRight: return 78
         }
     }
 
@@ -179,6 +207,11 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
         case .bottomLeftSixth: return DefaultsKey.windowLayoutShortcutBottomLeftSixth
         case .bottomCenterSixth: return DefaultsKey.windowLayoutShortcutBottomCenterSixth
         case .bottomRightSixth: return DefaultsKey.windowLayoutShortcutBottomRightSixth
+        case .arrangeLeftRight: return DefaultsKey.windowLayoutShortcutArrangeLeftRight
+        case .arrangeThreeColumns: return DefaultsKey.windowLayoutShortcutArrangeThreeColumns
+        case .arrangeFourQuarters: return DefaultsKey.windowLayoutShortcutArrangeFourQuarters
+        case .arrangeTwoThirdsLeft: return DefaultsKey.windowLayoutShortcutArrangeTwoThirdsLeft
+        case .arrangeTwoThirdsRight: return DefaultsKey.windowLayoutShortcutArrangeTwoThirdsRight
         }
     }
 
@@ -210,7 +243,9 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
                 .topQuarter, .upperMiddleQuarter, .lowerMiddleQuarter, .bottomQuarter,
                 .leftQuarter, .leftMiddleQuarter, .rightMiddleQuarter, .rightQuarter,
                 .marginMaximize, .fullScreen, .previousDisplay, .centerHalf, .centerTwoThirds,
-                .moveDisplayLeft, .moveDisplayRight, .moveDisplayMax:
+                .moveDisplayLeft, .moveDisplayRight, .moveDisplayMax,
+                .arrangeLeftRight, .arrangeThreeColumns, .arrangeFourQuarters,
+                .arrangeTwoThirdsLeft, .arrangeTwoThirdsRight:
             // New actions must never claim a system-wide combination unasked.
             return nil
         }
@@ -298,6 +333,11 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
         case .moveDisplayLeft: return text.moveDisplayLeft
         case .moveDisplayRight: return text.moveDisplayRight
         case .moveDisplayMax: return text.moveDisplayMax
+        case .arrangeLeftRight: return text.arrangeLeftRight
+        case .arrangeThreeColumns: return text.arrangeThreeColumns
+        case .arrangeFourQuarters: return text.arrangeFourQuarters
+        case .arrangeTwoThirdsLeft: return text.arrangeTwoThirdsLeft
+        case .arrangeTwoThirdsRight: return text.arrangeTwoThirdsRight
         }
     }
 
@@ -343,6 +383,11 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
         case .moveDisplayRight: return "rectangle.righthalf.inset.filled"
         case .moveDisplayMax: return "arrow.up.left.and.arrow.down.right"
         case .restore: return "arrow.uturn.backward"
+        case .arrangeLeftRight: return "rectangle.split.2x1"
+        case .arrangeThreeColumns: return "rectangle.split.3x1"
+        case .arrangeFourQuarters: return "square.grid.2x2"
+        case .arrangeTwoThirdsLeft: return "sidebar.left"
+        case .arrangeTwoThirdsRight: return "sidebar.right"
         }
     }
 }
@@ -588,6 +633,57 @@ enum WindowLayoutGeometry {
         return visibleFrame.insetBy(dx: dx, dy: dy)
     }
 
+    /// The slot frames of a multi-window arrangement, in fill order. Every
+    /// slot is computed from the display's usable visible frame, so the
+    /// menu bar, the Dock and the Stage Manager reserve (the shared 1/37
+    /// rule in WindowStageManagerSupport, reached through
+    /// NSScreen.windowLayoutVisibleFrame) are respected by construction.
+    /// Slots tile the frame edge to edge, and shared interior edges carry
+    /// the window gap exactly like adjacent single-window placements.
+    static func arrangementSlots(for action: WindowLayoutAction,
+                                 visibleFrame: CGRect,
+                                 windowGap: CGFloat = 0,
+                                 screenGap: CGFloat = 0) -> [CGRect] {
+        let frame = screenGapFrame(visibleFrame, screenGap: screenGap)
+        let rects: [CGRect]
+        switch action {
+        case .arrangeLeftRight:
+            rects = arrangementColumns(in: frame, fractions: [0.5, 0.5])
+        case .arrangeThreeColumns:
+            rects = arrangementColumns(in: frame, fractions: [1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0])
+        case .arrangeTwoThirdsLeft:
+            rects = arrangementColumns(in: frame, fractions: [2.0 / 3.0, 1.0 / 3.0])
+        case .arrangeTwoThirdsRight:
+            rects = arrangementColumns(in: frame, fractions: [1.0 / 3.0, 2.0 / 3.0])
+        case .arrangeFourQuarters:
+            let halfWidth = frame.width / 2
+            let halfHeight = frame.height / 2
+            rects = [
+                CGRect(x: frame.minX, y: frame.midY, width: halfWidth, height: halfHeight),
+                CGRect(x: frame.midX, y: frame.midY, width: halfWidth, height: halfHeight),
+                CGRect(x: frame.minX, y: frame.minY, width: halfWidth, height: halfHeight),
+                CGRect(x: frame.midX, y: frame.minY, width: halfWidth, height: halfHeight),
+            ]
+        default:
+            return []
+        }
+        return rects.map { windowGapped($0, for: action, in: frame, windowGap: windowGap) }
+    }
+
+    /// Full-height columns at the given fractions, tiling the frame edge to
+    /// edge. The last column lands flush on maxX, so float fractions cannot
+    /// drift a hair off the display's right edge.
+    private static func arrangementColumns(in frame: CGRect, fractions: [CGFloat]) -> [CGRect] {
+        var x = frame.minX
+        var rects: [CGRect] = []
+        for (index, fraction) in fractions.enumerated() {
+            let right = index == fractions.count - 1 ? frame.maxX : x + frame.width * fraction
+            rects.append(CGRect(x: x, y: frame.minY, width: right - x, height: frame.height))
+            x = right
+        }
+        return rects
+    }
+
     /// Shaves half the window gap off every edge a placement shares with a
     /// neighbouring one, so two adjacent windows end up exactly `windowGap`
     /// apart — the gap is the total distance, not applied by both sides. An
@@ -757,6 +853,11 @@ enum WindowLayoutGeometry {
                           height: height).integral
         case .previousDisplay, .nextDisplay, .moveDisplayLeft, .moveDisplayRight, .moveDisplayMax:
             return current.integral
+        case .arrangeLeftRight, .arrangeThreeColumns, .arrangeFourQuarters,
+                .arrangeTwoThirdsLeft, .arrangeTwoThirdsRight:
+            // A multi-window arrangement places every slot at once, through
+            // arrangementSlots. The single-target rect path never runs for it.
+            return current.integral
         case .restore:
             return current.integral
         case .fullScreen:
@@ -833,6 +934,17 @@ enum WindowLayoutGeometry {
         case .bottomRight:
             origin.x = targetRect.maxX - size.width
             origin.y = targetRect.minY
+        case .arrangeLeftRight, .arrangeThreeColumns, .arrangeFourQuarters,
+                .arrangeTwoThirdsLeft, .arrangeTwoThirdsRight:
+            // A slot pins the window against the visible-frame edges its
+            // slot sits nearer to: when the app clamps the size, the window
+            // stays flush with the edge of the frame the slot is built on.
+            origin.x = (targetRect.minX - visibleFrame.minX) <= (visibleFrame.maxX - targetRect.maxX)
+                ? targetRect.minX
+                : targetRect.maxX - size.width
+            origin.y = (visibleFrame.maxY - targetRect.maxY) <= (targetRect.minY - visibleFrame.minY)
+                ? targetRect.maxY - size.height
+                : targetRect.minY
         case .marginMaximize, .center:
             origin.x = targetRect.midX - size.width / 2
             origin.y = targetRect.midY - size.height / 2
@@ -941,6 +1053,21 @@ enum WindowLayoutGeometry {
             return abs(actualRect.maxX - targetRect.maxX) <= anchorTolerance
                 && abs(actualRect.minY - targetRect.minY) <= anchorTolerance
                 && overlap > 0.35
+        case .arrangeLeftRight, .arrangeThreeColumns, .arrangeTwoThirdsLeft, .arrangeTwoThirdsRight:
+            // Columns span the full height: acceptance asks that one side
+            // edge and one vertical edge stay flush and at least 35% of the
+            // slot be covered, like the corners above.
+            return overlap > 0.35
+                && (abs(actualRect.minX - targetRect.minX) <= anchorTolerance
+                    || abs(actualRect.maxX - targetRect.maxX) <= anchorTolerance)
+                && (abs(actualRect.minY - targetRect.minY) <= anchorTolerance
+                    || abs(actualRect.maxY - targetRect.maxY) <= anchorTolerance)
+        case .arrangeFourQuarters:
+            return overlap > 0.35
+                && (abs(actualRect.minX - targetRect.minX) <= anchorTolerance
+                    || abs(actualRect.maxX - targetRect.maxX) <= anchorTolerance)
+                && (abs(actualRect.minY - targetRect.minY) <= anchorTolerance
+                    || abs(actualRect.maxY - targetRect.maxY) <= anchorTolerance)
         case .maximize:
             return overlap > 0.90
         case .marginMaximize:

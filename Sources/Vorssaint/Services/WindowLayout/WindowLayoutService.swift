@@ -236,6 +236,10 @@ final class WindowLayoutService: ObservableObject {
         }
         pruneWindowState(keeping: target.key)
 
+        if action.isArrangement {
+            return applyArrangement(action, focusedTarget: target)
+        }
+
         if action == .restore {
             guard let previous = frameHistory.popPrevious(for: target.key,
                                                           current: target.frame) else {
@@ -405,6 +409,116 @@ final class WindowLayoutService: ObservableObject {
         }
         frameHistory.discardLatest(for: target.key)
         return finish(.failure(.failed))
+    }
+
+    /// Arranges several windows on the current Space in one press. The
+    /// focused window takes the first slot; the remaining eligible windows
+    /// follow in the front-to-back order the app already keeps, and the
+    /// layout fills its slots from there. Windows on other Spaces,
+    /// minimized, floating, full-screen, and windows that cannot be proven
+    /// eligible are never touched. Every target frame is computed before
+    /// the first write, and one window's failure never cancels the windows
+    /// already placed.
+    private func applyArrangement(_ action: WindowLayoutAction,
+                                  focusedTarget: WindowLayoutTarget) -> WindowLayoutResult {
+        let screens = NSScreen.screens
+        guard let screen = bestScreen(for: focusedTarget.frame, screens: screens) else {
+            return finish(.failure(.failed))
+        }
+        guard let onScreenWindowIDs = onScreenWindowIDs() else {
+            return finish(.failure(.failed))
+        }
+        // The usable region is the one every placement already uses: the
+        // visible frame with the Stage Manager reserve layered on top.
+        let visibleFrame = screen.windowLayoutVisibleFrame
+        let slots = WindowLayoutGeometry.arrangementSlots(for: action,
+                                                          visibleFrame: visibleFrame,
+                                                          windowGap: WindowLayoutGaps.windowGap,
+                                                          screenGap: WindowLayoutGaps.screenGap)
+        guard !slots.isEmpty else { return finish(.failure(.failed)) }
+        var targets: [WindowLayoutTarget] = [focusedTarget]
+        var seen = Set<WindowLayoutWindowKey>([focusedTarget.key])
+        if targets.count < slots.count {
+            for candidate in arrangementCandidates(onScreenWindowIDs: onScreenWindowIDs) {
+                guard targets.count < slots.count else { break }
+                if seen.insert(candidate.key).inserted {
+                    targets.append(candidate)
+                }
+            }
+        }
+        // Every frame is computed up front, before the first Accessibility
+        // write, so one app's slow settle cannot change what the others aim
+        // at. A layout with more slots than eligible windows fills only the
+        // slots it has; the windows it has keep their slots in order.
+        var placements: [(target: WindowLayoutTarget, frame: WindowLayoutFrame, rect: NSRect)] = []
+        for (index, slotTarget) in targets.enumerated() where index < slots.count {
+            let rect = slots[index].integral
+            placements.append((slotTarget, axFrame(fromAppKit: rect), rect))
+        }
+        var applied = 0
+        for placement in placements {
+            frameHistory.record(placement.target.frame, for: placement.target.key)
+            if setFrame(placement.frame,
+                        targetRect: placement.rect,
+                        screenVisibleFrame: visibleFrame,
+                        action: action,
+                        on: placement.target.window,
+                        windowKey: placement.target.key) {
+                lastActions[placement.target.key] = action
+                applied += 1
+            } else {
+                frameHistory.discardLatest(for: placement.target.key)
+            }
+        }
+        if applied == 0 {
+            return finish(.failure(.failed))
+        }
+        return finish(.success(restored: false))
+    }
+
+    /// Every eligible window on the active Space, front-to-back: apps in
+    /// the same front-to-back order the focused-target walk uses (frontmost
+    /// application, then the use tracker's MRU list), and inside an app,
+    /// Accessibility's own front-to-back window order. Eligibility is the
+    /// exact filter every existing placement already applies: an on-screen
+    /// (active-Space) window id, real AXWindow role, not minimized, not a
+    /// floating panel, at least 80pt on both axes, not in a native full
+    /// screen, and position and size settable. The on-screen window list
+    /// comes from the window server, so windows parked on other Spaces are
+    /// not in it and are never touched; a window whose membership cannot be
+    /// established is left alone.
+    private func arrangementCandidates(onScreenWindowIDs: Set<CGWindowID>) -> [WindowLayoutTarget] {
+        let ownBundleID = Bundle.main.bundleIdentifier
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let pids = ([frontmost].compactMap { $0 } + WindowUseTracker.shared.apps)
+            .reduce(into: [pid_t]()) { result, pid in
+                if !result.contains(pid) { result.append(pid) }
+            }
+        var candidates: [WindowLayoutTarget] = []
+        for pid in pids {
+            guard pid != ownPID,
+                  let app = NSRunningApplication(processIdentifier: pid),
+                  !app.isTerminated,
+                  app.activationPolicy == .regular,
+                  !app.isHidden,
+                  app.bundleIdentifier != ownBundleID
+            else { continue }
+            let axApp = AXUIElementCreateApplication(pid)
+            // Bounded AX, the same cap the focused-target walk uses: a hung
+            // app in the MRU list must not stall the arrangement.
+            AXUIElementSetMessagingTimeout(axApp, 0.35)
+            guard let windows = windowsAttribute(axApp) else { continue }
+            for window in windows {
+                if let target = target(from: window,
+                                       app: app,
+                                       onScreenWindowIDs: onScreenWindowIDs,
+                                       capability: .frame) {
+                    candidates.append(target)
+                }
+            }
+        }
+        return candidates
     }
 
     private func focusedTarget(for action: WindowLayoutAction) -> WindowLayoutTarget? {
@@ -767,7 +881,9 @@ final class WindowLayoutService: ObservableObject {
                 .leftQuarter, .leftMiddleQuarter, .rightMiddleQuarter, .rightQuarter,
                 .topLeftSixth, .topCenterSixth, .topRightSixth,
                 .bottomLeftSixth, .bottomCenterSixth, .bottomRightSixth,
-                .topLeft, .topRight, .bottomLeft, .bottomRight, .marginMaximize:
+                .topLeft, .topRight, .bottomLeft, .bottomRight, .marginMaximize,
+                .arrangeLeftRight, .arrangeThreeColumns, .arrangeFourQuarters,
+                .arrangeTwoThirdsLeft, .arrangeTwoThirdsRight:
             return true
         default:
             return false
