@@ -2379,8 +2379,8 @@ final class NotchService: ObservableObject {
             highlightedSection = nil
             sectionRow = 0
         }
-        if collapseTransition == .depart {
-            surface?.whenSettled { [weak self, weak surface] in
+        if collapseTransition == .depart, let surface {
+            surface.whenSettled { [weak self, weak surface] in
                 // A reopen or a newer presentation takes ownership of the
                 // hosting layer. Never finish an obsolete departure over it.
                 guard let self, let surface, !self.expanded, surface.departsContent else { return }
