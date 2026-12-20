@@ -94,16 +94,19 @@ internal final class DoubleTapModifierMonitor {
             .scrollWheel
         ]
 
-        // Global monitors run on the main thread; MainActor.assumeIsolated avoids the Swift 6
-        // Task-executor crash documented in MacSelectionMonitor.
+        // AppKit delivers monitor callbacks on the main thread, but the
+        // callback is not necessarily running with Swift's MainActor executor
+        // identity installed. Calling assumeIsolated here can crash in
+        // swift_task_isMainExecutorImpl on newer runtimes. Hop through the
+        // main dispatch queue, whose closure is actor-isolated by the compiler.
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
-            MainActor.assumeIsolated {
+            DispatchQueue.main.async { [weak self] in
                 self?.handleEvent(event)
             }
         }
 
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
-            MainActor.assumeIsolated {
+            DispatchQueue.main.async { [weak self] in
                 self?.handleEvent(event)
             }
             return event
@@ -115,7 +118,7 @@ internal final class DoubleTapModifierMonitor {
             queue: .main
         ) { [weak self] notification in
             let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            MainActor.assumeIsolated {
+            DispatchQueue.main.async { [weak self] in
                 self?.handleApplicationActivation(app)
             }
         }
