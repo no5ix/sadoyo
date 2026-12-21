@@ -5875,7 +5875,21 @@ final class NotchService: ObservableObject {
               !mirrors.values.contains(where: { $0.model.shown && $0.host.contains(NSEvent.mouseLocation) }),
               (NSApp.delegate as? AppDelegate)?.isOverStatusItem(NSEvent.mouseLocation) != true,
               !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation) else { return }
-        if showsCapturePreview { captureDismiss?() } else { collapse() }
+        if showsCapturePreview {
+            // Do not dismiss from inside AppKit's local mouse-event monitor.
+            // The timeout closes the controller from a later main-queue turn;
+            // matching that ordering lets the click finish dispatching before
+            // the capture page is replaced and the island begins its departure.
+            // Keep the identity check so a queued click cannot dismiss a newer
+            // capture that took over the island in the meantime.
+            guard let dismissedCaptureID = captureID else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.captureID == dismissedCaptureID, self.showsCapturePreview else { return }
+                self.captureDismiss?()
+            }
+        } else {
+            collapse()
+        }
     }
 
     /// The panel and what hangs from it: a SwiftUI popover opened in the
