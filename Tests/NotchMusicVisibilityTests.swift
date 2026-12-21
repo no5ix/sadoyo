@@ -44,12 +44,22 @@ enum NotchMusicVisibilityTests {
         var onCaptureControlsDragMove: ((CGPoint) -> Void)?
         var onCaptureControlsDragEnd: ((CGPoint) -> Void)?
     }
-    enum NotchContentTransition { case none, dismiss }
-    struct Host {
+    enum NotchContentTransition { case none, dismiss, depart }
+    final class Host {
         /// The window this host presents. The keyboard belongs to the window that
         /// draws the open page, which here is this island's own.
         let panel = Panel()
         func containsHover(_ point: CGPoint) -> Bool { false }
+        /// This contract presents immediately: `mutatePresentation` runs its
+        /// change inline, so a settled surface is the present moment and the
+        /// action runs at once.
+        func whenSettled(_ action: @escaping () -> Void) { action() }
+        /// The page this host carries is departing when the island collapses.
+        var departsContent = true
+        /// Count of departures finished, so a contract can require the
+        /// departure was completed exactly once.
+        var departuresFinished = 0
+        func finishDeparture() { departuresFinished += 1 }
     }
     final class Panel {
         var acceptsKeyFocus = false
