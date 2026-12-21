@@ -157,7 +157,7 @@ enum SettingsFeatureTests {
         if let data = try? PropertyListSerialization.data(fromPropertyList: islandBackup,
                                                           format: .xml, options: 0),
            let parsed = try? PropertyListSerialization.propertyList(from: data,
-                                                                     options: [], format: nil) as? [String: Any] {
+                                                                     options: 0, format: nil) as? [String: Any] {
             islandSettings = SettingsBackupSupport.sanitizedSettings(from: parsed)
         }
         suite.expect(islandSettings?[DefaultsKey.notchEnabled] as? Bool == true
@@ -500,7 +500,7 @@ enum SettingsFeatureTests {
         var restoredAutoQuitSettings: [String: Any]?
         if let data = try? PropertyListSerialization.data(fromPropertyList: autoQuitBackup,
                                                           format: .xml, options: 0),
-           let parsed = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+           let parsed = try? PropertyListSerialization.propertyList(from: data, options: 0, format: nil),
            let payload = parsed as? [String: Any] {
             restoredAutoQuitSettings = SettingsBackupSupport.sanitizedSettings(from: payload)
         }
@@ -774,7 +774,7 @@ enum SettingsFeatureTests {
                                                           format: .binary,
                                                           options: 0),
            let parsed = try? PropertyListSerialization.propertyList(from: data,
-                                                                     options: [],
+                                                                     options: 0,
                                                                      format: nil),
            let payload = parsed as? [String: Any] {
             bridgedSettings = SettingsBackupSupport.sanitizedSettings(from: payload)

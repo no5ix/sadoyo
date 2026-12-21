@@ -69,7 +69,7 @@ enum SettingsBackup {
         }
         guard let data = coordinatedData ?? (try? Data(contentsOf: url)),
               let payload = try? PropertyListSerialization.propertyList(from: data,
-                                                                        options: [],
+                                                                        options: 0,
                                                                         format: nil) as? [String: Any]
         else { return nil }
         return SettingsBackupSupport.sanitizedSettings(from: payload)

@@ -79,7 +79,7 @@ enum WallpaperStore {
         guard shouldContinue() else { return false }
         var format = PropertyListSerialization.PropertyListFormat.binary
         guard var root = try? PropertyListSerialization.propertyList(
-            from: data, options: [.mutableContainers], format: &format
+            from: data, options: 0, format: &format
         ) as? [String: Any]
         else { return false }
 

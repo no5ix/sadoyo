@@ -822,7 +822,7 @@ final class AppUpdatesService: ObservableObject {
     private static func scannedApp(at url: URL, includePublisherFeeds: Bool) -> AppUpdatesSupport.InstalledApp? {
         let infoURL = url.appendingPathComponent("Contents/Info.plist")
         guard let data = try? Data(contentsOf: infoURL),
-              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil)
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: 0, format: nil)
                 as? [String: Any] else { return nil }
         guard let bundleID = plist["CFBundleIdentifier"] as? String,
               !isOwnBundle(bundleID) else { return nil }

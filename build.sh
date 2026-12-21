@@ -66,7 +66,11 @@ FAN_HELPER_ID="$APP_BUNDLE_ID.fan-control"
 # Sources/NowPlayingAdapter. Staged under Contents/Frameworks, signed on its own.
 NOW_PLAYING_ADAPTER_ID="$APP_BUNDLE_ID.now-playing"
 NOW_PLAYING_ADAPTER="libVorssaintNowPlaying.dylib"
-TARGET="arm64-apple-macosx14.0"
+# The vendored OmniWM engine requires macOS 26 and Swift refuses to import a
+# module whose minimum deployment target is above the importer's, so the app
+# and test binaries build at the engine's floor. OmniWM's feature switch is
+# additionally gated at runtime (OmniwmFeatureService.osSupportsEngine).
+TARGET="arm64-apple-macosx26.0"
 ENTITLEMENTS="Resources/Vorssaint.entitlements"
 LEGACY_IDENTITY="Vorssaint Utils Signing"
 
@@ -86,7 +90,7 @@ legacy_identity_installed() {
     # and this one is locked after every reboot; unlock it before asking.
     security unlock-keychain -p vorssaint-signing \
         "$HOME/Library/Keychains/vorssaint-signing.keychain-db" 2>/dev/null || true
-    probe="$(mktemp)"
+    probe="$(mktemp "${TMPDIR:-/tmp}/sadoyo-probe.XXXXXXXX")"
     cp /bin/echo "$probe"
     /usr/bin/codesign --force --strip-disallowed-xattrs --sign "$LEGACY_IDENTITY" "$probe" \
         >/dev/null 2>&1 && signed=0
@@ -215,6 +219,44 @@ if [[ "$SDK" == "$PINNED_SDK" ]]; then
     # Swift 6.4 can read the SDK 26 interfaces when given their compiler version.
     SDK_COMPAT_FLAGS=(-Xfrontend -interface-compiler-version -Xfrontend 6.3.2)
 fi
+# The vendored OmniWM engine module is compiled against the active toolchain's
+# default SDK (see build_omniwm_modules), and Swift refuses to import a module
+# built with a different SDK ("cannot load module 'OmniWM' built with SDK
+# 'macosx27.3' when using SDK 'macosx26.5'"). The OmniWM link flags are
+# unconditional app/test inputs, so align the app and test binaries with the
+# same SDK the vendor build uses and drop the pinned-SDK compatibility flags.
+if [[ "$SDK" == "$PINNED_SDK" ]]; then
+    SDK="$(xcrun --show-sdk-path)"
+    SDK_COMPAT_FLAGS=()
+fi
+# Pin clang's implicit-module (PCM) cache inside the build directory. The
+# default cache lives under per-user scratch space that is read-only in
+# sandboxed/CI environments, which breaks every module build ("could not build
+# Objective-C module 'SwiftShims'"). All swiftc invocations pass
+# SDK_COMPAT_FLAGS, so this covers VV, OpenClip, TailRemote, tests, and app.
+SDK_COMPAT_FLAGS+=(-Xcc "-fmodules-cache-path=$PWD/build/clang-module-cache")
+SDK_COMPAT_FLAGS+=(-module-cache-path "$PWD/build/swift-module-cache")
+# The swift-driver's C++ generated-module-loader jobs (e.g. Metal's
+# metal_types/metal_stdlib PCMs pulled in by the app's Metal import under
+# -cxx-interoperability-mode) run through the Clang dependency scanner and
+# ignore -Xcc -fmodules-cache-path, -module-cache-path, and
+# CLANG_MODULE_CACHE_PATH; they follow this scanner cache path instead.
+SDK_COMPAT_FLAGS+=(-clang-scanner-module-cache-path "$PWD/build/clang-module-cache")
+# The C++ stdmodule loader (swift-driver's clang jobs, e.g. the Metal C++
+# stdmodules pulled in by C++ interop) ignores the per-invocation cache flags
+# and follows this environment variable instead.
+export CLANG_MODULE_CACHE_PATH="$PWD/build/clang-module-cache"
+# The macOS 27 SDK expresses Observation (and SwiftUI's @Entry and friends) as
+# external macros. Load the toolchain's macro plugins in process, the way
+# build.sh loads FoundationModelsMacros for OpenClip, so @Observable resolves
+# without the swift-plugin-server round trip. The OmniWM vendor build does the
+# same in ThirdParty/OmniWM/build-omniwm.sh.
+MACRO_PLUGIN_DIR="$(xcrun --sdk macosx --show-sdk-platform-path)/Developer/usr/lib/swift/host/plugins"
+for macro_plugin in libSwiftUIMacros.dylib libObservationMacros.dylib libSwiftMacros.dylib; do
+    if [[ -f "$MACRO_PLUGIN_DIR/$macro_plugin" ]]; then
+        SDK_COMPAT_FLAGS+=(-load-plugin-library "$MACRO_PLUGIN_DIR/$macro_plugin")
+    fi
+done
 
 # The VV feature vendors Sill's macOS host (ThirdParty/VV) as three static
 # modules that share one Swift package name, so the Vorssaint app reaches the
@@ -351,6 +393,7 @@ build_tailremote_modules() {
     # upstream repository layout under ThirdParty/TailRemote.
     for c in ThirdParty/TailRemote/macos/Sources/CTailRTC/*.c; do
         clang -c -O2 -target "$TARGET" -isysroot "$SDK" -Wno-shorten-64-to-32 \
+               -fmodules-cache-path="$PWD/build/clang-module-cache" \
             -DTAILRTC_DTLS_SERVER_ONLY=1 \
             -I ThirdParty/TailRemote/macos/Sources/CTailRTC/include \
             -I ThirdParty/TailRemote/tailrtc/include \
@@ -359,6 +402,7 @@ build_tailremote_modules() {
             -o "$TR_OUT/obj/$(basename "${c%.c}").o" "$c"
     done
     clang -c -O2 -target "$TARGET" -isysroot "$SDK" -fobjc-arc \
+         -fmodules-cache-path="$PWD/build/clang-module-cache" \
         -I ThirdParty/TailRemote/macos/Sources/VirtualDisplay/include \
         -o "$TR_OUT/obj/TVVirtualMonitor.o" ThirdParty/TailRemote/macos/Sources/VirtualDisplay/TVVirtualMonitor.m
     ar rcs "$TR_OUT/libtailrtc.a" "$TR_OUT"/obj/rtc_*.o
@@ -375,10 +419,60 @@ build_tailremote_modules() {
     swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
         -swift-version 5 -module-name TailRemote -DTAILREMOTE_RELEASE_APP \
         -I "$TR_OUT/include" \
+        -Xcc -fmodules-cache-path="$TR_OUT/module-cache" \
         -emit-library -static -emit-module -emit-module-path "$TR_OUT/TailRemote.swiftmodule" \
         -o "$TR_OUT/libTailRemote.a" \
         $(find ThirdParty/TailRemote/macos/Sources/TailRemote -name '*.swift') \
         ThirdParty/TailRemote/Bridge/*.swift
+}
+
+# The OmniWM feature vendors OmniWM (github.com/OmniNull/OmniWM), a tiling
+# window manager, under ThirdParty/OmniWM as static modules (its Swift targets
+# plus C/C++ targets, with a stubbed GhosttyKit standing in for upstream's
+# Zig-built terminal framework) that link into the app and the test binary.
+# Upstream builds a standalone app with SwiftPM; ThirdParty/OmniWM/
+# build-omniwm.sh mirrors its per-target flags as direct swiftc/clang
+# invocations, and the Sadoyo bridge lives inside the vendored OmniWM module
+# (Sources/OmniWM/SadoyoIntegration). See ThirdPartyNotices/OmniWM-NOTICE.txt
+# and docs/decisions/omniwm-feature.md. The engine targets macOS 26; the app
+# gates the feature at runtime. Upstream is GPL-2.0-only; sources are kept
+# verbatim except the documented patches.
+OMNIWM_OUT="build/omniwm"
+OMNIWM_LIB_FLAGS=(-I "$OMNIWM_OUT/swiftmodules" -L "$OMNIWM_OUT" \
+    -Xcc -fmodules-cache-path="$OMNIWM_OUT/module-cache" \
+    -lOmniWM -lOmniWMScriptHost -lOmniWMLuau -lOmniWMShellCore -lOmniWMCatalog \
+    -lOmniWMMetadata -lOmniWMIPC -lOmniWMAutomation -lGhosttyKit -lOmniWMLayerCorners \
+    -lOmniWMAudioTap -lOmniWMLauncherSPI -lOmniWMWiFiSPI -lOmniWMMaterialColor \
+    -lTOML -lCTomlPlusPlus -lc++ -lz \
+    -cxx-interoperability-mode=default)
+# The vendored Swift modules import these C targets, so the app and test
+# compilations must register the same module maps the vendor build used.
+for omniwm_c_module in CTomlPlusPlus GhosttyKit OmniWMAudioTap OmniWMLauncherSPI \
+        OmniWMLayerCorners OmniWMLuau OmniWMMaterialColor OmniWMScriptHost \
+        OmniWMWiFiSPI; do
+    OMNIWM_LIB_FLAGS+=(-Xcc "-fmodule-map-file=$PWD/$OMNIWM_OUT/modules/$omniwm_c_module/module.modulemap")
+done
+# SkyLight is an OmniWM link dependency only. -F must stay out of every
+# compile path: -F/System/Library/PrivateFrameworks makes the clang importer
+# resolve "Network" (and friends) against the host's private frameworks
+# instead of the SDK's, so the Network Objective-C module fails to build
+# ("Network/nw_object.h file not found") — even on a compile+link invocation,
+# where a plain -F reaches the importer too. -Xlinker routes it to ld only.
+OMNIWM_LINK_FLAGS=(-Xlinker -F -Xlinker /System/Library/PrivateFrameworks \
+    -Xlinker -framework -Xlinker SkyLight)
+
+build_omniwm_modules() {
+    echo "▸ Compiling vendored OmniWM modules…"
+    # OmniWM's SwiftUI uses the @Entry macro, whose expansion only resolves when
+    # the SDK's macro plugins and the frontend compiler come from the same
+    # toolchain. This script may pair a pinned CLT SDK 26 with a PATH swiftc
+    # from Xcode; that skew breaks @Entry ("no macro named
+    # '_SwiftUIEntryTypeCheck'"). Pair the vendor build with the default SDK of
+    # the toolchain that resolves swiftc on PATH.
+    local omniwm_sdk
+    omniwm_sdk="$(xcrun --show-sdk-path)"
+    OMNIWM_OUT="$PWD/$OMNIWM_OUT" OMNIWM_OPT="${APP_OPTIMIZATION_FLAGS[1]}" \
+        SDK="$omniwm_sdk" ./ThirdParty/OmniWM/build-omniwm.sh
 }
 
 # The defaults migrations under test need a real UserDefaults suite, and every
@@ -442,6 +536,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/OpenClip/OpenClipService.swift
         Sources/Vorssaint/Core/TailRemoteStrings.swift
         Sources/Vorssaint/Services/TailRemote/TailRemoteService.swift
+        Sources/Vorssaint/Core/OmniwmStrings.swift
+        Sources/Vorssaint/Services/Omniwm/OmniwmFeatureService.swift
         Sources/Vorssaint/Core/NotchStrings.swift
         Sources/Vorssaint/Core/NotchTourStrings.swift
         Sources/Vorssaint/Core/NotchEditorStrings.swift
@@ -839,11 +935,12 @@ if (( TEST )); then
     build_vv_modules
     build_openclip_modules
     build_tailremote_modules
+    build_omniwm_modules
     echo "▸ Building & running tests against $(basename "$SDK")…"
-    swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
+    swiftc -Onone -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
         -module-name VorssaintTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
+        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${OMNIWM_LIB_FLAGS[@]}" "${OMNIWM_LINK_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
     test_status=0
     ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
     if (( ${#TEST_ARGS} == 0 )); then
@@ -873,6 +970,8 @@ build_vv_modules
 build_openclip_modules
 # TailRemote’s C + Swift modules follow the same ordering rule.
 build_tailremote_modules
+# OmniWM's vendored engine modules follow the same ordering rule.
+build_omniwm_modules
 APP_OBJECT_DIR="build/objects/$EXECUTABLE"
 mkdir -p build "$APP_OBJECT_DIR"
 APP_OUTPUT_FILE_MAP="$APP_OBJECT_DIR/output-file-map.json"
@@ -881,10 +980,10 @@ write_swift_output_file_map "$APP_OUTPUT_FILE_MAP" "$APP_OBJECT_DIR" "${APP_SOUR
 # each file's compiler parses the whole module again: a clean release took a
 # quarter of an hour. Batches share that work and run on every core, and the
 # optimization stays per file, as before.
-swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
+swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
     -output-file-map "$APP_OUTPUT_FILE_MAP" \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
-    "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" \
+    "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${OMNIWM_LIB_FLAGS[@]}" "${OMNIWM_LINK_FLAGS[@]}" \
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
 
@@ -895,7 +994,8 @@ METAL_SOURCES=(Sources/Vorssaint/Services/Talkify/Shaders/*.metal)
 METAL_AIR=()
 for metal_source in "${METAL_SOURCES[@]}"; do
     air_file="build/$(basename "${metal_source%.metal}").air"
-    xcrun -sdk "$SDK" metal -c "$metal_source" -o "$air_file"
+    xcrun -sdk "$SDK" metal -c "$metal_source" -o "$air_file" \
+        -fmodules-cache-path="$PWD/build/clang-module-cache"
     METAL_AIR+=("$air_file")
 done
 xcrun -sdk "$SDK" metallib "${METAL_AIR[@]}" -o build/default.metallib
@@ -926,7 +1026,7 @@ echo "▸ Generating app icon…"
 swift Tools/MakeIcon.swift build/AppIcon.iconset
 xattr -c -r build/AppIcon.iconset build/AppIcon.icns build/MenuBarIcon.png build/MenuBarIcon@2x.png build/BrandMark.png 2>/dev/null || true
 ACTOOL_BIN="$(xcrun --find actool 2>/dev/null || true)"
-ICON_TMP="$(mktemp -d)"
+ICON_TMP="$(mktemp -d "${TMPDIR:-/tmp}/sadoyo-icon.XXXXXXXX")"
 ADAPTIVE_SKIP=""
 if [[ -z "$ACTOOL_BIN" ]]; then
     ADAPTIVE_SKIP="actool not found (adaptive icons need Xcode 26+)"
@@ -955,7 +1055,7 @@ if [[ -n "$ADAPTIVE_SKIP" ]]; then
     echo "  adaptive icon skipped: $ADAPTIVE_SKIP (Dock falls back to AppIcon.icns)"
 fi
 echo "▸ Assembling and signing bundle…"
-STAGE_TMP="$(mktemp -d)"
+STAGE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/sadoyo-stage.XXXXXXXX")"
 STAGE="$STAGE_TMP/$APP_NAME.app"
 mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources" \
     "$STAGE/Contents/Library/LaunchDaemons" "$STAGE/Contents/Library/LaunchServices"
@@ -963,6 +1063,9 @@ cp "build/$EXECUTABLE" "$STAGE/Contents/MacOS/$EXECUTABLE"
 cp "build/$FAN_HELPER_ID" "$STAGE/Contents/Library/LaunchServices/$FAN_HELPER_ID"
 mkdir -p "$STAGE/Contents/Frameworks"
 cp "build/$NOW_PLAYING_ADAPTER" "$STAGE/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
+# OmniWM: the media Now-Playing helper and upstream's SwiftPM resources.
+cp "build/omniwm/libOmniWMNowPlaying.dylib" "$STAGE/Contents/Frameworks/libOmniWMNowPlaying.dylib"
+cp -R "build/omniwm/OmniWMResources.bundle" "$STAGE/Contents/Resources/OmniWMResources.bundle"
 cp Resources/now-playing.pl "$STAGE/Contents/Resources/now-playing.pl"
 cp Resources/agent-prices.json "$STAGE/Contents/Resources/agent-prices.json"
 cp Resources/com.sadoyo.app.fan-control.plist \
@@ -1101,6 +1204,7 @@ sign_bundle() {
     local executable="$bundle/Contents/MacOS/$EXECUTABLE"
     local helper="$bundle/Contents/Library/LaunchServices/$FAN_HELPER_ID"
     local adapter="$bundle/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
+    local omniwm_lib="$bundle/Contents/Frameworks/libOmniWMNowPlaying.dylib"
 
     if [[ -n "$DEVID" ]]; then
         echo "  signing with Developer ID (hardened runtime): $DEVID"
@@ -1111,6 +1215,9 @@ sign_bundle() {
     fi
     [[ -f "$helper" ]] && codesign_fan_helper "$helper"
     [[ -f "$adapter" ]] && codesign_now_playing_adapter "$adapter"
+    # The OmniWM media helper is a plain nested dylib: sign it before the
+    # bundle, like the other nested Mach-O files.
+    [[ -f "$omniwm_lib" ]] && codesign_app "$omniwm_lib"
     codesign_app "$bundle"
 
     # If local filesystem metadata invalidates the first signature, sign once
@@ -1120,11 +1227,13 @@ sign_bundle() {
         xattr -c -r "$bundle" 2>/dev/null || true
         [[ -f "$helper" ]] && codesign_fan_helper "$helper"
         [[ -f "$adapter" ]] && codesign_now_playing_adapter "$adapter"
+        [[ -f "$omniwm_lib" ]] && codesign_app "$omniwm_lib"
         codesign_app "$bundle"
     fi
     [[ -f "$executable" ]] && codesign --verify --strict "$executable"
     [[ -f "$helper" ]] && codesign --verify --strict "$helper"
     [[ -f "$adapter" ]] && codesign --verify --strict "$adapter"
+    [[ -f "$omniwm_lib" ]] && codesign --verify --strict "$omniwm_lib"
     codesign --verify --deep --strict "$bundle"
 }
 

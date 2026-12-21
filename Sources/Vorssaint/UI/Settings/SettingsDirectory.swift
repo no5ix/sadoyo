@@ -402,6 +402,10 @@ enum SettingsDirectory {
                                       title: FeatureStrings.tailRemote(language).title,
                                       icon: AppFeature.tailRemote.symbolName,
                                       keywords: ["tailremote", "tailscale", "remote desktop", "remote viewer", "browser viewer", "web viewer", "share screen", "tailnet", "peer"]),
+                SettingsDirectoryItem(page: .omniwm,
+                                      title: FeatureStrings.omniwm(language).title,
+                                      icon: AppFeature.omniwm.symbolName,
+                                      keywords: ["omniwm", "window manager", "tiling", "wm", "workspaces", "workspace bar", "hotkeys", "window rules", "layout", "commands", "luau", "niri"]),
             ]),
             (categories.utilities, [
                 SettingsDirectoryItem(page: .talkify,

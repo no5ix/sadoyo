@@ -418,6 +418,9 @@ final class FeatureRuntime: ObservableObject {
         // TailRemoteService is a main-actor service driving the vendored host’s
         // main-actor runtime; same isolation rule as OpenClip above.
         .tailRemote: { MainActor.assumeIsolated { TailRemoteService.shared.syncWithPreferences() } },
+        // OmniwmFeatureService is a main-actor service driving the vendored
+        // OmniWM engine's main-actor bootstrap; same isolation rule as above.
+        .omniwm: { MainActor.assumeIsolated { OmniwmFeatureService.shared.syncWithPreferences() } },
         .monitorCPU: { FeatureRuntime.syncMonitor() },
         .monitorGPU: { FeatureRuntime.syncMonitor() },
         .monitorMemory: { FeatureRuntime.syncMonitor() },

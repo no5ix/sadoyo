@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import Foundation
+
+struct AdmissionRetryProposal {
+    let expectedToken: WindowToken?
+    let axRef: AXWindowRef?
+    let reason: WindowAdmissionPendingReason
+    let trigger: AdmissionRetryTrigger
+    let preparedSubscriptionRetainContribution: Int
+}

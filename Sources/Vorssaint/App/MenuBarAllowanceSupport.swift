@@ -45,9 +45,9 @@ enum MenuBarAllowanceSupport {
     /// outer property list whose `trackedApplications` value is a second,
     /// binary property list stored as data.
     static func allowance(forBundleID bundleID: String, groupContainerPlist data: Data) -> Allowance {
-        guard let outer = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+        guard let outer = try? PropertyListSerialization.propertyList(from: data, options: 0, format: nil) as? [String: Any],
               let innerData = outer["trackedApplications"] as? Data,
-              let inner = try? PropertyListSerialization.propertyList(from: innerData, format: nil) as? [Any]
+              let inner = try? PropertyListSerialization.propertyList(from: innerData, options: 0, format: nil) as? [Any]
         else { return .unknown }
         return allowance(forBundleID: bundleID, trackedApplications: inner)
     }

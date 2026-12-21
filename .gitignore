@@ -29,3 +29,6 @@ xcuserdata/
 .idea
 .vscode
 .pi/
+# Agent/build scratch: upstream source copies, temp caches, logs
+.scratch/
+.tmp/

@@ -295,7 +295,7 @@ final class DiskSampler {
         guard result.status == 0 else { return nil }
         var format = PropertyListSerialization.PropertyListFormat.xml
         guard let plist = try? PropertyListSerialization.propertyList(from: result.output,
-                                                                      options: [],
+                                                                      options: 0,
                                                                       format: &format),
               let dict = plist as? [String: Any] else { return nil }
         return dict

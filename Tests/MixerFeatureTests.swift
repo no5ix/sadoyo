@@ -1153,10 +1153,10 @@ enum MixerFeatureTests {
                 key == DefaultsKey.mixerAppArrangement ? saved.rawValue : nil
             }
             let data = try? PropertyListSerialization.data(fromPropertyList: payload, format: .xml, options: 0)
-            let plist = data.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) } as? [String: Any]
+            let plist = data.flatMap { try? PropertyListSerialization.propertyList(from: $0, options: 0, format: nil) } as? [String: Any]
             let restored = plist.flatMap { SettingsBackupSupport.sanitizedSettings(from: $0) }
             let restoredLayout = MixerAppArrangement(rawValue: restored?[DefaultsKey.mixerAppArrangement] as? String ?? "")
-            suite.expect(restoredLayout == saved && restoredLayout.ordered(original, identity: { $0 }) == ["app.b", "app.d", "app.a", "app.c"],
+            suite.expect(restoredLayout == saved && (restoredLayout.ordered(original, identity: { $0 }) as [String]) == ["app.b", "app.d", "app.a", "app.c"],
                    "export and import preserve both pins and positions, including absent apps")
             suite.expect(!SettingsBackupSupport.valueLooksRight(DefaultsKey.mixerAppArrangement, ["invalid"]),
                    "backup rejects an arrangement with the wrong storage type")

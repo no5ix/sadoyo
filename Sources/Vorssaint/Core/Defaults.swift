@@ -341,6 +341,10 @@ enum DefaultsKey {
     // the host keeps its own knobs in TailRemote’s settings store
     // (~/Library/Application Support/TailRemote/settings.json).
     static let tailRemoteEnabled = "tailRemoteEnabled"
+    // OmniWM (vendored under ThirdParty/OmniWM): master switch. The engine
+    // keeps its own configuration in ~/.config/omniwm, exactly as in the
+    // standalone app, and requires macOS 26.
+    static let omniwmEnabled = "omniwmEnabled"
     static let vvRemoteAccess = "vvRemoteAccess"
     static let vvRequirePairing = "vvRequirePairing"
     static let vvInternetAccess = "vvInternetAccess"
@@ -1748,6 +1752,9 @@ enum Defaults {
         // TailRemote: the feature ships off (installedByDefault false) and its
         // switch boots the vendored Tailscale remote-desktop host.
         DefaultsKey.tailRemoteEnabled: false,
+        // OmniWM: the feature ships off (installedByDefault false) and its
+        // switch boots the vendored tiling-window-manager engine.
+        DefaultsKey.omniwmEnabled: false,
         DefaultsKey.vvRemoteAccess: false,
         DefaultsKey.vvRequirePairing: true,
         DefaultsKey.vvInternetAccess: false,

@@ -6,7 +6,7 @@ import Foundation
 enum DiskImageInstallerSupport {
     static func imageURL(mountedAt mountURL: URL, hdiutilInfo: Data) -> URL? {
         guard let root = try? PropertyListSerialization.propertyList(from: hdiutilInfo,
-                                                                    options: [],
+                                                                    options: 0,
                                                                     format: nil) as? [String: Any],
               let images = root["images"] as? [[String: Any]]
         else { return nil }

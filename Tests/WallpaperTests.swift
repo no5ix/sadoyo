@@ -227,7 +227,7 @@ enum WallpaperContract {
         var linkedRelative: String?
         if let linkedConfig,
            let decoded = try? PropertyListSerialization.propertyList(from: linkedConfig,
-                                                                     options: [],
+                                                                     options: 0,
                                                                      format: nil) as? [String: Any],
            let urlDict = decoded["url"] as? [String: Any] {
             linkedRelative = urlDict["relative"] as? String

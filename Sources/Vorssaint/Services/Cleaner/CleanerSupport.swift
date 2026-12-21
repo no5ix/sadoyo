@@ -298,7 +298,7 @@ enum CleanerSupport {
     }
 
     static func isScreenCaptureFlag(_ data: Data) -> Bool {
-        guard let value = try? PropertyListSerialization.propertyList(from: data, format: nil) else {
+        guard let value = try? PropertyListSerialization.propertyList(from: data, options: 0, format: nil) else {
             return false
         }
         if let flag = value as? Bool { return flag }

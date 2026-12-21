@@ -161,6 +161,7 @@ struct MetricsTests {
                 VVFeatureTests.run(suite)
                 OpenClipFeatureTests.run(suite)
                 TailRemoteFeatureTests.run(suite)
+                OmniwmFeatureTests.run(suite)
                 TailRemoteDirectAuthTests.run(suite)
                 OpenClipAIWebsiteActionTests.run(suite)
             }),

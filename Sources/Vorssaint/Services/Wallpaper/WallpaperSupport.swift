@@ -154,7 +154,7 @@ enum WallpaperSupport {
     static func madesktopThumbnailPath(at url: URL) -> String? {
         guard let data = try? Data(contentsOf: url),
               let plist = try? PropertyListSerialization.propertyList(from: data,
-                                                                      options: [],
+                                                                      options: 0,
                                                                       format: nil)
                 as? [String: Any],
               let path = plist["thumbnailPath"] as? String,

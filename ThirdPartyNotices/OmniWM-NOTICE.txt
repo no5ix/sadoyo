@@ -1,0 +1,55 @@
+OmniWM third-party notice
+========================
+
+The OmniWM feature runs the OmniWM tiling window manager, imported from
+https://github.com/OmniNull/OmniWM (the tip of main at import time), inside
+Sadoyo. OmniWM is copyright (c) its authors and is distributed under the GNU
+General Public License version 2 only (GPL-2.0-only); the canonical license
+text is published by the Free Software Foundation at
+https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt. Sadoyo's vendored copy
+keeps upstream's per-file copyright headers and SPDX identifiers.
+
+This is a private/learning build; the vendored integration has not been
+published as a distributed work. If Sadoyo with this feature is ever
+distributed, the GPL-2.0 obligations apply to the combined work: complete
+corresponding source (including ThirdParty/OmniWM and the Sadoyo build glue),
+preserved copyright notices, and license text must accompany the build.
+
+What is vendored, under ThirdParty/OmniWM:
+
+  - ThirdParty/OmniWM/Sources/OmniWM
+        (upstream's engine target, unmodified except where the local
+         toolchain requires source compatibility fixes, each marked with a
+         "Sadoyo vendor" comment: Span -> Array API shims,
+         PropertyListSerialization option labels, InlineArray Equatable
+         shims, CFRunLoop activity flag bridging) plus the two Sadoyo
+         bridge files under Sources/OmniWM/SadoyoIntegration
+         (OmniWMFeatureEngine: the start/stop/showSettings bootstrap that
+         mirrors upstream's AppDelegate bootstrap minus the app chrome
+         Sadoyo owns; BundleModule: a Bundle.module shim for staged
+         resources)
+  - ThirdParty/OmniWM/Sources/OmniWMIPC, OmniWMAutomation, OmniWMShellCore,
+        OmniWMCatalog, OmniWMMetadata, OmniWMWiFiSPI, OmniWMLauncherSPI,
+        OmniWMAudioTap, OmniWMLayerCorners, OmniWMMaterialColor,
+        OmniWMScriptHost, OmniWMLuau
+        (upstream's satellite targets, as-is)
+  - ThirdParty/OmniWM/Vendor/swift-toml
+        (the TOML parser OmniWM pins; MIT licensed, see
+         OmniWM-SWIFT-TOML-MIT-LICENSE next to this notice)
+  - ThirdParty/OmniWM/GhosttyKit
+        (NOT upstream's code. Upstream embeds the Ghostty terminal engine
+         as a prebuilt Zig-built GhosttyKit.xcframework. This vendored copy
+         compiles a generated stub for the ghostty.h API surface whose
+         ghostty_init() fails, so OmniWM's embedded terminal provider
+         disables itself cleanly and nothing binary is shipped. To restore
+         the terminal feature, build the real GhosttyKit.xcframework from
+         https://ghostty.org and swap it in; ghostty is MIT licensed.)
+
+OmniWM's own resources (default config, the Luau script package index, and
+icons) are staged as OmniWMResources.bundle, and its Now Playing helper is
+built as libOmniWMNowPlaying.dylib. OmniWM's configuration stays in
+~/.config/omniwm exactly as in the standalone app, and OmniWM's own settings
+window is opened unchanged from Sadoyo's OmniWM settings page.
+
+The vendored engine requires macOS 26. On older systems Sadoyo's switch does
+not boot it (see OmniwmFeatureService.shouldRun).

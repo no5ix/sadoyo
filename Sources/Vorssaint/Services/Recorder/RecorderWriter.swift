@@ -145,7 +145,7 @@ final class RecorderWriter {
         guard CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &frame) == noErr,
               let frame else { return false }
         let produced = Locked(false)
-        var flags = VTEncodeInfoFlags()
+        var flags: UInt32 = 0
         guard VTCompressionSessionEncodeFrame(session, imageBuffer: frame, presentationTimeStamp: .zero,
                                               duration: .invalid, frameProperties: nil,
                                               infoFlagsOut: &flags, outputHandler: { status, _, sample in
