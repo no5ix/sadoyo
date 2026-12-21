@@ -341,6 +341,17 @@ enum DefaultsKey {
     // the host keeps its own knobs in TailRemote’s settings store
     // (~/Library/Application Support/TailRemote/settings.json).
     static let tailRemoteEnabled = "tailRemoteEnabled"
+
+    // Media Downloader: the imported MediaDownloader download window
+    // (github.com/pixel-point/media-downloader). mediaDownloaderEnabled is
+    // the feature's primary switch. The folder and the three shortcuts are
+    // this feature's own keys: the show-window pair is a GlobalShortcut, the
+    // two in-window shortcuts are the ported app's keyCode:modifier JSON.
+    static let mediaDownloaderEnabled = "mediaDownloaderEnabled"
+    static let mediaDownloaderDownloadFolder = "mediaDownloaderDownloadFolder"
+    static let mediaDownloaderShowShortcut = "mediaDownloaderShowShortcut"
+    static let mediaDownloaderCopyShortcut = "mediaDownloaderCopyShortcut"
+    static let mediaDownloaderTrimShortcut = "mediaDownloaderTrimShortcut"
     static let vvRemoteAccess = "vvRemoteAccess"
     static let vvRequirePairing = "vvRequirePairing"
     static let vvInternetAccess = "vvInternetAccess"
@@ -1748,6 +1759,9 @@ enum Defaults {
         // TailRemote: the feature ships off (installedByDefault false) and its
         // switch boots the vendored Tailscale remote-desktop host.
         DefaultsKey.tailRemoteEnabled: false,
+        // Media Downloader: the feature ships off (installedByDefault false)
+        // and its switch arms the download window and its shortcuts.
+        DefaultsKey.mediaDownloaderEnabled: false,
         DefaultsKey.vvRemoteAccess: false,
         DefaultsKey.vvRequirePairing: true,
         DefaultsKey.vvInternetAccess: false,

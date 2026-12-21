@@ -29,7 +29,7 @@ enum AppFeature: String, CaseIterable {
     case quickLauncher, quickToggles, quitApps, colorPicker, screenOCR, cleaningMode, mediaTools,
          cleaner, uninstaller, homebrew, appUpdates, screenshot, cameraPreview, radialMenu, scratchpad,
          commandBar, screenRecorder, wallpaper, killProcess, portManager, sysdataClear, vv,
-         tailRemote
+         tailRemote, mediaDownloader
     // Dynamic Island, then its extensions
     case notch, notchCalendar, notchNotifications, notchGestures, notchTimer, notchAccessories, notchLyrics,
          notchQueue, notchLiveEqualizer, notchDownloads, notchAgents, notchWatch, notchSplash, notchMascot
@@ -84,7 +84,7 @@ extension AppFeature {
         // Watch asks when an area is chosen and checks on every reading. The
         // companion uses no permission at all.
         case .screenOCR, .cleaningMode, .screenshot, .commandBar, .screenRecorder, .wallpaper, .notchWatch,
-             .notchMascot:
+             .notchMascot, .mediaDownloader:
             return false
         default:
             return true
@@ -117,7 +117,7 @@ extension AppFeature {
         case .quickLauncher, .quickToggles, .quitApps, .colorPicker, .screenOCR, .cleaningMode, .mediaTools,
              .cleaner, .uninstaller, .homebrew, .appUpdates, .screenshot, .cameraPreview, .radialMenu,
              .scratchpad, .commandBar, .screenRecorder, .wallpaper, .killProcess, .portManager, .sysdataClear, .vv,
-             .tailRemote:
+             .tailRemote, .mediaDownloader:
             return .tools
         case .notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories,
              .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch,
@@ -218,6 +218,8 @@ extension AppFeature {
         // A Mac driven from a phone on the same network: the remote-control host.
         case .vv: return "macbook.and.iphone"
         case .tailRemote: return "desktopcomputer"
+        // The imported MediaDownloader window: paste a link, get an MP4.
+        case .mediaDownloader: return "arrow.down.circle"
         case .monitorCPU: return "cpu"
         case .monitorGPU: return "rectangle.connected.to.line.below"
         case .monitorMemory: return "memorychip"
@@ -289,6 +291,9 @@ extension AppFeature {
         // One master switch boots the vendored TailRemote host (HTTP server,
         // media engine, tailnet sync).
         case .tailRemote: return [DefaultsKey.tailRemoteEnabled]
+        // One master switch arms the download window, its shortcuts and its
+        // background-free download flow.
+        case .mediaDownloader: return [DefaultsKey.mediaDownloaderEnabled]
         case .notchGestures: return [DefaultsKey.notchGesturesEnabled]
         case .notchTimer: return [DefaultsKey.notchTimerEnabled]
         case .notchAccessories: return [DefaultsKey.notchAccessoriesEnabled]
@@ -423,6 +428,11 @@ extension AppFeature {
         // The host streams the screen (Screen Recording) and injects remote
         // input (Accessibility). Tailscale is an external app, not a TCC grant.
         case .tailRemote: return [.screenRecording, .accessibility]
+        // Writing downloads into the chosen folder (Downloads by default) is
+        // gated by the Downloads-folder TCC grant, asked at the moment of the
+        // first download. The yt-dlp and ffmpeg CLIs are external tools, not
+        // TCC grants, and the window needs no input tap.
+        case .mediaDownloader: return [.filesAndFolders]
         case .cameraPreview: return [.camera]
         case .keepAwake: return [.accessibility]
         case .brightness: return [.accessibility]
@@ -545,7 +555,7 @@ extension AppFeature {
         case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .diskImageInstaller, .audioPriority,
              .wallpaper, .killProcess, .portManager, .fanControl, .notchMascot, .spacesOrder, .quitApps,
              .notchSplash, .inputSourceMemory, .trackpadGestures, .vimKeyboard, .sysdataClear, .vv,
-             .openClip, .tailRemote:
+             .openClip, .tailRemote, .mediaDownloader:
             return false
         }
     }

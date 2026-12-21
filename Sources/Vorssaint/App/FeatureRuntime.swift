@@ -418,6 +418,10 @@ final class FeatureRuntime: ObservableObject {
         // TailRemoteService is a main-actor service driving the vendored host’s
         // main-actor runtime; same isolation rule as OpenClip above.
         .tailRemote: { MainActor.assumeIsolated { TailRemoteService.shared.syncWithPreferences() } },
+        // The imported MediaDownloader window arms its activation shortcut and
+        // closes its windows when the switch moves; nothing runs while it is
+        // off, and the download itself is a plain per-use Process.
+        .mediaDownloader: { MainActor.assumeIsolated { MediaDownloaderService.shared.syncWithPreferences() } },
         .monitorCPU: { FeatureRuntime.syncMonitor() },
         .monitorGPU: { FeatureRuntime.syncMonitor() },
         .monitorMemory: { FeatureRuntime.syncMonitor() },

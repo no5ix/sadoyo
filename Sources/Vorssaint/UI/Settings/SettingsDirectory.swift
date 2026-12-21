@@ -359,6 +359,18 @@ enum SettingsDirectory {
                                       keywords: ["PDF", "GIF", "PNG", "JPEG", "convert", "resize", "watermark",
                                                  "rename", "profile", "fit", "fill", "crop",
                                                  s.mediaStartConvertPDF, s.ocrName]),
+                SettingsDirectoryItem(page: .mediaDownloader,
+                                      title: FeatureStrings.mediaDownloader(language).title,
+                                      icon: AppFeature.mediaDownloader.symbolName,
+                                      keywords: ["yt-dlp", "ffmpeg", "download", "downloader",
+                                                 "mp4", "youtube", "instagram", "tiktok", "x", "reddit",
+                                                 "vimeo", "trim", "paste url", "download folder"],
+                                      featureKeywords: [
+                                        (.mediaDownloader,
+                                         [FeatureStrings.mediaDownloader(language).toggleName,
+                                          FeatureStrings.mediaDownloader(language).folderHeading,
+                                          FeatureStrings.mediaDownloader(language).shortcutHeading]),
+                                       ]),
             ]),
             // Everything about the apps installed on the Mac lives together:
             // what is out of date, what is junk and what should go.

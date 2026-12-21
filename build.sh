@@ -440,6 +440,15 @@ if (( TEST )); then
         Sources/Vorssaint/Services/VV/VVService.swift
         Sources/Vorssaint/Core/OpenClipStrings.swift
         Sources/Vorssaint/Services/OpenClip/OpenClipService.swift
+        Sources/Vorssaint/Core/MediaDownloaderStrings.swift
+        Sources/Vorssaint/Services/MediaDownloader/MediaDownloaderModels.swift
+        Sources/Vorssaint/Services/MediaDownloader/MediaDownloaderDependencies.swift
+        Sources/Vorssaint/Services/MediaDownloader/MediaDownloaderEngine.swift
+        Sources/Vorssaint/Services/MediaDownloader/MediaDownloaderTrimExport.swift
+        Sources/Vorssaint/Services/MediaDownloader/MediaDownloaderThumbnails.swift
+        Sources/Vorssaint/Services/MediaDownloader/MediaDownloaderShortcuts.swift
+        Sources/Vorssaint/Services/MediaDownloader/MediaDownloaderPreferences.swift
+        Sources/Vorssaint/UI/MediaDownloader/MediaDownloaderTrimTimeline.swift
         Sources/Vorssaint/Core/TailRemoteStrings.swift
         Sources/Vorssaint/Services/TailRemote/TailRemoteService.swift
         Sources/Vorssaint/Core/NotchStrings.swift

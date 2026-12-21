@@ -8,7 +8,7 @@ import Foundation
 /// below and the unit tests can reason about pages without pulling UI in.
 enum SettingsPage: Hashable {
     case general, features, energy, monitor
-    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, vv, openClip, tailRemote, notch, notchMascot, talkify, inputSourceMemory, trackpadGestures, vimKeyboard, sysdataClear
+    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, vv, openClip, tailRemote, mediaDownloader, notch, notchMascot, talkify, inputSourceMemory, trackpadGestures, vimKeyboard, sysdataClear
     case shortcuts, advanced, about, releaseNotes, support
 }
 
@@ -383,6 +383,7 @@ extension AppFeature {
         case .vv: return FeatureSettingsDestination(.vv)
         case .openClip: return FeatureSettingsDestination(.openClip)
         case .tailRemote: return FeatureSettingsDestination(.tailRemote)
+        case .mediaDownloader: return FeatureSettingsDestination(.mediaDownloader)
         case .homebrew: return FeatureSettingsDestination(.homebrew)
         case .appUpdates: return FeatureSettingsDestination(.appUpdates)
         case .screenshot:
@@ -446,6 +447,7 @@ enum FeatureVisibilitySupport {
         case .vv: return [.vv]
         case .openClip: return [.openClip]
         case .tailRemote: return [.tailRemote]
+        case .mediaDownloader: return [.mediaDownloader]
         case .keyDebounce: return [.keyboardDebounce]
         case .inputSourceMemory: return [.inputSourceMemory]
         case .superKey: return [.superKey]
