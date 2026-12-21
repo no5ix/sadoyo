@@ -61,16 +61,29 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
     private let pasteboard = NSPasteboard.general
 
     private var enabled: Bool {
-        guard let value = UserDefaults.standard.object(forKey: DefaultsKey.selectionToolbarEnabled) as? Bool else {
-            return true
-        }
-        return value
+        Self.wantsRunning()
+    }
+
+    /// The single start/stop decision the settings page, the launch sync and
+    /// the permission retry share: the clipboard feature is installed AND the
+    /// "Floating text-selection toolbar" toggle is on. `bool(forKey:)` honors
+    /// the registered on-by-default and reads a non-Boolean stored value as
+    /// off, so a damaged toggle leaves the compact trigger stopped. The old
+    /// `object(forKey:) as? Bool` read treated a non-Boolean value as nil and
+    /// fell back to "on", so a non-Boolean stored toggle left the compact
+    /// trigger arming and working while the Settings switch displayed it as
+    /// off, which is the reported bug.
+    static func wantsRunning(
+        clipboardFeatureInstalled: Bool = AppFeature.clipboardHistory.isAvailable,
+        enabled: Bool = UserDefaults.standard.bool(forKey: DefaultsKey.selectionToolbarEnabled)
+    ) -> Bool {
+        clipboardFeatureInstalled && enabled
     }
 
     private override init() { super.init() }
 
     func syncWithPreferences() {
-        if AppFeature.clipboardHistory.isAvailable && enabled {
+        if Self.wantsRunning() {
             start()
         } else {
             stop()
@@ -78,6 +91,14 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
     }
 
     func start() {
+        // A disabled toggle can never arm the event tap. This closes the
+        // permission-retry race: the retry timer calls start() directly, so
+        // a toggle-off whose stop() already ran must not have a fresh tap
+        // created under it by the timer's next fire.
+        guard Self.wantsRunning() else {
+            stop()
+            return
+        }
         importLegacyLocalAISettingsIfNeeded()
         guard eventTap == nil else { return }
         guard AXIsProcessTrusted() else {
@@ -111,6 +132,7 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
                 return Unmanaged.passUnretained(event)
             }
             if type == .keyDown,
+               service.enabled,
                event.getIntegerValueField(.keyboardEventKeycode) == Int64(kVK_ANSI_V),
                event.flags.contains(.maskControl),
                !event.flags.contains(.maskCommand),
@@ -124,6 +146,16 @@ final class SelectionToolbarService: NSObject, ObservableObject, NSWindowDelegat
                 let point = service.cocoaLocation(for: event)
                 service.dragGeneration += 1
                 SuxClipboardHistoryService.shared.dismissIfOutside(point)
+                // The toggle is authoritative at event time: while it is off
+                // the tap must not track a drag, even if a lifecycle race
+                // left the tap alive after the feature stopped. The clipboard
+                // panel dismissal above belongs to the clipboard feature and
+                // keeps running.
+                if !service.enabled {
+                    service.mouseDownPoint = nil
+                    service.mouseDragDistance = 0
+                    return Unmanaged.passUnretained(event)
+                }
                 // Only panels that are on screen own the pointer. Testing a
                 // panel that is ordered out keeps its last frame, and that stale
                 // frame suppressed the whole region the clipboard panel had

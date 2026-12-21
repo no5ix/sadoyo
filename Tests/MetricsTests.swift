@@ -30,6 +30,7 @@ struct MetricsTests {
             }),
             ("clipboard", {
                 ClipboardFeatureTests.run(suite)
+                SelectionToolbarFeatureTests.run(suite)
                 PastePlainTests.run(suite)
                 SuxClipboardHistoryPanelTests.run(suite)
                 SuxClipboardPanelRevealTests.run(suite)
