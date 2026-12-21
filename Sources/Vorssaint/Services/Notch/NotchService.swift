@@ -2342,7 +2342,10 @@ final class NotchService: ObservableObject {
 
     func collapse() {
         guard captureControls == nil, !heldDrag else { return }
-        let closeCapture = detachCaptureIfClosingOnCollapse()
+        // Keep persistent screenshot content mounted through the island's
+        // departure. Its close callback clears the capture, so it must run only
+        // after the owning surface has finished collapsing.
+        let closeCapture = detachCaptureIfClosingOnCollapse(clearImmediately: false)
         let closesCommandBar = showingCommandBar
         // The keyboard goes back the way it came: from the window that carried
         // the page, which is the island's own or a copy's, on its own display.
@@ -2382,10 +2385,16 @@ final class NotchService: ObservableObject {
         if collapseTransition == .depart, let surface {
             surface.whenSettled { [weak self, weak surface] in
                 // A reopen or a newer presentation takes ownership of the
-                // hosting layer. Never finish an obsolete departure over it.
+                // hosting layer. Never close its capture or finish an obsolete
+                // departure over it.
                 guard let self, let surface, !self.expanded, surface.departsContent else { return }
+                closeCapture?()
                 surface.finishDeparture()
             }
+        } else {
+            // There is no coordinated departure to wait for (for example, a
+            // capture being closed from an already-compact state).
+            closeCapture?()
         }
         surface?.panel.acceptsKeyFocus = false
         resignPanelKey()
@@ -3659,13 +3668,14 @@ final class NotchService: ObservableObject {
         captureClosesOnCollapse = false
     }
 
-    /// Persistent captures must detach before their close callback runs so a
-    /// replaced island surface cannot be collapsed again by that callback.
+    /// Returns the close callback for a persistent capture. Callers that are
+    /// replacing the capture immediately can clear it now; island collapse
+    /// keeps its content mounted until the owning surface has settled.
     /// Timed captures remain attached to their existing dismissal timer.
-    private func detachCaptureIfClosingOnCollapse() -> (() -> Void)? {
+    private func detachCaptureIfClosingOnCollapse(clearImmediately: Bool = true) -> (() -> Void)? {
         guard captureClosesOnCollapse else { return nil }
         let close = captureClose
-        clearCapture()
+        if clearImmediately { clearCapture() }
         return close
     }
 
