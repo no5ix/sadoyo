@@ -282,16 +282,10 @@ final class NotchService: ObservableObject {
     private var noticeFitsInPlace = false
     private var noticeWork: DispatchWorkItem?
     private var departureWork: DispatchWorkItem?
-    /// A collapse keeps the shared hosting layer masked, and the reveal is armed
-    /// by two facts rather than by a guess about when SwiftUI swaps the page out:
-    /// the shape's settle, and the view's own report that it drew the resting
-    /// surface. A page the island closed on - the capture list a dismissed
-    /// screenshot preview falls back to, or a page a section chose - is then
-    /// never faded back in inside the closing shape.
-    ///
-    /// The window that owned the page, and a deadline as bounded as a departing
-    /// notice's, keep a departure that never gets its draw - the island hidden at
-    /// rest, a fullscreen surface - from staying masked.
+    /// A departure reveal waits for both the shape to settle and the exact
+    /// hosting window to commit an update of its replacement resting surface.
+    /// The generation prevents a delayed render callback from an older departure
+    /// from revealing a newer one.
     private var departureRevealHost: NotchWindowHost?
     private var departureRevealToken = UUID()
     private var departureRevealSettled = false
@@ -2439,13 +2433,25 @@ final class NotchService: ObservableObject {
         }
     }
 
-    /// The view drew the surface the island rests on. A collapse's reveal waits
-    /// for this report: the mask comes off over pixels the view has drawn, so the
-    /// page the island closed on cannot show, even for a frame, while the shape
-    /// is still closing. Only the island's own window answers: a copy's draw
-    /// tells nothing about the window that carried the page.
-    func restingSurfaceDidDraw() {
-        guard departureRevealHost != nil, !departureRevealDrawn else { return }
+    /// The replacement resting surface has reached AppKit's layer-update
+    /// callback. Accept only the generation and window that own this departure:
+    /// another display's copy, or a callback queued by an older render, cannot
+    /// release this host's departure mask.
+    var departureRevealGeneration: UUID? {
+        departureRevealHost == nil ? nil : departureRevealToken
+    }
+
+    func restingSurfaceDidDraw(generation: UUID, hostDisplayID: CGDirectDisplayID?) {
+        guard departureRevealToken == generation, !departureRevealDrawn,
+              let departureRevealHost else { return }
+
+        let isPrimaryHost = departureRevealHost === windowHost
+        let mirrorDisplayID = mirrors.first(where: { $0.value.host === departureRevealHost })?.key
+        let isExpectedHost = isPrimaryHost
+            ? hostDisplayID == nil
+            : mirrorDisplayID != nil && hostDisplayID == mirrorDisplayID
+        guard isExpectedHost else { return }
+
         departureRevealDrawn = true
         revealDepartedSurface()
     }
