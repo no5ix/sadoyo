@@ -144,6 +144,13 @@ struct NotchView: View {
             } else {
                 NotchCaptureControlsView(options: options, service: service, layout: service.captureControlsLayout)
             }
+        } else if let capture = service.departingCaptureContent {
+            // The screenshot owns the outgoing surface until the shape spring
+            // settles, even after its controller has released active capture
+            // state. Do not let the captures page fall back to Recent Captures
+            // during the departure.
+            capture.frame(maxWidth: .infinity)
+                .notchBand(trailing: { service.departingCaptureActions?.fixedSize() })
         } else if showsPage {
             if service.showingCommandBar {
                 commandBarPage
