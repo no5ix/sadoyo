@@ -248,8 +248,8 @@ struct NotchView: View {
     /// draw says nothing about the window that carried the page.
     @ViewBuilder private var restingSurfaceRenderProbe: some View {
         if !presentsPage, let generation = service.departureRevealGeneration {
-            NotchRestingSurfaceRenderProbe {
-                service.restingSurfaceDidCommit(generation: generation, hostDisplayID: hostDisplayID)
+            NotchRestingSurfaceRenderProbe { [weak service] in
+                service?.restingSurfaceDidCommit(generation: generation, hostDisplayID: hostDisplayID)
             }
             .frame(width: 1, height: 1)
             .allowsHitTesting(false)
