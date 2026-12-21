@@ -249,7 +249,7 @@ struct NotchView: View {
     @ViewBuilder private var restingSurfaceRenderProbe: some View {
         if !presentsPage, let generation = service.departureRevealGeneration {
             NotchRestingSurfaceRenderProbe {
-                service.restingSurfaceDidDraw(generation: generation, hostDisplayID: hostDisplayID)
+                service.restingSurfaceDidCommit(generation: generation, hostDisplayID: hostDisplayID)
             }
             .frame(width: 1, height: 1)
             .allowsHitTesting(false)
