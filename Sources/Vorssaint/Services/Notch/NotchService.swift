@@ -291,6 +291,10 @@ final class NotchService: ObservableObject {
     private var departureRevealSettled = false
     private var departureRevealDrawn = false
     private var departureRevealWork: DispatchWorkItem?
+    /// A closed capture preview remains installed until the owning host has
+    /// committed its resting surface, so the page cannot fall back to the
+    /// Recent Captures list during the departure animation.
+    private var departingCaptureRemovalID: UUID?
     private var musicDepartureWork: DispatchWorkItem?
     private var presentedMusic: NotchCompactMusicSnapshot?
     private var trackWork: DispatchWorkItem?
@@ -2374,7 +2378,9 @@ final class NotchService: ObservableObject {
         let collapseTransition: NotchContentTransition = noticeExpanded || peeking ? .dismiss
             : expanded ? .depart : .none
         mutatePresentation(transitionContent: collapseTransition) {
-            if let removingCaptureID, captureID == removingCaptureID { clearCapture() }
+            if let removingCaptureID, captureID == removingCaptureID {
+                departingCaptureRemovalID = removingCaptureID
+            }
             if noticeExpanded { notice = nil; noticeExpanded = false }
             expanded = false
             // No display carries the page: every window of the island goes back
@@ -2430,6 +2436,7 @@ final class NotchService: ObservableObject {
                 guard let self, self.departureRevealToken == token, self.departureRevealSettled,
                       !self.departureRevealDrawn, let surface = self.departureRevealHost else { return }
                 self.endDepartureReveal()
+                self.clearDepartingCaptureIfNeeded()
                 surface.finishDeparture()
             }
             self.departureRevealWork = work
@@ -2464,7 +2471,15 @@ final class NotchService: ObservableObject {
         guard departureRevealSettled, departureRevealDrawn,
               let surface = departureRevealHost else { return }
         endDepartureReveal()
+        clearDepartingCaptureIfNeeded()
         surface.finishDeparture()
+    }
+
+    private func clearDepartingCaptureIfNeeded() {
+        guard let id = departingCaptureRemovalID else { return }
+        departingCaptureRemovalID = nil
+        guard captureID == id else { return }
+        clearCapture()
     }
 
     private func endDepartureReveal() {
