@@ -872,6 +872,13 @@ private struct NotchRestingSurfaceRenderProbe: NSViewRepresentable {
 private final class NotchRestingSurfaceRenderProbeView: NSView {
     var didRender: (() -> Void)?
 
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { nil }
+
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
