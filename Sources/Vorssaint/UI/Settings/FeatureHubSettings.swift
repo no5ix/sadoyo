@@ -1226,6 +1226,7 @@ extension AppFeature {
         case .vv: return FeatureStrings.vv(language).title
         case .openClip: return FeatureStrings.openClip(language).title
         case .tailRemote: return FeatureStrings.tailRemote(language).title
+        case .rootshell: return FeatureStrings.rootshell(language).title
         }
     }
 
@@ -1316,6 +1317,7 @@ extension AppFeature {
         case .vv: return FeatureStrings.vv(L10n.shared.language).hubDescription
         case .openClip: return FeatureStrings.openClip(L10n.shared.language).hubDescription
         case .tailRemote: return FeatureStrings.tailRemote(L10n.shared.language).hubDescription
+        case .rootshell: return FeatureStrings.rootshell(L10n.shared.language).hubDescription
         case .homebrew: return hub.descHomebrew
         case .appUpdates: return FeatureStrings.appUpdates(L10n.shared.language).hubDescription
         case .monitorCPU: return hub.descMonitorCPU

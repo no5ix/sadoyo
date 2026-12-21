@@ -29,7 +29,7 @@ enum AppFeature: String, CaseIterable {
     case quickLauncher, quickToggles, quitApps, colorPicker, screenOCR, cleaningMode, mediaTools,
          cleaner, uninstaller, homebrew, appUpdates, screenshot, cameraPreview, radialMenu, scratchpad,
          commandBar, screenRecorder, wallpaper, killProcess, portManager, sysdataClear, vv,
-         tailRemote
+         tailRemote, rootshell
     // Dynamic Island, then its extensions
     case notch, notchCalendar, notchNotifications, notchGestures, notchTimer, notchAccessories, notchLyrics,
          notchQueue, notchLiveEqualizer, notchDownloads, notchAgents, notchWatch, notchSplash, notchMascot
@@ -117,7 +117,7 @@ extension AppFeature {
         case .quickLauncher, .quickToggles, .quitApps, .colorPicker, .screenOCR, .cleaningMode, .mediaTools,
              .cleaner, .uninstaller, .homebrew, .appUpdates, .screenshot, .cameraPreview, .radialMenu,
              .scratchpad, .commandBar, .screenRecorder, .wallpaper, .killProcess, .portManager, .sysdataClear, .vv,
-             .tailRemote:
+             .tailRemote, .rootshell:
             return .tools
         case .notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories,
              .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch,
@@ -218,6 +218,7 @@ extension AppFeature {
         // A Mac driven from a phone on the same network: the remote-control host.
         case .vv: return "macbook.and.iphone"
         case .tailRemote: return "desktopcomputer"
+        case .rootshell: return "terminal"
         case .monitorCPU: return "cpu"
         case .monitorGPU: return "rectangle.connected.to.line.below"
         case .monitorMemory: return "memorychip"
@@ -289,6 +290,8 @@ extension AppFeature {
         // One master switch boots the vendored TailRemote host (HTTP server,
         // media engine, tailnet sync).
         case .tailRemote: return [DefaultsKey.tailRemoteEnabled]
+        // One master switch boots the vendored rootshell/Ghostty terminal engine.
+        case .rootshell: return [DefaultsKey.rootshellEnabled]
         case .notchGestures: return [DefaultsKey.notchGesturesEnabled]
         case .notchTimer: return [DefaultsKey.notchTimerEnabled]
         case .notchAccessories: return [DefaultsKey.notchAccessoriesEnabled]
@@ -423,6 +426,9 @@ extension AppFeature {
         // The host streams the screen (Screen Recording) and injects remote
         // input (Accessibility). Tailscale is an external app, not a TCC grant.
         case .tailRemote: return [.screenRecording, .accessibility]
+        // The terminal runs a local shell in-process: no TCC grant is needed
+        // for the window, the PTY, or the keyboard.
+        case .rootshell: return []
         case .cameraPreview: return [.camera]
         case .keepAwake: return [.accessibility]
         case .brightness: return [.accessibility]
@@ -545,7 +551,7 @@ extension AppFeature {
         case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .diskImageInstaller, .audioPriority,
              .wallpaper, .killProcess, .portManager, .fanControl, .notchMascot, .spacesOrder, .quitApps,
              .notchSplash, .inputSourceMemory, .trackpadGestures, .vimKeyboard, .sysdataClear, .vv,
-             .openClip, .tailRemote:
+             .openClip, .tailRemote, .rootshell:
             return false
         }
     }

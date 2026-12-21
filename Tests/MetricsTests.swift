@@ -162,6 +162,7 @@ struct MetricsTests {
                 OpenClipFeatureTests.run(suite)
                 TailRemoteFeatureTests.run(suite)
                 TailRemoteDirectAuthTests.run(suite)
+                RootshellFeatureTests.run(suite)
                 OpenClipAIWebsiteActionTests.run(suite)
             }),
             ("settings", {

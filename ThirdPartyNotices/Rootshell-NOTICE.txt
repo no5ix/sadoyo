@@ -1,0 +1,70 @@
+Rootshell terminal third-party notice
+======================================
+
+The Rootshell Terminal feature runs the terminal engine of the open-source
+project rootshell, the MIT-licensed terminal emulator for Apple platforms
+(https://github.com/kitknox/rootshell). rootshell's terminal core is
+kitknox's fork of Ghostty, https://github.com/kitknox/ghostty-rootshell,
+which rootshell links as prebuilt binaries from
+https://github.com/kitknox/ghosttykit-rootshell (pinned 0.2.41, built from
+ghostty-rootshell commit 04103942818e7a5f8decc3bc7d8993d2c89bda26).
+
+Those published slices are Mac Catalyst (ios-macabi) binaries and cannot be
+linked into a native macOS program, so Sadoyo vendors the same engine for
+its own process:
+
+  - ThirdParty/Rootshell/GhosttyKit/GhosttyKit.xcframework
+        (the Zig-built libghostty core for native macOS arm64, built by
+         Tools/build-rootshell-kit.sh from the pinned commit above, with
+         the public ghostty.h and module.modulemap from the xcframework)
+  - ThirdParty/Rootshell/GhosttyKit/Sources
+        (the Ghostty fork's native macOS AppKit layer from
+         ghostty-rootshell's macos/Sources: the Ghostty namespace (App,
+         Config, Surface, Input, Clipboard, Inspector, MenuShortcutManager,
+         Shell, …), the SurfaceView Metal views, Splits, the Terminal
+         window controllers and their XIBs, QuickTerminal, SecureInput,
+         ClipboardConfirmation, CommandPalette, Pill, Global Keybinds,
+         Services, and the Helpers)
+
+Directory names with spaces (Surface View, Window Styles, Secure Input,
+Command Palette, Global Keybinds) were flattened (SurfaceView, WindowStyles,
+SecureInput, CommandPalette, GlobalKeybinds) so the swiftc file lists and
+shell build steps stay simple.
+  - ThirdParty/Rootshell/Bridge
+        (Sadoyo-authored composition root: RootshellTerminalEngine boots
+         and tears down the Ghostty app inside Sadoyo and owns its windows;
+         RootshellHooks defines the app-hook surface)
+
+License: MIT (see ThirdPartyNotices/Rootshell-MIT-LICENSE).
+
+Sadoyo's patches to the vendored sources (all marked "SADOYO PATCH"):
+
+  - The upstream app routes ~30 call sites through
+    `NSApplication.shared.delegate as? AppDelegate`. Those casts now target
+    the `RootshellAppHooking` protocol (Bridge), and Sadoyo's AppDelegate
+    implements it by forwarding to RootshellTerminalEngine. Sadoyo's
+    AppDelegate answers: updates (Sadoyo owns the updater) and app-menu
+    key-equivalent routing (no-op) as documented in Bridge.
+  - Ghostty's Sparkle updater integration (UpdateController/UpdateViewModel,
+    Features/Update, PillDebugMenu) is not vendored; the two command-palette
+    and terminal-view call sites are patched to drop the update commands,
+    and PillDebugMenu.swift is excluded.
+  - The Swift module is built with plain swiftc: the types the Sadoyo glue
+    touches (the Ghostty namespace, Ghostty.App, ExpiringUndoManager,
+    PillCenter, Ghostty.SetSecureInput) are marked public, and
+    VibrantLayer.m is exposed as a Clang module (upstream used a bridging
+    header).
+  - The window XIBs are compiled by build.sh (ibtool, --module RootshellKit)
+    into the bundle's Contents/Resources, as the upstream app compiles them.
+
+What is NOT imported: rootshell's own app layer (the iOS/Catalyst app, SSH,
+VPN, browser, file browser, git client, AI agents, cloud/Kubernetes, tmux
+integrations, Roam, widgets, helpers, push notifications), Ghostty's
+SwiftPM package metadata, the Sparkle updater, QuickTerminal's
+CGS window-space manager beyond what compiles, Ghostty.app's CLI/AppleScript
+surface (main.swift, AppDelegate.swift, the .sdef, MainMenu.xib), and
+Ghostty's settings window (Sadoyo's settings page writes the config file).
+
+Fonts/themes: the engine falls back to the system monospace font; rootshell's
+bundled fonts and themes are not vendored. The settings page's font/theme
+fields accept any name resolvable on the system.

@@ -2,7 +2,7 @@
 
 ## Environment
 
-The project is a native macOS Swift application. See [CONTRIBUTING.md](CONTRIBUTING.md) for the supported macOS/Xcode Command Line Tools requirements and the recommended onboarding path. The optional TailRemote feature module (`ThirdParty/TailRemote`) additionally needs `cmake` (`brew install cmake`): `build.sh` runs the vendored upstream script that downloads and SHA-256-verifies Mbed TLS 3.6.4 and builds its minimal static libraries into the ignored `tailrtc/.deps` cache (first build only).
+The project is a native macOS Swift application. See [CONTRIBUTING.md](CONTRIBUTING.md) for the supported macOS/Xcode Command Line Tools requirements and the recommended onboarding path. The optional TailRemote feature module (`ThirdParty/TailRemote`) additionally needs `cmake` (`brew install cmake`): `build.sh` runs the vendored upstream script that downloads and SHA-256-verifies Mbed TLS 3.6.4 and builds its minimal static libraries into the ignored `tailrtc/.deps` cache (first build only). The optional Rootshell terminal feature (`ThirdParty/Rootshell`) links a Zig-built GhosttyKit core for native macOS. That slice is not committed (it exceeds Git hosting file limits); the first build that needs it runs `Tools/build-rootshell-kit.sh`, which downloads the pinned ghostty-rootshell source and Zig 0.17.x and rebuilds `ThirdParty/Rootshell/GhosttyKit/GhosttyKit.xcframework` (network required; the slice is cached in the worktree afterwards). Its window NIBs are compiled by `build.sh` with `ibtool` (Xcode; Command Line Tools alone are not enough for this feature's bundle step).
 
 ## Authoritative build system
 

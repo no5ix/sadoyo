@@ -402,6 +402,10 @@ enum SettingsDirectory {
                                       title: FeatureStrings.tailRemote(language).title,
                                       icon: AppFeature.tailRemote.symbolName,
                                       keywords: ["tailremote", "tailscale", "remote desktop", "remote viewer", "browser viewer", "web viewer", "share screen", "tailnet", "peer"]),
+                SettingsDirectoryItem(page: .rootshell,
+                                      title: FeatureStrings.rootshell(language).title,
+                                      icon: AppFeature.rootshell.symbolName,
+                                      keywords: ["rootshell", "terminal", "terminal emulator", "shell", "zsh", "bash", "ssh", "ghostty", "local terminal", "command line", "prompt", "tty"]),
             ]),
             (categories.utilities, [
                 SettingsDirectoryItem(page: .talkify,

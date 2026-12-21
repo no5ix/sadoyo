@@ -341,6 +341,17 @@ enum DefaultsKey {
     // the host keeps its own knobs in TailRemote’s settings store
     // (~/Library/Application Support/TailRemote/settings.json).
     static let tailRemoteEnabled = "tailRemoteEnabled"
+
+    // Rootshell: Sadoyo's vendored rootshell terminal (the Ghostty engine
+    // rootshell ships). rootshellEnabled is the feature's primary switch; the
+    // engine reads its own ghostty-format config file under Application
+    // Support/Sadoyo/rootshell/ghostty.config, managed by the settings page.
+    static let rootshellEnabled = "rootshellEnabled"
+    static let rootshellFontFamily = "rootshellFontFamily"
+    static let rootshellFontSize = "rootshellFontSize"
+    static let rootshellTheme = "rootshellTheme"
+    static let rootshellScrollback = "rootshellScrollback"
+    static let rootshellShell = "rootshellShell"
     static let vvRemoteAccess = "vvRemoteAccess"
     static let vvRequirePairing = "vvRequirePairing"
     static let vvInternetAccess = "vvInternetAccess"
@@ -1748,6 +1759,14 @@ enum Defaults {
         // TailRemote: the feature ships off (installedByDefault false) and its
         // switch boots the vendored Tailscale remote-desktop host.
         DefaultsKey.tailRemoteEnabled: false,
+        // Rootshell: the terminal ships off (installedByDefault false) and its
+        // switch boots the vendored Ghostty engine on demand.
+        DefaultsKey.rootshellEnabled: false,
+        DefaultsKey.rootshellFontFamily: "",
+        DefaultsKey.rootshellFontSize: 13,
+        DefaultsKey.rootshellTheme: "",
+        DefaultsKey.rootshellScrollback: 10000,
+        DefaultsKey.rootshellShell: "",
         DefaultsKey.vvRemoteAccess: false,
         DefaultsKey.vvRequirePairing: true,
         DefaultsKey.vvInternetAccess: false,

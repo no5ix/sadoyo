@@ -381,6 +381,84 @@ build_tailremote_modules() {
         ThirdParty/TailRemote/Bridge/*.swift
 }
 
+# The Rootshell feature vendors rootshell's terminal engine: the native macOS
+# AppKit layer of kitknox's Ghostty fork (the terminal core rootshell ships,
+# github.com/kitknox/ghostty-rootshell + rootshell's PTY/session layer) under
+# ThirdParty/Rootshell, compiled as one static Swift module named RootshellKit
+# and linked into the app and the test binary, mirroring the VV/OpenClip/
+# TailRemote pattern. The Zig-built core is vendored as a prebuilt native-
+# macOS xcframework slice (arm64 static library + headers); Tools/
+# build-rootshell-kit.sh regenerates it from the pinned source. Upstream is
+# MIT; see ThirdPartyNotices/Rootshell-NOTICE.txt and docs/decisions/.
+RS_OUT="build/rootshell"
+RS_GK_SLICE="ThirdParty/Rootshell/GhosttyKit/GhosttyKit.xcframework/macos-arm64"
+# libghostty bundles C++ members (shader cross-compilation, shaping); the
+# link needs libc++ next to it.
+RS_LIB_FLAGS=(-I "$RS_OUT" -I "$RS_OUT/include" -L "$RS_OUT" -lRootshellKit
+    "$RS_GK_SLICE/libghostty.a" -lc++)
+
+build_rootshell_modules() {
+    mkdir -p "$RS_OUT/obj" "$RS_OUT/include/GhosttyKit" "$RS_OUT/include/VibrantLayer" "$RS_OUT/include/ObjCExceptionCatcher"
+    if [[ ! -f "$RS_GK_SLICE/libghostty.a" ]]; then
+        echo "▸ Missing $RS_GK_SLICE/libghostty.a; run Tools/build-rootshell-kit.sh." >&2
+        exit 1
+    fi
+    echo "▸ Compiling Rootshell modules (GhosttyKit C module, RootshellKit)…"
+    # The vendored xcframework headers become the GhosttyKit Clang module the
+    # Swift sources import (ghostty.h + module.modulemap ship in the slice).
+    cp "$RS_GK_SLICE/Headers/ghostty.h" "$RS_OUT/include/GhosttyKit/ghostty.h"
+    cp "$RS_GK_SLICE/Headers/module.modulemap" "$RS_OUT/include/GhosttyKit/module.modulemap"
+    # The vendored tree's ObjC helpers compile like TailRemote's VirtualDisplay
+    # helper. The upstream app feeds them through a bridging header; a swiftc
+    # module build uses Clang modules instead.
+    clang -c -O2 -target "$TARGET" -isysroot "$SDK" -fobjc-arc \
+        -I ThirdParty/Rootshell/GhosttyKit/Sources/Helpers \
+        -o "$RS_OUT/obj/VibrantLayer.o" \
+        ThirdParty/Rootshell/GhosttyKit/Sources/Helpers/VibrantLayer.m
+    cp ThirdParty/Rootshell/GhosttyKit/Sources/Helpers/VibrantLayer.h "$RS_OUT/include/VibrantLayer/VibrantLayer.h"
+    printf 'module VibrantLayer {\n    header "VibrantLayer.h"\n    export *\n}\n' > "$RS_OUT/include/VibrantLayer/module.modulemap"
+    clang -c -O2 -target "$TARGET" -isysroot "$SDK" -fobjc-arc \
+        -I ThirdParty/Rootshell/GhosttyKit/Sources/Helpers \
+        -o "$RS_OUT/obj/ObjCExceptionCatcher.o" \
+        ThirdParty/Rootshell/GhosttyKit/Sources/Helpers/ObjCExceptionCatcher.m
+    cp ThirdParty/Rootshell/GhosttyKit/Sources/Helpers/ObjCExceptionCatcher.h "$RS_OUT/include/ObjCExceptionCatcher/ObjCExceptionCatcher.h"
+    printf 'module ObjCExceptionCatcher {\n    header "ObjCExceptionCatcher.h"\n    export *\n}\n' > "$RS_OUT/include/ObjCExceptionCatcher/module.modulemap"
+    # Swift 5 language mode: the vendored tree is Xcode Swift-5 code, and -O
+    # serializes macro expansions like the other vendored modules.
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 5 -module-name RootshellKit \
+        -I "$RS_OUT/include" \
+        -emit-library -static -emit-module -emit-module-path "$RS_OUT/RootshellKit.swiftmodule" \
+        -o "$RS_OUT/libRootshellKit.a" \
+        $(find ThirdParty/Rootshell/GhosttyKit/Sources -name '*.swift') \
+        ThirdParty/Rootshell/Bridge/*.swift
+    # The ObjC objects belong to the vendored module's archive.
+    ar rcs "$RS_OUT/libRootshellKit.a" "$RS_OUT/obj/VibrantLayer.o" "$RS_OUT/obj/ObjCExceptionCatcher.o"
+    ranlib "$RS_OUT/libRootshellKit.a"
+    # The vendored window controllers load their windows from NIBs compiled
+    # into the main bundle (the upstream app compiles the same XIBs).
+    echo "▸ Compiling rootshell terminal NIBs…"
+    mkdir -p "$RS_OUT/nibs"
+    for xib in \
+        ThirdParty/Rootshell/GhosttyKit/Sources/Terminal/WindowStyles/Terminal.xib \
+        ThirdParty/Rootshell/GhosttyKit/Sources/Terminal/WindowStyles/TerminalHiddenTitlebar.xib \
+        ThirdParty/Rootshell/GhosttyKit/Sources/Terminal/WindowStyles/TerminalTabsTitlebarTahoe.xib \
+        ThirdParty/Rootshell/GhosttyKit/Sources/Terminal/WindowStyles/TerminalTabsTitlebarVentura.xib \
+        ThirdParty/Rootshell/GhosttyKit/Sources/Terminal/WindowStyles/TerminalTransparentTitlebar.xib \
+        ThirdParty/Rootshell/GhosttyKit/Sources/ClipboardConfirmation/ClipboardConfirmation.xib \
+        ThirdParty/Rootshell/GhosttyKit/Sources/QuickTerminal/QuickTerminal.xib; do
+        xcrun ibtool --errors --warnings --module RootshellKit \
+            --output-format human-readable-text \
+            --compile "$RS_OUT/nibs/$(basename "${xib%.xib}").nib" "$xib" \
+            > "$RS_OUT/nibs/$(basename "${xib%.xib}").ibtool.log" 2>&1
+    done
+    nib_count="$(find "$RS_OUT/nibs" -maxdepth 1 -name '*.nib' | wc -l | tr -d ' ')"
+    if [[ "$nib_count" != "7" ]]; then
+        echo "✗ Expected 7 rootshell NIBs, found $nib_count" >&2
+        exit 1
+    fi
+}
+
 # The defaults migrations under test need a real UserDefaults suite, and every
 # suite leaves an empty plist in ~/Library/Preferences. The tests already clear
 # the domains, but cfprefsd writes the emptied file back out around the time the
@@ -442,6 +520,9 @@ if (( TEST )); then
         Sources/Vorssaint/Services/OpenClip/OpenClipService.swift
         Sources/Vorssaint/Core/TailRemoteStrings.swift
         Sources/Vorssaint/Services/TailRemote/TailRemoteService.swift
+        Sources/Vorssaint/Core/RootshellStrings.swift
+        Sources/Vorssaint/Services/Rootshell/RootshellConfig.swift
+        Sources/Vorssaint/Services/Rootshell/RootshellService.swift
         Sources/Vorssaint/Core/NotchStrings.swift
         Sources/Vorssaint/Core/NotchTourStrings.swift
         Sources/Vorssaint/Core/NotchEditorStrings.swift
@@ -839,11 +920,12 @@ if (( TEST )); then
     build_vv_modules
     build_openclip_modules
     build_tailremote_modules
+    build_rootshell_modules
     echo "▸ Building & running tests against $(basename "$SDK")…"
     swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
         -module-name VorssaintTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
+        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${RS_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
     test_status=0
     ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
     if (( ${#TEST_ARGS} == 0 )); then
@@ -873,6 +955,8 @@ build_vv_modules
 build_openclip_modules
 # TailRemote’s C + Swift modules follow the same ordering rule.
 build_tailremote_modules
+# Rootshell's RootshellKit module follows the same ordering rule.
+build_rootshell_modules
 APP_OBJECT_DIR="build/objects/$EXECUTABLE"
 mkdir -p build "$APP_OBJECT_DIR"
 APP_OUTPUT_FILE_MAP="$APP_OBJECT_DIR/output-file-map.json"
@@ -884,7 +968,7 @@ write_swift_output_file_map "$APP_OUTPUT_FILE_MAP" "$APP_OBJECT_DIR" "${APP_SOUR
 swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
     -output-file-map "$APP_OUTPUT_FILE_MAP" \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
-    "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" \
+    "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${RS_LIB_FLAGS[@]}" \
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
 
@@ -969,6 +1053,15 @@ cp Resources/com.sadoyo.app.fan-control.plist \
     "$STAGE/Contents/Library/LaunchDaemons/$FAN_HELPER_ID.plist"
 cp Resources/Info.plist "$STAGE/Contents/Info.plist"
 cp build/default.metallib "$STAGE/Contents/Resources/default.metallib"
+# The rootshell terminal's window NIBs. The vendored controllers load them
+# from the main bundle, exactly as the upstream app's compiled XIBs do.
+cp build/rootshell/nibs/Terminal.nib "$STAGE/Contents/Resources/Terminal.nib"
+cp build/rootshell/nibs/TerminalHiddenTitlebar.nib "$STAGE/Contents/Resources/TerminalHiddenTitlebar.nib"
+cp build/rootshell/nibs/TerminalTabsTitlebarTahoe.nib "$STAGE/Contents/Resources/TerminalTabsTitlebarTahoe.nib"
+cp build/rootshell/nibs/TerminalTabsTitlebarVentura.nib "$STAGE/Contents/Resources/TerminalTabsTitlebarVentura.nib"
+cp build/rootshell/nibs/TerminalTransparentTitlebar.nib "$STAGE/Contents/Resources/TerminalTransparentTitlebar.nib"
+cp build/rootshell/nibs/ClipboardConfirmation.nib "$STAGE/Contents/Resources/ClipboardConfirmation.nib"
+cp build/rootshell/nibs/QuickTerminal.nib "$STAGE/Contents/Resources/QuickTerminal.nib"
 mkdir -p "$STAGE/Contents/Resources/TalkifySounds"
 cp Resources/TalkifySounds/*.wav "$STAGE/Contents/Resources/TalkifySounds/"
 sound_count="$(find "$STAGE/Contents/Resources/TalkifySounds" -maxdepth 1 -type f -name "*.wav" | wc -l | tr -d " ")"

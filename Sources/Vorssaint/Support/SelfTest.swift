@@ -217,6 +217,23 @@ enum SelfTest {
             }
         }
 
+        // The rootshell terminal is driven from its settings page: the hub
+        // tile must route to that page, and the one start/stop rule the
+        // runtime shares with the page must gate the vendored engine. No
+        // window is opened here: the terminal window belongs to the user's
+        // switch, not to the selftest.
+        MainActor.assumeIsolated {
+            if AppFeature.rootshell.settingsDestination.page != .rootshell {
+                failures.append("Rootshell hub destination")
+            }
+            if RootshellService.shouldRun(featureInstalled: false, enabled: true) {
+                failures.append("Rootshell start rule")
+            }
+            if !RootshellService.shouldRun(featureInstalled: true, enabled: true) {
+                failures.append("Rootshell start rule")
+            }
+        }
+
         for warning in warnings {
             print("SELFTEST WARNING: \(warning)")
         }
