@@ -336,6 +336,12 @@ enum DefaultsKey {
     // own knobs in OpenClip's settings store (~/.openclip + defaults domain).
     static let openClipEnabled = "openClipEnabled"
 
+    // OpenGestures: Sadoyo's vendored OpenGestures engine (trackpad gesture
+    // recognition). openGesturesEnabled is the feature's primary switch; the
+    // engine keeps its own knobs in OpenGestures' config file
+    // ($XDG_CONFIG_HOME/opengestures/config.json).
+    static let openGesturesEnabled = "openGesturesEnabled"
+
     // TailRemote: Sadoyo’s vendored TailRemote Mac client (a Tailscale web
     // remote-desktop host). tailRemoteEnabled is the feature’s primary switch;
     // the host keeps its own knobs in TailRemote’s settings store
@@ -1745,6 +1751,9 @@ enum Defaults {
         // OpenClip: the feature ships off (installedByDefault false) and its
         // switch boots the vendored engine.
         DefaultsKey.openClipEnabled: false,
+        // OpenGestures: the feature ships off (installedByDefault false) and its
+        // switch boots the vendored engine.
+        DefaultsKey.openGesturesEnabled: false,
         // TailRemote: the feature ships off (installedByDefault false) and its
         // switch boots the vendored Tailscale remote-desktop host.
         DefaultsKey.tailRemoteEnabled: false,

@@ -160,6 +160,7 @@ struct MetricsTests {
                 PortManagerRefreshTests.run(suite)
                 VVFeatureTests.run(suite)
                 OpenClipFeatureTests.run(suite)
+                OpenGesturesFeatureTests.run(suite)
                 TailRemoteFeatureTests.run(suite)
                 TailRemoteDirectAuthTests.run(suite)
                 OpenClipAIWebsiteActionTests.run(suite)

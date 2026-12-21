@@ -314,6 +314,99 @@ build_openclip_modules() {
         $(find ThirdParty/OpenClip/OpenClip -name '*.swift') ThirdParty/OpenClip/Bridge/*.swift
 }
 
+# The OpenGestures feature vendors OpenGestures (github.com/01wil/OpenGestures):
+# trackpad gesture recognition (Model, Recognizer), its config file (Config),
+# window tracking and control (Windows), action execution (Actions), the raw
+# MultitouchSupport declarations (CMultitouch) and bridge (MultitouchBridge),
+# the engine logic (AppCore), and the configuration UI (OpenGestures), as
+# static modules under ThirdParty/OpenGestures linked into the app and the
+# test binary, mirroring the VV/Sill, OpenClip and TailRemote pattern. Sadoyo's
+# composition root is ThirdParty/OpenGestures/Bridge; the app entry, menu bar
+# item, onboarding, updater, snapshot tooling and window presence are excluded.
+# Frames are fed by the app's single MultitouchSupport listener (ADR 0017), so
+# the vendored bridge never opens the devices inside Sadoyo. See
+# ThirdPartyNotices/OpenGestures-NOTICE.txt and docs/decisions/0036 for the
+# scope. Upstream is GPL-3.0-or-later; sources are kept verbatim except the
+# documented Sadoyo seams ("Sadoyo:" at each site).
+OG_OUT="build/opengestures"
+# @Observable (AppModel, SettingsNavigation) is a macro, like OpenClip's
+# FoundationModels macros: the app and test compiles that import the vendored
+# OpenGestures module load the toolchain plugin library directly.
+OG_MACROS_PLUGIN="$(xcrun --sdk macosx --show-sdk-platform-path)/Developer/usr/lib/swift/host/plugins/libObservationMacros.dylib"
+OG_PLUGIN_FLAGS=()
+if [[ -f "$OG_MACROS_PLUGIN" ]]; then
+    OG_PLUGIN_FLAGS=(-load-plugin-library "$OG_MACROS_PLUGIN")
+fi
+# The vendored CMultitouch declares the MultitouchSupport private framework; the
+# host's relay-backed frame source reuses its MTTouch layout, so every compile
+# that imports the vendored modules needs the C module (ADR 0017).
+OG_C_FLAGS=(-I "$OG_OUT/include" -Xcc -fmodule-map-file="$OG_OUT/include/CMultitouch/module.modulemap" \
+    -Xcc -fmodules-cache-path="$OG_OUT/ModuleCache")
+OG_LIB_FLAGS=(-I "$OG_OUT" -L "$OG_OUT" "${OG_C_FLAGS[@]}" \
+    -lOpenGestures -lAppCore -lRecognizer -lConfig -lWindows -lActions -lMultitouchBridge \
+    -lModel \
+    -Xlinker -F -Xlinker /System/Library/PrivateFrameworks \
+    -Xlinker -framework -Xlinker MultitouchSupport)
+# MultitouchSupport is a system private framework: its binary lives in the dyld
+# shared cache, so ld resolves it only through -F search + -framework, not a
+# path input. The -F is scoped with -Xlinker so it reaches the linker only;
+# passing it unscoped adds the private framework directory to clang's compile-
+# time search path for every file, and clang module resolution then finds the
+# private look-alikes there (Network.framework is one) and breaks the build.
+
+build_opengestures_modules() {
+    mkdir -p "$OG_OUT/include/CMultitouch" "$OG_OUT/ModuleCache"
+    cp ThirdParty/OpenGestures/CMultitouch/include/CMultitouch.h "$OG_OUT/include/CMultitouch/CMultitouch.h"
+    printf 'module CMultitouch {\n    header "CMultitouch.h"\n    export *\n}\n' > "$OG_OUT/include/CMultitouch/module.modulemap"
+    # -O for the vendored modules even in a dev build, as for the OpenClip
+    # modules: -O serializes the SwiftUI macro expansions into the
+    # .swiftmodule, so the -Onone app and test compiles that import these
+    # modules never need the macro plugins at import time.
+    echo "▸ Compiling OpenGestures modules (Model, Recognizer, Config, Windows, Actions, MultitouchBridge, AppCore, OpenGestures)…"
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name Model \
+        -emit-library -static -emit-module -emit-module-path "$OG_OUT/Model.swiftmodule" \
+        -o "$OG_OUT/libModel.a" \
+        ThirdParty/OpenGestures/Model/*.swift
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name Recognizer -I "$OG_OUT" -L "$OG_OUT" -lModel \
+        -emit-library -static -emit-module -emit-module-path "$OG_OUT/Recognizer.swiftmodule" \
+        -o "$OG_OUT/libRecognizer.a" \
+        ThirdParty/OpenGestures/Recognizer/*.swift
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name Config -I "$OG_OUT" -L "$OG_OUT" -lModel \
+        -emit-library -static -emit-module -emit-module-path "$OG_OUT/Config.swiftmodule" \
+        -o "$OG_OUT/libConfig.a" \
+        ThirdParty/OpenGestures/Config/*.swift
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name Windows -I "$OG_OUT" -L "$OG_OUT" -lModel \
+        -emit-library -static -emit-module -emit-module-path "$OG_OUT/Windows.swiftmodule" \
+        -o "$OG_OUT/libWindows.a" \
+        ThirdParty/OpenGestures/Windows/*.swift
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name Actions -I "$OG_OUT" -L "$OG_OUT" -lModel \
+        -emit-library -static -emit-module -emit-module-path "$OG_OUT/Actions.swiftmodule" \
+        -o "$OG_OUT/libActions.a" \
+        ThirdParty/OpenGestures/Actions/*.swift
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name MultitouchBridge -I "$OG_OUT" -L "$OG_OUT" -lModel "${OG_C_FLAGS[@]}" \
+        -emit-library -static -emit-module -emit-module-path "$OG_OUT/MultitouchBridge.swiftmodule" \
+        -o "$OG_OUT/libMultitouchBridge.a" \
+        ThirdParty/OpenGestures/MultitouchBridge/*.swift
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name AppCore -I "$OG_OUT" -L "$OG_OUT" "${OG_C_FLAGS[@]}" \
+        -lModel -lRecognizer -lConfig -lActions \
+        -emit-library -static -emit-module -emit-module-path "$OG_OUT/AppCore.swiftmodule" \
+        -o "$OG_OUT/libAppCore.a" \
+        ThirdParty/OpenGestures/AppCore/*.swift
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 6 -module-name OpenGestures -I "$OG_OUT" -L "$OG_OUT" "${OG_C_FLAGS[@]}" "${OG_PLUGIN_FLAGS[@]}" \
+        -lAppCore -lModel -lRecognizer -lConfig -lWindows -lActions -lMultitouchBridge \
+        -emit-library -static -emit-module -emit-module-path "$OG_OUT/OpenGestures.swiftmodule" \
+        -o "$OG_OUT/libOpenGestures.a" \
+        $(find ThirdParty/OpenGestures/OpenGestures -name '*.swift') ThirdParty/OpenGestures/Bridge/*.swift
+}
+
 # The TailRemote feature vendors the TailRemote Mac client
 # (github.com/LewisOrton/tailremote): the Swift host app, the pure-C TailRTC
 # media stack, and the private-API virtual-display helper under
@@ -440,6 +533,9 @@ if (( TEST )); then
         Sources/Vorssaint/Services/VV/VVService.swift
         Sources/Vorssaint/Core/OpenClipStrings.swift
         Sources/Vorssaint/Services/OpenClip/OpenClipService.swift
+        Sources/Vorssaint/Core/OpenGesturesStrings.swift
+        Sources/Vorssaint/Services/OpenGestures/OpenGesturesService.swift
+        Sources/Vorssaint/Services/Input/MultitouchContactRelay.swift
         Sources/Vorssaint/Core/TailRemoteStrings.swift
         Sources/Vorssaint/Services/TailRemote/TailRemoteService.swift
         Sources/Vorssaint/Core/NotchStrings.swift
@@ -838,12 +934,13 @@ if (( TEST )); then
     write_swift_output_file_map "$TEST_OUTPUT_FILE_MAP" "$TEST_OBJECT_DIR" "${TEST_SOURCES[@]}"
     build_vv_modules
     build_openclip_modules
+    build_opengestures_modules
     build_tailremote_modules
     echo "▸ Building & running tests against $(basename "$SDK")…"
     swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
         -module-name VorssaintTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
+        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${OG_LIB_FLAGS[@]}" "${OG_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
     test_status=0
     ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
     if (( ${#TEST_ARGS} == 0 )); then
@@ -871,6 +968,8 @@ build_vv_modules
 # The release clean above wipes build/, so the OpenClip modules are built after it
 # (same ordering rule as build/vv).
 build_openclip_modules
+# The OpenGestures modules follow the same ordering rule.
+build_opengestures_modules
 # TailRemote’s C + Swift modules follow the same ordering rule.
 build_tailremote_modules
 APP_OBJECT_DIR="build/objects/$EXECUTABLE"
@@ -884,7 +983,7 @@ write_swift_output_file_map "$APP_OUTPUT_FILE_MAP" "$APP_OBJECT_DIR" "${APP_SOUR
 swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
     -output-file-map "$APP_OUTPUT_FILE_MAP" \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
-    "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" \
+    "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${OG_LIB_FLAGS[@]}" "${OG_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" \
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
 

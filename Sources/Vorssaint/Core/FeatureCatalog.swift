@@ -17,7 +17,7 @@ enum AppFeature: String, CaseIterable {
     case switcher, dockPreview, dockClick, windowMaximizer, windowLayout, autoQuit, spacesOrder
     // Mouse and keyboard
     case scrollInverter, scrollHorizontal, scrollZoom, focusFollowsMouse, smoothScroll, linearScroll, mouseAcceleration, mouseNavigation, mouseButtonShortcuts, middleClick,
-         mouseClickDebounce, keyboardDebounce, textSnippets, superKey, quitWindowProtection, inputSourceMemory, trackpadGestures, vimKeyboard
+         mouseClickDebounce, keyboardDebounce, textSnippets, superKey, quitWindowProtection, inputSourceMemory, trackpadGestures, vimKeyboard, openGestures
     // Clipboard and files
     case clipboardHistory, pastePlain, finderCutPaste, finderRename, shelf, urlCleaner,
          diskImageInstaller, openClip
@@ -105,7 +105,7 @@ extension AppFeature {
         case .switcher, .dockPreview, .dockClick, .windowMaximizer, .windowLayout, .autoQuit, .spacesOrder:
             return .windowsDock
         case .scrollInverter, .scrollHorizontal, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .mouseAcceleration, .mouseNavigation, .mouseButtonShortcuts, .middleClick,
-             .keyboardDebounce, .textSnippets, .superKey, .quitWindowProtection, .mouseClickDebounce, .inputSourceMemory, .trackpadGestures, .vimKeyboard:
+             .keyboardDebounce, .textSnippets, .superKey, .quitWindowProtection, .mouseClickDebounce, .inputSourceMemory, .trackpadGestures, .vimKeyboard, .openGestures:
             return .mouseKeyboard
         case .clipboardHistory, .pastePlain, .finderCutPaste, .finderRename, .shelf, .urlCleaner,
              .diskImageInstaller, .openClip:
@@ -150,6 +150,8 @@ extension AppFeature {
         case .middleClick: return "hand.tap"
         // A circle drawn with two fingers, which is the gesture itself.
         case .trackpadGestures: return "hand.draw"
+        // A pointing hand: the trackpad gestures that stand in for keys and clicks.
+        case .openGestures: return "hand.point.up.left"
         // Caps Lock as the movement key, which is what the feature asks for.
         case .vimKeyboard: return "capslock"
         case .keyboardDebounce: return "keyboard"
@@ -286,6 +288,7 @@ extension AppFeature {
         // One master switch boots the vendored OpenClip engine (selection
         // monitors, popup, hotkeys).
         case .openClip: return [DefaultsKey.openClipEnabled]
+        case .openGestures: return [DefaultsKey.openGesturesEnabled]
         // One master switch boots the vendored TailRemote host (HTTP server,
         // media engine, tailnet sync).
         case .tailRemote: return [DefaultsKey.tailRemoteEnabled]
@@ -392,7 +395,7 @@ extension AppFeature {
         case .inputSourceMemory:
             return []
         case .scrollInverter, .scrollHorizontal, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .mouseNavigation, .mouseButtonShortcuts, .middleClick,
-             .trackpadGestures, .vimKeyboard,
+             .trackpadGestures, .vimKeyboard, .openGestures,
              .keyboardDebounce, .textSnippets, .superKey, .mouseClickDebounce,
              .dockClick, .windowMaximizer, .windowLayout,
              .autoQuit, .quitWindowProtection, .cleaningMode, .pastePlain, .radialMenu,
@@ -545,7 +548,7 @@ extension AppFeature {
         case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .diskImageInstaller, .audioPriority,
              .wallpaper, .killProcess, .portManager, .fanControl, .notchMascot, .spacesOrder, .quitApps,
              .notchSplash, .inputSourceMemory, .trackpadGestures, .vimKeyboard, .sysdataClear, .vv,
-             .openClip, .tailRemote:
+             .openClip, .openGestures, .tailRemote:
             return false
         }
     }

@@ -4297,6 +4297,10 @@ enum MiddleClickTrackpadContract {
         var fingerCountSince: TimeInterval = 0
         func releaseHeldMiddleButton() {}
         func resetTapCandidateLocked() {}
+        /// Sadoyo: the relay's wake/hotplug rebuild tells its listeners to
+        /// drop per-device state; the fixture records nothing there, the
+        /// scraped lifecycle only has to resolve the call.
+        func notifyDevicesRebuilt() {}
     }
 
     static func run(_ suite: TestSuite) {

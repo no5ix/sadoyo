@@ -157,7 +157,7 @@ extension AppFeature {
              .screenOCR, .cleaningMode, .mediaTools, .cleaner, .uninstaller, .homebrew, .screenshot,
              .cameraPreview, .scratchpad, .commandBar, .screenRecorder, .wallpaper, .fanControl,
              .diskImageInstaller, .killProcess, .portManager, .inputSourceMemory, .sysdataClear, .vv,
-             .openClip, .tailRemote:
+             .openClip, .openGestures, .tailRemote:
             // Nothing is sampled and no input tap is installed. The work is two
             // system notifications, and a select call on the few switches a
             // person makes in a day.

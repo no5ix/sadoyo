@@ -599,6 +599,7 @@ struct SettingsView: View {
         case .portManager: PortManagerView()
         case .vv: VVSettings()
         case .openClip: OpenClipSettings()
+        case .openGestures: OpenGesturesSettings()
         case .tailRemote: TailRemoteSettings()
         case .urlCleaner: URLCleanerSettings()
         case .cleaner: CleanerSettings()

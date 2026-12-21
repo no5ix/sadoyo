@@ -1,0 +1,63 @@
+OpenGestures third-party notice
+===============================
+
+The OpenGestures feature runs the macOS app of the open-source project
+OpenGestures, imported from https://github.com/01wil/OpenGestures
+(commit a53017dc2893, the tip of main at import time), a trackpad gesture
+engine that reads raw MultitouchSupport contacts, recognises multi-finger
+taps, swipes, pinches, rotations, edge and force-click gestures, and runs
+the user's bound actions.
+
+What is vendored, under ThirdParty/OpenGestures (upstream module layout):
+
+  - Model          (shared value types: gestures, triggers, actions,
+                    bindings, touch frames)
+  - Recognizer     (touch frames in, gesture events out; pure, fixture-tested)
+  - Config         (config file load/save/validate/migrate/watch, binding
+                    resolution, validation, system-gesture conflict detection)
+  - Windows        (MRU window tracking, display ordering, window frame math,
+                    saved-frame memory, Accessibility glue)
+  - Actions        (action execution behind injected seams: window commands,
+                    event posting, scripts, URLs, shortcuts)
+  - CMultitouch    (the private MultitouchSupport framework declarations)
+  - MultitouchBridge (device callbacks converted to Model.TouchFrame values;
+                    in Sadoyo the devices are owned by the app's single
+                    MultitouchContactRelay, so the bridge's own device
+                    opening is not used, only its frame conversion)
+  - AppCore        (per-device recognition and dispatch, editor models,
+                    display names; pure, tested)
+  - OpenGestures   (the configuration UI: settings sidebar, gesture lists,
+                    gesture editor, general/permissions/about panes, the
+                    Engine, AppModel, Suppression, Feedback, System glue)
+  - Bridge         (Sadoyo-authored composition root,
+                    OpenGesturesEmbeddedEngine, replacing OpenGestures'
+                    AppDelegate)
+  - LICENSE        (the upstream GPL-3.0-or-later license text)
+
+What is NOT imported: main.swift (NSApplication entry), AppDelegate
+(status item wiring, window controllers, first-run/update/regrant windows),
+StatusMenu (the standalone menu bar item), Onboarding, WhatsNew,
+Updater (the GitHub self-updater), Snapshot (README screenshot tooling),
+WindowPresence, og-record (the fixture recorder), TestSupport, Tests,
+docs/, scripts/. These are replaced by Sadoyo's app entry, menu bar,
+settings, updater, and permission flow.
+
+Sadoyo patches (each marked "Sadoyo:" at the site):
+
+  - Engine: a TouchFrameSource seam so the host's single MultitouchSupport
+    listener feeds frames (ADR 0017), a stop() for the feature switch, a
+    start()-once guard for lifecycle observers, and an isRunning accessor.
+  - AppModel: the Updater is removed (Sadoyo owns updates), and the config
+    file reveal/open actions are injected through the bridge.
+  - GeneralPane/PermissionsPane/AboutPane: the menu-bar-icon toggle, the
+    Updates section, the regrant flow, and the onboarding button (all
+    AppDelegate/Updater-dependent) are removed.
+  - MultitouchBridge: touches(from:count:) and maxTouches made public so the
+    host's relay-backed frame source reuses the same conversion.
+
+License: OpenGestures is GPL-3.0-or-later (the upstream license text ships
+at ThirdParty/OpenGestures/LICENSE). The sources are vendored verbatim
+except the documented patches above. Distribution of builds containing
+OpenGestures carries GPL-3.0 source-availability obligations; this
+integration was built and is used privately per the user's instruction.
+Upstream attribution: github.com/01wil/OpenGestures.

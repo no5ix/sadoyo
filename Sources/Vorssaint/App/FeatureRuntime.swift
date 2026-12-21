@@ -415,6 +415,9 @@ final class FeatureRuntime: ObservableObject {
         // OpenClipService is a main-actor service driving the vendored engine's
         // main-actor runtime; same isolation rule as VV above.
         .openClip: { MainActor.assumeIsolated { OpenClipService.shared.syncWithPreferences() } },
+        // OpenGesturesService is a main-actor service driving the vendored
+        // engine's main-actor runtime; same isolation rule as OpenClip above.
+        .openGestures: { MainActor.assumeIsolated { OpenGesturesService.shared.syncWithPreferences() } },
         // TailRemoteService is a main-actor service driving the vendored host’s
         // main-actor runtime; same isolation rule as OpenClip above.
         .tailRemote: { MainActor.assumeIsolated { TailRemoteService.shared.syncWithPreferences() } },

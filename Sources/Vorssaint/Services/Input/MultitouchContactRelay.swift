@@ -14,6 +14,28 @@ import IOKit
 /// this app used to have, so a listener keeps its own lock.
 protocol MultitouchContactListener: AnyObject {
     func multitouchContactFrame(fingerCount: Int, touches: UnsafeMutableRawPointer?)
+
+    /// Sadoyo: the device-aware delivery. `device` is the MTDeviceRef's address
+    /// (stable while that device stays attached) and `timestamp` the frame's
+    /// monotonic seconds, exactly as the framework hands them to the relay.
+    /// Features that must keep per-device recognition state (the vendored
+    /// OpenGestures engine, ADR 0036) implement this one; the default
+    /// forwards to the finger-count/positions path, so the existing listeners
+    /// need no change.
+    func multitouchContactFrame(device: Int, timestamp: Double, fingerCount: Int, touches: UnsafeMutableRawPointer?)
+
+    /// Sadoyo: the relay dropped and rebuilt its device registrations (wake,
+    /// hotplug). The device addresses change across a rebuild, so any per-device
+    /// state keyed by them must be dropped. Default no-op.
+    func multitouchDevicesRebuilt()
+}
+
+extension MultitouchContactListener {
+    func multitouchContactFrame(device: Int, timestamp: Double, fingerCount: Int, touches: UnsafeMutableRawPointer?) {
+        multitouchContactFrame(fingerCount: fingerCount, touches: touches)
+    }
+
+    func multitouchDevicesRebuilt() {}
 }
 
 /// One MultitouchSupport listener for the whole app, fanning every contact
@@ -142,7 +164,19 @@ final class MultitouchContactRelay: ObservableObject {
     private func restartMultitouch() {
         guard lock.withLock({ listening }) else { return }
         releaseDevices()
+        // Sadoyo: the rebuild changes every device address; listeners keyed by
+        // them must drop their per-device state before the new registrations.
+        notifyDevicesRebuilt()
         startMultitouch()
+    }
+
+    /// Sadoyo: tell every listener the device registrations were rebuilt
+    /// (wake, hotplug). Delivered on the main thread, like subscribe.
+    private func notifyDevicesRebuilt() {
+        let current = lock.withLock { listeners.allObjects }
+        for listener in current {
+            (listener as? MultitouchContactListener)?.multitouchDevicesRebuilt()
+        }
     }
 
     private func installObservers() {
@@ -215,13 +249,15 @@ final class MultitouchContactRelay: ObservableObject {
 
     // MARK: - Frames (framework callback thread)
 
-    fileprivate func contactFrame(fingerCount: Int, touches: UnsafeMutableRawPointer?) {
+    fileprivate func contactFrame(device: Int, timestamp: Double, fingerCount: Int, touches: UnsafeMutableRawPointer?) {
         // The list is copied under the lock and called outside it: a listener
         // does its own work on this thread, and holding the relay's lock across
         // a whole recognizer would stall every other listener.
         let current = lock.withLock { listeners.allObjects }
         for listener in current {
-            (listener as? MultitouchContactListener)?.multitouchContactFrame(fingerCount: fingerCount,
+            (listener as? MultitouchContactListener)?.multitouchContactFrame(device: device,
+                                                                            timestamp: timestamp,
+                                                                            fingerCount: fingerCount,
                                                                             touches: touches)
         }
     }
@@ -234,7 +270,10 @@ private func multitouchContactCallback(_ device: UnsafeMutableRawPointer?,
                                        _ count: Int32,
                                        _ timestamp: Double,
                                        _ frame: Int32) -> Int32 {
-    MultitouchContactRelay.shared.contactFrame(fingerCount: Int(count), touches: touches)
+    MultitouchContactRelay.shared.contactFrame(device: Int(bitPattern: device),
+                                               timestamp: timestamp,
+                                               fingerCount: Int(count),
+                                               touches: touches)
     return 0
 }
 

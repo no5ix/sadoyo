@@ -8,7 +8,7 @@ import Foundation
 /// below and the unit tests can reason about pages without pulling UI in.
 enum SettingsPage: Hashable {
     case general, features, energy, monitor
-    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, vv, openClip, tailRemote, notch, notchMascot, talkify, inputSourceMemory, trackpadGestures, vimKeyboard, sysdataClear
+    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, vv, openClip, openGestures, tailRemote, notch, notchMascot, talkify, inputSourceMemory, trackpadGestures, vimKeyboard, sysdataClear
     case shortcuts, advanced, about, releaseNotes, support
 }
 
@@ -382,6 +382,7 @@ extension AppFeature {
         case .portManager: return FeatureSettingsDestination(.portManager)
         case .vv: return FeatureSettingsDestination(.vv)
         case .openClip: return FeatureSettingsDestination(.openClip)
+        case .openGestures: return FeatureSettingsDestination(.openGestures)
         case .tailRemote: return FeatureSettingsDestination(.tailRemote)
         case .homebrew: return FeatureSettingsDestination(.homebrew)
         case .appUpdates: return FeatureSettingsDestination(.appUpdates)
@@ -445,6 +446,7 @@ enum FeatureVisibilitySupport {
         case .portManager: return [.portManager]
         case .vv: return [.vv]
         case .openClip: return [.openClip]
+        case .openGestures: return [.openGestures]
         case .tailRemote: return [.tailRemote]
         case .keyDebounce: return [.keyboardDebounce]
         case .inputSourceMemory: return [.inputSourceMemory]

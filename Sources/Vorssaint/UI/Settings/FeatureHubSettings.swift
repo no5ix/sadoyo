@@ -1225,6 +1225,7 @@ extension AppFeature {
         case .sysdataClear: return hub.titleSysdataClear
         case .vv: return FeatureStrings.vv(language).title
         case .openClip: return FeatureStrings.openClip(language).title
+        case .openGestures: return FeatureStrings.openGestures(language).title
         case .tailRemote: return FeatureStrings.tailRemote(language).title
         }
     }
@@ -1315,6 +1316,7 @@ extension AppFeature {
         case .portManager: return FeatureStrings.portManager(L10n.shared.language).hubDescription
         case .vv: return FeatureStrings.vv(L10n.shared.language).hubDescription
         case .openClip: return FeatureStrings.openClip(L10n.shared.language).hubDescription
+        case .openGestures: return FeatureStrings.openGestures(L10n.shared.language).hubDescription
         case .tailRemote: return FeatureStrings.tailRemote(L10n.shared.language).hubDescription
         case .homebrew: return hub.descHomebrew
         case .appUpdates: return FeatureStrings.appUpdates(L10n.shared.language).hubDescription
