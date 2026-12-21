@@ -2401,7 +2401,6 @@ final class NotchService: ObservableObject {
         if closesCommandBar { commandBarDidClose() }
         removeEventMonitors()
         syncVisibleConsumers()
-        closeCapture?()
     }
 
     /// The island's own door, and a copy's: the page is closed where it is open,
