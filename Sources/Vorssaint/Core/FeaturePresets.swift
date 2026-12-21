@@ -100,8 +100,10 @@ extension AppFeature {
         case .keyboardDebounce, .finderCutPaste, .finderRename, .quitWindowProtection, .musicBlock, .vimKeyboard:
             return .keyboard
         // The switcher's tap also takes clicks and scrolls, and the Super key
-        // stamps its modifiers on mouse presses from a second tap.
-        case .switcher, .superKey, .textSnippets, .autoQuit:
+        // stamps its modifiers on mouse presses from a second tap. Rapto's
+        // runtime installs a session event tap, global mouse/key monitors, and
+        // Carbon hotkeys while its switch is on.
+        case .switcher, .superKey, .textSnippets, .autoQuit, .rapto:
             return .inputs
         case .windowLayout:
             let edgeSnapRuns = UserDefaults.standard.bool(forKey: DefaultsKey.windowEdgeSnapEnabled)

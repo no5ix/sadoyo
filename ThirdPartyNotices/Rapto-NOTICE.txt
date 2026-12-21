@@ -1,0 +1,75 @@
+Rapto third-party notice
+========================
+
+The Rapto feature runs the tiling window manager of the open-source project
+Rapto, imported from https://github.com/LevkaDev/Rapto (the tip of main at
+import time, 2026-12-21), a tiling window manager with ready-made and custom
+layouts, automatic tiling, drag-to-snap, window groups, a desktops bar,
+workspaces, Window Flow, and keyboard shortcuts.
+
+What is vendored, under ThirdParty/Rapto (mirroring the upstream app target
+layout):
+
+  - ThirdParty/Rapto/Rapto
+        (Rapto's Swift app target: AppState and its extensions, the
+         accessibility/space/screen/window services, the layouts, the
+         Desktops Bar, Window Flow, the window switcher, workspaces, the
+         overlays, and Rapto's full settings UI)
+  - ThirdParty/Rapto/Bridge
+        (Sadoyo-authored composition root, RaptoEmbeddedEngine, plus the
+         UpdaterManager and RaptoAppDelegate stubs for the excluded entry
+         and the macOS-26 availability shims in MacOSCompat.swift)
+  - Resources/Rapto
+        (the onboarding clips and the flat-name bundle files Rapto's About
+         and What's New tabs read: RELEASE_NOTES.md, THIRD_PARTY_NOTICES.md,
+         LICENSE, bundled loose in Contents/Resources)
+
+What is NOT imported: the app entry point (RaptoApp.swift: @main,
+MenuBarExtra, MenuBarView, OverlayCoordinator, RaptoAppDelegate), the
+standalone CLI (CLI/main.swift, RaptoControlClient CLI mode), Sparkle
+(Services/UpdaterManager.swift; Sadoyo owns updates), the CLI installer's
+bundled binary, LaunchAtLoginManager is imported but acts on Sadoyo's own
+login item, Info.plist (no rapto:// scheme, no AppleScript sdef, no Sparkle
+keys), Rapto.entitlements, the asset catalog (its named images are
+referenced only by the excluded menu-bar label), tests, and the release
+scripts. Sadoyo owns the process, the menu bar, the app identity, the
+permission flow, launch-at-login, and updates; the runtime reaches them
+through Sadoyo's own RaptoService
+(Sources/Vorssaint/Services/Rapto/RaptoService.swift) and the vendored-side
+bridge RaptoEmbeddedEngine (ThirdParty/Rapto/Bridge), which replaces the
+excluded app entry: enabling creates Rapto's AppState once (constructing it
+starts the runtime, as in the standalone app) and resumes it, disabling runs
+Rapto's own Pause.
+
+The vendored sources are verbatim apart from Sadoyo's tracked availability
+patches, marked `Sadoyo:` at each site (see
+docs/decisions/0036-rapto-vendored-tiling-window-manager.md): upstream
+targets macOS 26, this app targets macOS 14, so NSGlassEffectView
+(Views/DragSnapPreviewWindow.swift, Views/DragSnapLayoutPicker.swift,
+Services/WindowSwitcher.swift) and the macOS-26-only SwiftUI
+.glass/.glassProminent styles and .glassEffect (Views/OverlayView.swift,
+Views/ZoneCreatorView.swift, Views/GridTemplatePicker.swift,
+Views/VisualEffectView.swift) fall back to Rapto's own neumorphic/fallback
+surfaces through shims in Bridge/MacOSCompat.swift.
+
+The module is compiled by build.sh: build_rapto_modules compiles the
+vendored app target plus the Bridge as the Rapto static module (Swift 5 mode,
+-default-isolation MainActor, matching the upstream project's SWIFT_VERSION
+and SWIFT_DEFAULT_ACTOR_ISOLATION), linked into the Vorssaint executable and
+the test binary. The runtime uses AppKit, Carbon hotkeys, Accessibility (AXUI
+Element APIs, including the private _AXUIElementGetWindow symbol), private
+CoreGraphics/SkyLight Spaces functions (loaded via @_silgen_name and dlopen,
+as upstream ships them), and ScreenCaptureKit for Window Flow previews.
+
+License
+-------
+
+Rapto is distributed under the GNU General Public License, Version 3 only
+(GPL-3.0-only). The full license text is in LICENSE-UPSTREAM (next to this
+notice), and the app's About tab shows the bundled THIRD_PARTY_NOTICES.md
+and LICENSE from Resources/Rapto. This repository is GPL-3.0-or-later; the
+combined build is licensed under GPL-3.0 (the vendored module keeps its own
+GPL-3.0-only terms). Private, unconveyed use (running your own build on your
+own machines) carries no distribution obligations; anyone conveying a build
+that contains this feature must comply with GPL-3.0, including source
+availability for the combined work.

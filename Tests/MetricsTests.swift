@@ -163,6 +163,7 @@ struct MetricsTests {
                 TailRemoteFeatureTests.run(suite)
                 TailRemoteDirectAuthTests.run(suite)
                 OpenClipAIWebsiteActionTests.run(suite)
+                RaptoFeatureTests.run(suite)
             }),
             ("settings", {
                 SettingsFeatureTests.run(suite)

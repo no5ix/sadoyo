@@ -381,6 +381,39 @@ build_tailremote_modules() {
         ThirdParty/TailRemote/Bridge/*.swift
 }
 
+# The Rapto feature vendors Rapto (github.com/LevkaDev/Rapto), a tiling window
+# manager, as one static module under ThirdParty/Rapto, linked into the app and
+# the test binary. The app entry (the @main, the MenuBarExtra scene, the menu
+# bar item, the updater, the CLI, the login item) is excluded; ThirdParty/Rapto/
+# Bridge is Sadoyo's composition root. See ThirdPartyNotices/Rapto-NOTICE.txt
+# and docs/decisions/0036 for the scope. Upstream is GPL-3.0-only; sources are
+# kept verbatim except the documented exclusions and the macOS-26-availability
+# patches marked `Sadoyo:` at each site.
+RAPTO_OUT="build/rapto"
+RAPTO_LIB_FLAGS=(-I "$RAPTO_OUT" -L "$RAPTO_OUT" -lRapto)
+# Rapto's #Preview macros (NeumorphicStyle, Onboarding) are expanded by the
+# toolchain PreviewsMacros plugin. Like OpenClip's FoundationModels plugin
+# (OC_PLUGIN_FLAGS), the -interface-compiler-version compat flag makes the
+# plugin-server lookup fail, so the plugin library is loaded directly.
+RAPTO_PLUGIN_FLAGS=()
+RAPTO_PREVIEWS_PLUGIN="$(xcrun --sdk macosx --show-sdk-platform-path)/Developer/usr/lib/swift/host/plugins/libPreviewsMacros.dylib"
+if [[ -f "$RAPTO_PREVIEWS_PLUGIN" ]]; then
+    RAPTO_PLUGIN_FLAGS=(-load-plugin-library "$RAPTO_PREVIEWS_PLUGIN")
+fi
+
+build_rapto_modules() {
+    mkdir -p "$RAPTO_OUT"
+    echo "▸ Compiling Rapto module (vendored runtime + Sadoyo Bridge)…"
+    # -O serializes macro expansions like the other vendored modules.
+    # -swift-version 5 -default-isolation MainActor mirrors the upstream
+    # project's SWIFT_VERSION=5.0 + SWIFT_DEFAULT_ACTOR_ISOLATION=MainActor.
+    swiftc "-O" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -swift-version 5 -default-isolation MainActor -module-name Rapto "${RAPTO_PLUGIN_FLAGS[@]}" \
+        -emit-library -static -emit-module -emit-module-path "$RAPTO_OUT/Rapto.swiftmodule" \
+        -o "$RAPTO_OUT/libRapto.a" \
+        $(find ThirdParty/Rapto/Rapto -name '*.swift') ThirdParty/Rapto/Bridge/*.swift
+}
+
 # The defaults migrations under test need a real UserDefaults suite, and every
 # suite leaves an empty plist in ~/Library/Preferences. The tests already clear
 # the domains, but cfprefsd writes the emptied file back out around the time the
@@ -442,6 +475,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/OpenClip/OpenClipService.swift
         Sources/Vorssaint/Core/TailRemoteStrings.swift
         Sources/Vorssaint/Services/TailRemote/TailRemoteService.swift
+        Sources/Vorssaint/Core/RaptoStrings.swift
+        Sources/Vorssaint/Services/Rapto/RaptoService.swift
         Sources/Vorssaint/Core/NotchStrings.swift
         Sources/Vorssaint/Core/NotchTourStrings.swift
         Sources/Vorssaint/Core/NotchEditorStrings.swift
@@ -839,11 +874,12 @@ if (( TEST )); then
     build_vv_modules
     build_openclip_modules
     build_tailremote_modules
+    build_rapto_modules
     echo "▸ Building & running tests against $(basename "$SDK")…"
     swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
         -module-name VorssaintTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
+        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${RAPTO_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
     test_status=0
     ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
     if (( ${#TEST_ARGS} == 0 )); then
@@ -873,6 +909,8 @@ build_vv_modules
 build_openclip_modules
 # TailRemote’s C + Swift modules follow the same ordering rule.
 build_tailremote_modules
+# The Rapto module follows the same ordering rule.
+build_rapto_modules
 APP_OBJECT_DIR="build/objects/$EXECUTABLE"
 mkdir -p build "$APP_OBJECT_DIR"
 APP_OUTPUT_FILE_MAP="$APP_OBJECT_DIR/output-file-map.json"
@@ -884,7 +922,7 @@ write_swift_output_file_map "$APP_OUTPUT_FILE_MAP" "$APP_OBJECT_DIR" "${APP_SOUR
 swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
     -output-file-map "$APP_OUTPUT_FILE_MAP" \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
-    "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" \
+    "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${RAPTO_LIB_FLAGS[@]}" \
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
 
@@ -1035,6 +1073,17 @@ fi
 if [[ -d Resources/TailRemoteWeb ]]; then
     mkdir -p "$STAGE/Contents/Resources/TailRemoteWeb"
     cp -R Resources/TailRemoteWeb/* "$STAGE/Contents/Resources/TailRemoteWeb/"
+fi
+# Rapto runtime resources (vendored from github.com/LevkaDev/Rapto). The
+# onboarding clips are looked up by flat name (Bundle.main.url(forResource:
+# "onboarding-…", withExtension: "mp4")), and the vendored About / What's New
+# tabs read RELEASE_NOTES.md, THIRD_PARTY_NOTICES.md, and LICENSE by those
+# exact flat names, so all ship loose in Contents/Resources.
+if [[ -d Resources/Rapto ]]; then
+    cp Resources/Rapto/Onboarding/*.mp4 "$STAGE/Contents/Resources/"
+    cp Resources/Rapto/RELEASE_NOTES.md "$STAGE/Contents/Resources/RELEASE_NOTES.md"
+    cp Resources/Rapto/THIRD_PARTY_NOTICES.md "$STAGE/Contents/Resources/THIRD_PARTY_NOTICES.md"
+    cp Resources/Rapto/LICENSE "$STAGE/Contents/Resources/LICENSE"
 fi
 if [[ -d Resources/Images ]]; then
     mkdir -p "$STAGE/Contents/Resources/Images"

@@ -418,6 +418,9 @@ final class FeatureRuntime: ObservableObject {
         // TailRemoteService is a main-actor service driving the vendored host’s
         // main-actor runtime; same isolation rule as OpenClip above.
         .tailRemote: { MainActor.assumeIsolated { TailRemoteService.shared.syncWithPreferences() } },
+        // RaptoService is a main-actor service driving the vendored tiling
+        // runtime's main-actor AppState; same isolation rule as OpenClip above.
+        .rapto: { MainActor.assumeIsolated { RaptoService.shared.syncWithPreferences() } },
         .monitorCPU: { FeatureRuntime.syncMonitor() },
         .monitorGPU: { FeatureRuntime.syncMonitor() },
         .monitorMemory: { FeatureRuntime.syncMonitor() },

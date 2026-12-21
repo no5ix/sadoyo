@@ -29,3 +29,5 @@ xcuserdata/
 .idea
 .vscode
 .pi/
+# Local swiftc/tar/mktemp shims for sandboxed shells (not part of the build)
+.buildtools/

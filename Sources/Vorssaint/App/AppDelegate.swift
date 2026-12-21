@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var vvMenuBar: VVMenuBarController?
     private var openClipMenuBar: OpenClipMenuBarController?
     private var tailRemoteMenuBar: TailRemoteMenuBarController?
+    private var raptoMenuBar: RaptoMenuBarController?
 
     // MARK: - Lifecycle
 
@@ -1790,6 +1791,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             }
         }
 
+        // Rapto: when the feature is on, nest its dropdown here. The
+        // controller rebuilds the submenu on open: a live status line, a
+        // direct route to the Rapto settings page, and Rapto's own
+        // Pause/Resume, the same routing shape as the OpenClip submenu.
+        if AppFeature.rapto.isAvailable, UserDefaults.standard.bool(forKey: DefaultsKey.raptoEnabled) {
+            let raptoTitle = FeatureStrings.rapto(L10n.shared.language).title
+            MainActor.assumeIsolated {
+                if raptoMenuBar == nil { raptoMenuBar = RaptoMenuBarController(service: RaptoService.shared, app: self) }
+                let item = NSMenuItem(title: raptoTitle, action: nil, keyEquivalent: "")
+                item.submenu = raptoMenuBar?.makeSubmenu(title: raptoTitle)
+                menu.addItem(item)
+            }
+        }
+
         if menu.items.isEmpty == false {
             menu.addItem(.separator())
         }
@@ -1854,6 +1869,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// OpenClip above.
     @objc func tailRemoteMenuAction(_ sender: NSMenuItem) {
         (sender.representedObject as? TailRemoteMenuAction)?.run()
+    }
+
+    /// Runs the closure a Rapto dropdown item carries, same path as
+    /// OpenClip above.
+    @objc func openRaptoMenuAction(_ sender: NSMenuItem) {
+        (sender.representedObject as? RaptoMenuAction)?.run()
     }
 
     @objc private func menuCleaningMode() {

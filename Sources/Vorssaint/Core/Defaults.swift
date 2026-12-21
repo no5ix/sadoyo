@@ -341,6 +341,12 @@ enum DefaultsKey {
     // the host keeps its own knobs in TailRemote’s settings store
     // (~/Library/Application Support/TailRemote/settings.json).
     static let tailRemoteEnabled = "tailRemoteEnabled"
+
+    // Rapto: Sadoyo's vendored Rapto tiling window manager. raptoEnabled is
+    // the feature's primary switch; the runtime keeps its own knobs in
+    // Rapto's stores (this app's defaults domain under Rapto's own key names
+    // and ~/Library/Application Support/Rapto).
+    static let raptoEnabled = "raptoEnabled"
     static let vvRemoteAccess = "vvRemoteAccess"
     static let vvRequirePairing = "vvRequirePairing"
     static let vvInternetAccess = "vvInternetAccess"
@@ -1748,6 +1754,9 @@ enum Defaults {
         // TailRemote: the feature ships off (installedByDefault false) and its
         // switch boots the vendored Tailscale remote-desktop host.
         DefaultsKey.tailRemoteEnabled: false,
+        // Rapto: the feature ships off (installedByDefault false) and its
+        // switch boots the vendored tiling window manager.
+        DefaultsKey.raptoEnabled: false,
         DefaultsKey.vvRemoteAccess: false,
         DefaultsKey.vvRequirePairing: true,
         DefaultsKey.vvInternetAccess: false,

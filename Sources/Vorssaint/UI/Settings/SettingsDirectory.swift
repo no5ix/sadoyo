@@ -402,6 +402,10 @@ enum SettingsDirectory {
                                       title: FeatureStrings.tailRemote(language).title,
                                       icon: AppFeature.tailRemote.symbolName,
                                       keywords: ["tailremote", "tailscale", "remote desktop", "remote viewer", "browser viewer", "web viewer", "share screen", "tailnet", "peer"]),
+                SettingsDirectoryItem(page: .rapto,
+                                      title: FeatureStrings.rapto(language).title,
+                                      icon: AppFeature.rapto.symbolName,
+                                      keywords: ["rapto", "tiling", "window manager", "tiling window manager", "layout", "layouts", "auto tiling", "drag to snap", "snap", "window group", "group", "desktops bar", "spaces", "workspaces", "window flow", "switcher", "shortcuts", "keyboard shortcuts", "floating", "focus mode"]),
             ]),
             (categories.utilities, [
                 SettingsDirectoryItem(page: .talkify,
