@@ -2345,7 +2345,7 @@ final class NotchService: ObservableObject {
         // Keep persistent screenshot content mounted through the island's
         // departure. Its close callback clears the capture, so it must run only
         // after the owning surface has finished collapsing.
-        let closeCapture = detachCaptureIfClosingOnCollapse(clearImmediately: false)
+        let closeCapture = captureCloseOnCollapse(clearImmediately: false)
         let closesCommandBar = showingCommandBar
         // The keyboard goes back the way it came: from the window that carried
         // the page, which is the island's own or a copy's, on its own display.
@@ -3073,7 +3073,7 @@ final class NotchService: ObservableObject {
 
     func presentCaptureControls(_ options: ScreenCaptureSelectionOptions, cancel: @escaping () -> Void) {
         guard acceptsSystemFeedback else { cancel(); return }
-        let closeCapture = detachCaptureIfClosingOnCollapse()
+        let closeCapture = captureCloseOnCollapse()
         pinned = false
         captureControlsCancel = cancel
         captureControls = options
@@ -3671,7 +3671,7 @@ final class NotchService: ObservableObject {
     /// replacing the capture immediately can clear it now; island collapse
     /// keeps its content mounted until the owning surface has settled.
     /// Timed captures remain attached to their existing dismissal timer.
-    private func detachCaptureIfClosingOnCollapse(clearImmediately: Bool = true) -> (() -> Void)? {
+    private func captureCloseOnCollapse(clearImmediately: Bool = true) -> (() -> Void)? {
         guard captureClosesOnCollapse else { return nil }
         let close = captureClose
         if clearImmediately { clearCapture() }
