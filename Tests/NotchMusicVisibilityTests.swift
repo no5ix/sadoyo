@@ -44,12 +44,24 @@ enum NotchMusicVisibilityTests {
         var onCaptureControlsDragMove: ((CGPoint) -> Void)?
         var onCaptureControlsDragEnd: ((CGPoint) -> Void)?
     }
-    enum NotchContentTransition { case none, dismiss }
-    struct Host {
+    // Mirrors production NotchRevealOwnership.NotchContentTransition (see
+    // Sources/Vorssaint/Services/Notch/NotchRevealOwnership.swift), which
+    // gained .reveal/.depart/.replace; the shadow stub must carry every case
+    // the compiled app sources mention, so NotchService.swift compiles.
+    enum NotchContentTransition { case none, reveal, dismiss, depart, replace }
+    // Production NotchWindowHost is a class; NotchService captures the surface
+    // weakly around the departure completion, so the shadow must be a class too.
+    final class Host {
         /// The window this host presents. The keyboard belongs to the window that
         /// draws the open page, which here is this island's own.
         let panel = Panel()
         func containsHover(_ point: CGPoint) -> Bool { false }
+        /// Mirrors production NotchWindowHost.whenSettled: in this shadow the
+        /// presentation mutation is synchronous, so the departure action runs
+        /// right away.
+        func whenSettled(_ action: @escaping () -> Void) { action() }
+        var departsContent = false
+        func finishDeparture() {}
     }
     final class Panel {
         var acceptsKeyFocus = false
