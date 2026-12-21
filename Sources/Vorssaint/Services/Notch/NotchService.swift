@@ -2349,9 +2349,12 @@ final class NotchService: ObservableObject {
         if closesCommandBar { commandBarDidClose() }
     }
 
-    func collapse() {
+    func collapse(removingCaptureID: UUID? = nil) {
         guard captureControls == nil, !heldDrag else { return }
-        let closeCapture = detachCaptureIfClosingOnCollapse()
+        // A preview dismissed by its own controller is removed in the same
+        // SwiftUI transaction that closes its page. Clearing it beforehand
+        // briefly exposes the underlying Recent Captures page on click-away.
+        let closeCapture = removingCaptureID == nil ? detachCaptureIfClosingOnCollapse() : nil
         let closesCommandBar = showingCommandBar
         // The keyboard goes back the way it came: from the window that carried
         // the page, which is the island's own or a copy's, on its own display.
@@ -2371,6 +2374,7 @@ final class NotchService: ObservableObject {
         let collapseTransition: NotchContentTransition = noticeExpanded || peeking ? .dismiss
             : expanded ? .depart : .none
         mutatePresentation(transitionContent: collapseTransition) {
+            if let removingCaptureID, captureID == removingCaptureID { clearCapture() }
             if noticeExpanded { notice = nil; noticeExpanded = false }
             expanded = false
             // No display carries the page: every window of the island goes back
@@ -3715,10 +3719,19 @@ final class NotchService: ObservableObject {
 
     func removeCapture(id: UUID) {
         guard captureID == id else { return }
-        clearCapture()
         if expanded, selected == .captures, !showingSections, !showingCommandBar {
-            if pinned { refreshPresentation() }
-            else { collapse() }
+            if pinned {
+                clearCapture()
+                refreshPresentation()
+            } else {
+                // Keep the capture content installed until the page-closing
+                // state and capture removal are committed together. Otherwise
+                // SwiftUI can render RecentCapturesView between these updates
+                // while AppKit is dispatching the click-away event.
+                collapse(removingCaptureID: id)
+            }
+        } else {
+            clearCapture()
         }
     }
 
