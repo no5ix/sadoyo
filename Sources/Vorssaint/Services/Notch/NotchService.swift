@@ -215,6 +215,11 @@ final class NotchService: ObservableObject {
     /// the strip is where the new song first appears.
     @Published private(set) var heldMusic: NotchCompactMusicSnapshot?
     @Published private(set) var captureActions: AnyView?
+    /// The screenshot preview kept mounted while its owning island surface
+    /// departs. Capture ownership may end before the shape spring does, but the
+    /// outgoing pixels must not switch to Recent Captures halfway through it.
+    @Published private(set) var departingCaptureContent: AnyView?
+    @Published private(set) var departingCaptureActions: AnyView?
     /// The clipboard page keeps its filter here, and the top row's magnifier
     /// asks it to open the search, so both can sit in the row and not in the page.
     /// The filter lasts one opening, as it did while the page kept it.
@@ -2258,6 +2263,8 @@ final class NotchService: ObservableObject {
         if !running || self.panel == nil { syncWithPreferences() }
         else { refreshModules() }
         guard panel != nil else { return }
+        // A new presentation takes the host away from any capture departure.
+        clearDepartingCapture()
         // The dashboard is one surface, and the display whose pointer asked for it
         // is the one that draws it. The display that carried it is taken first, so
         // the page closes there as it opens here, and two of them are never open
@@ -2342,7 +2349,6 @@ final class NotchService: ObservableObject {
 
     func collapse() {
         guard captureControls == nil, !heldDrag else { return }
-        let closeCapture = detachCaptureIfClosingOnCollapse()
         let closesCommandBar = showingCommandBar
         // The keyboard goes back the way it came: from the window that carried
         // the page, which is the island's own or a copy's, on its own display.
@@ -2361,6 +2367,11 @@ final class NotchService: ObservableObject {
         // the window that owned the page has finished its collapse.
         let collapseTransition: NotchContentTransition = noticeExpanded || peeking ? .dismiss
             : expanded ? .depart : .none
+        // Keep a separate visual owner for the outgoing screenshot. Clearing
+        // the active capture (including from its timer) must not let the page
+        // switch to Recent Captures while the island is still collapsing.
+        if collapseTransition == .depart { preserveCaptureForDeparture() }
+        let closeCapture = detachCaptureIfClosingOnCollapse()
         mutatePresentation(transitionContent: collapseTransition) {
             if noticeExpanded { notice = nil; noticeExpanded = false }
             expanded = false
@@ -2383,9 +2394,13 @@ final class NotchService: ObservableObject {
             surface.whenSettled { [weak self, weak surface] in
                 // A reopen or a newer presentation takes ownership of the
                 // hosting layer. Never finish an obsolete departure over it.
-                guard let self, let surface, !self.expanded, surface.departsContent else { return }
+                guard let self, let surface, !self.expanded else { return }
+                self.clearDepartingCapture()
+                guard surface.departsContent else { return }
                 surface.finishDeparture()
             }
+        } else {
+            clearDepartingCapture()
         }
         surface?.panel.acceptsKeyFocus = false
         resignPanelKey()
@@ -3640,11 +3655,26 @@ final class NotchService: ObservableObject {
 
     func removeCapture(id: UUID) {
         guard captureID == id else { return }
+        let closesCapturePage = expanded && selected == .captures && !showingSections && !showingCommandBar
+        if closesCapturePage && !pinned { preserveCaptureForDeparture() }
         clearCapture()
-        if expanded, selected == .captures, !showingSections, !showingCommandBar {
+        if closesCapturePage {
             if pinned { refreshPresentation() }
             else { collapse() }
         }
+    }
+
+    /// Takes a strong visual hold before capture ownership is released. The
+    /// controller can then close normally while the host fades this view out.
+    private func preserveCaptureForDeparture() {
+        guard departingCaptureContent == nil, let captureContent else { return }
+        departingCaptureContent = captureContent
+        departingCaptureActions = captureActions
+    }
+
+    private func clearDepartingCapture() {
+        departingCaptureContent = nil
+        departingCaptureActions = nil
     }
 
     private func clearCapture() {
