@@ -2400,8 +2400,8 @@ final class NotchService: ObservableObject {
     }
 
     /// The collapse masks the shared hosting layer, and arms its reveal when the
-    /// resting surface is provably on screen: when the shape has settled and the
-    /// view has drawn what the island rests on, whichever of those lands last.
+    /// resting surface has committed its layer update and the shape has settled,
+    /// whichever of those two events lands last.
     private func beginDepartureReveal(on surface: NotchWindowHost) {
         let token = UUID()
         departureRevealToken = token
@@ -2441,7 +2441,7 @@ final class NotchService: ObservableObject {
         departureRevealHost == nil ? nil : departureRevealToken
     }
 
-    func restingSurfaceDidDraw(generation: UUID, hostDisplayID: CGDirectDisplayID?) {
+    func restingSurfaceDidCommit(generation: UUID, hostDisplayID: CGDirectDisplayID?) {
         guard departureRevealToken == generation, !departureRevealDrawn,
               let departureRevealHost else { return }
 
