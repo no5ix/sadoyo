@@ -46,6 +46,10 @@ struct NotchView: View {
                 guard arrives || leaves else { return }
                 transaction.animation = .easeInOut(duration: NotchMascotMotion.restCrossfade)
             }
+            // Observe the complete replacement surface, not just selected
+            // compact-strip branches. The departure mask may only be released
+            // after this host's new root content has reached a layer commit.
+            .background { restingSurfaceRenderProbe }
             .frame(width: surfaceSize.width, height: surfaceSize.height, alignment: .top)
             .foregroundStyle(.white)
             // The window server leaves SwiftUI content that ignores hit tests
@@ -223,7 +227,6 @@ struct NotchView: View {
                                                    track: service.mascotTrack(overActivityStrip: strip),
                                                    ownStrip: true))
                 .transition(companionSwap)
-                .background { restingSurfaceRenderProbe }
         } else if let departingMusic = service.departingMusic ?? service.lingeringMusic {
             Group {
                 if floats { NotchCapsuleMusicStrip(service: service, snapshot: departingMusic) }
@@ -234,11 +237,9 @@ struct NotchView: View {
         } else if floats {
             NotchCapsuleRestingView(service: service, size: service.surfaceSize)
                 .transition(companionSwap)
-                .background { restingSurfaceRenderProbe }
         } else {
             compact
                 .transition(companionSwap)
-                .background { restingSurfaceRenderProbe }
         }
     }
 
@@ -247,7 +248,7 @@ struct NotchView: View {
     /// comes off over. A copy's window draws a page of its own display, so its
     /// draw says nothing about the window that carried the page.
     @ViewBuilder private var restingSurfaceRenderProbe: some View {
-        if !presentsPage, let generation = service.departureRevealGeneration {
+        if !showsPage, let generation = service.departureRevealGeneration {
             NotchRestingSurfaceRenderProbe { [weak service] in
                 service?.restingSurfaceDidCommit(generation: generation, hostDisplayID: hostDisplayID)
             }
@@ -884,9 +885,13 @@ private final class NotchRestingSurfaceRenderProbeView: NSView {
     override func updateLayer() {
         super.updateLayer()
         let didRender = didRender
-        // Let AppKit finish committing this layer update before the host is
-        // allowed to remove the departure mask.
-        DispatchQueue.main.async { didRender?() }
+        // updateLayer runs before Core Animation commits the hosting tree.
+        // Releasing the departure mask from a plain main-queue hop can expose
+        // the previous SwiftUI page for one frame. A transaction completion
+        // acknowledges the committed layer tree instead.
+        CATransaction.setCompletionBlock {
+            DispatchQueue.main.async { didRender?() }
+        }
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
