@@ -1689,6 +1689,18 @@ private final class NotchCanvas: NSView {
         CATransaction.commit()
     }
 
+    /// The resting content is on screen: the mask comes off and it fades in.
+    ///
+    /// The caller owns that proof. A departure is armed when the shape settles,
+    /// while SwiftUI applies the model change that replaces the departing page on
+    /// its own update cycle - and a forced AppKit layout does not run that update.
+    /// A collapse asked for by a click elsewhere leaves the main thread with that
+    /// click's own work, so the swap can land well after the settle, and revealing
+    /// on the settle alone faded the page the island had just left back in inside
+    /// the closing shape: the capture list a dismissed screenshot preview falls
+    /// back to, and a page chosen from the sections list. `NotchService` arms this
+    /// from the settle *and* the view's own report that it drew the resting
+    /// surface, whichever of the two lands last.
     func finishDeparture() {
         guard departsContent else { return }
         CATransaction.begin()

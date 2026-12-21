@@ -44,12 +44,20 @@ enum NotchMusicVisibilityTests {
         var onCaptureControlsDragMove: ((CGPoint) -> Void)?
         var onCaptureControlsDragEnd: ((CGPoint) -> Void)?
     }
-    enum NotchContentTransition { case none, dismiss }
-    struct Host {
+    enum NotchContentTransition { case none, dismiss, depart }
+    /// The island's window. A collapse hands its content to a departure, and the
+    /// closure that finishes it holds the host weakly, so this is a class.
+    final class Host {
         /// The window this host presents. The keyboard belongs to the window that
         /// draws the open page, which here is this island's own.
         let panel = Panel()
         func containsHover(_ point: CGPoint) -> Bool { false }
+        /// A page leaves with the shape: the departure masks the content, and the
+        /// settle hands it back. This contract measures the strip's visibility, so
+        /// its host answers the departure's asks without animating.
+        var departsContent = false
+        func whenSettled(_ action: @escaping () -> Void) {}
+        func finishDeparture() {}
     }
     final class Panel {
         var acceptsKeyFocus = false

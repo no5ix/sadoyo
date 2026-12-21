@@ -282,6 +282,21 @@ final class NotchService: ObservableObject {
     private var noticeFitsInPlace = false
     private var noticeWork: DispatchWorkItem?
     private var departureWork: DispatchWorkItem?
+    /// A collapse keeps the shared hosting layer masked, and the reveal is armed
+    /// by two facts rather than by a guess about when SwiftUI swaps the page out:
+    /// the shape's settle, and the view's own report that it drew the resting
+    /// surface. A page the island closed on - the capture list a dismissed
+    /// screenshot preview falls back to, or a page a section chose - is then
+    /// never faded back in inside the closing shape.
+    ///
+    /// The window that owned the page, and a deadline as bounded as a departing
+    /// notice's, keep a departure that never gets its draw - the island hidden at
+    /// rest, a fullscreen surface - from staying masked.
+    private var departureRevealHost: NotchWindowHost?
+    private var departureRevealToken = UUID()
+    private var departureRevealSettled = false
+    private var departureRevealDrawn = false
+    private var departureRevealWork: DispatchWorkItem?
     private var musicDepartureWork: DispatchWorkItem?
     private var presentedMusic: NotchCompactMusicSnapshot?
     private var trackWork: DispatchWorkItem?
@@ -2380,12 +2395,7 @@ final class NotchService: ObservableObject {
             sectionRow = 0
         }
         if collapseTransition == .depart, let surface {
-            surface.whenSettled { [weak self, weak surface] in
-                // A reopen or a newer presentation takes ownership of the
-                // hosting layer. Never finish an obsolete departure over it.
-                guard let self, let surface, !self.expanded, surface.departsContent else { return }
-                surface.finishDeparture()
-            }
+            beginDepartureReveal(on: surface)
         }
         surface?.panel.acceptsKeyFocus = false
         resignPanelKey()
@@ -2393,6 +2403,65 @@ final class NotchService: ObservableObject {
         removeEventMonitors()
         syncVisibleConsumers()
         closeCapture?()
+    }
+
+    /// The collapse masks the shared hosting layer, and arms its reveal when the
+    /// resting surface is provably on screen: when the shape has settled and the
+    /// view has drawn what the island rests on, whichever of those lands last.
+    private func beginDepartureReveal(on surface: NotchWindowHost) {
+        let token = UUID()
+        departureRevealToken = token
+        departureRevealHost = surface
+        departureRevealSettled = false
+        departureRevealDrawn = false
+        surface.whenSettled { [weak self, weak surface] in
+            // A newer collapse owns the reveal; an older spring's settle says
+            // nothing about it.
+            guard let self, self.departureRevealToken == token else { return }
+            // A reopen or a newer presentation takes ownership of the
+            // hosting layer. Never finish an obsolete departure over it.
+            guard let surface, !self.expanded, surface.departsContent else {
+                self.endDepartureReveal()
+                return
+            }
+            self.departureRevealSettled = true
+            self.revealDepartedSurface()
+            // A resting surface the view never draws must not leave the island
+            // masked. The bound is the one a departing notice already takes.
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.departureRevealToken == token, self.departureRevealSettled,
+                      !self.departureRevealDrawn, let surface = self.departureRevealHost else { return }
+                self.endDepartureReveal()
+                surface.finishDeparture()
+            }
+            self.departureRevealWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + NotchMotion.departureHidden, execute: work)
+        }
+    }
+
+    /// The view drew the surface the island rests on. A collapse's reveal waits
+    /// for this report: the mask comes off over pixels the view has drawn, so the
+    /// page the island closed on cannot show, even for a frame, while the shape
+    /// is still closing. Only the island's own window answers: a copy's draw
+    /// tells nothing about the window that carried the page.
+    func restingSurfaceDidDraw() {
+        guard departureRevealHost != nil, !departureRevealDrawn else { return }
+        departureRevealDrawn = true
+        revealDepartedSurface()
+    }
+
+    private func revealDepartedSurface() {
+        guard departureRevealSettled, departureRevealDrawn,
+              let surface = departureRevealHost else { return }
+        endDepartureReveal()
+        surface.finishDeparture()
+    }
+
+    private func endDepartureReveal() {
+        departureRevealWork?.cancel(); departureRevealWork = nil
+        departureRevealHost = nil
+        departureRevealSettled = false
+        departureRevealDrawn = false
     }
 
     /// The island's own door, and a copy's: the page is closed where it is open,

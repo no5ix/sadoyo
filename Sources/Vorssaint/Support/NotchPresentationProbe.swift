@@ -531,6 +531,60 @@ enum NotchPresentationProbe {
         case quickAccessClicks = "--quick-access-clicks"
     }
 
+    /// A departure's mask must hold through the shape's settle, and come off only
+    /// when the island's owner says the resting content is on screen.
+    ///
+    /// The swap out of a departing page lands on SwiftUI's own update cycle, and a
+    /// forced AppKit layout does not run it. The loop below pumps the run loop in
+    /// the default mode, which runs the settle's own callbacks: a host that
+    /// revealed on its settle alone faded the page it had just left back in inside
+    /// the closing shape, because the swap can be queued behind the work a click
+    /// elsewhere leaves on the main thread.
+    private static func checkDepartureReveal(screen: NSScreen) -> [String] {
+        var failures: [String] = []
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let geometry = NotchGeometry(screen: screen.frame, safeAreaTop: 32, cameraWidth: 210)
+        let model = NotchProbeSwapModel()
+        let host = NotchWindowHost(content: AnyView(NotchProbeSwapView(model: model)), geometry: geometry,
+                                   size: geometry.collapsed, background: surface)
+        host.panel.alphaValue = 0
+        host.panel.ignoresMouseEvents = true
+        host.panel.orderFrontRegardless()
+        func advance(_ seconds: TimeInterval) {
+            let end = Date().addingTimeInterval(seconds)
+            while Date() < end {
+                RunLoop.current.run(mode: .default, before: min(end, Date().addingTimeInterval(0.008)))
+            }
+        }
+        host.present(size: geometry.expanded, geometry: geometry, animated: true, transitionContent: .reveal)
+        advance(0.5)
+        if model.drawnTag != "page" { failures.append("the opening page never reached a layout: \(model.drawnTag)") }
+        // The page is replaced and the island closes in one turn, as a dismissal
+        // does: the swap out to the resting surface is queued behind that turn.
+        model.tag = "closed"
+        var settled = false
+        host.whenSettled { settled = true }
+        host.present(size: geometry.collapsed, geometry: geometry, animated: true, transitionContent: .depart)
+        if !reduceMotion, !host.departsContent { failures.append("a closing page has no departure transition") }
+        advance(0.6)
+        if !reduceMotion {
+            if !settled { failures.append("the closing page never settled") }
+            // The settle alone must not bring the resting content in: the owner
+            // has not said the resting surface is on screen.
+            if !host.departsContent { failures.append("the settle ended a departure on its own") }
+            if host.contentProbeOpacity > 0.01 {
+                failures.append("the settle revealed content the island's owner had not asked to reveal: \(host.contentProbeOpacity)")
+            }
+        }
+        // The owner's report that the resting surface is on screen reveals it.
+        host.finishDeparture()
+        advance(0.4)
+        if host.contentProbeOpacity != 1 { failures.append("content stayed hidden after the departure revealed") }
+        if host.departsContent { failures.append("the reveal left the departure armed") }
+        host.close()
+        return failures
+    }
+
     /// Any mode selects the probe on its own, so none of them falls through
     /// to launching the whole app.
     static func isRequested(by arguments: [String]) -> Bool {
@@ -1251,6 +1305,8 @@ enum NotchPresentationProbe {
             }
             traveller.close()
         }
+        // Last, because its loop starves AppKit's update phase on purpose.
+        failures += checkDepartureReveal(screen: screen)
         print("NOTCH PROBE \(failures.isEmpty ? "OK" : "FAILED") samples=\(samples) openingNativeResizes=\(openingResizes) repeatedUpdates=1000 fileDrops=\(accepted) topError=\(maxAnchorError) contentError=\(maxContentError) timerTransitions=\(timerTransitions) displayMoves=\(displayMoves)")
         failures.forEach { print($0) }
         exit(failures.isEmpty ? 0 : 1)
@@ -1374,6 +1430,52 @@ enum NotchPresentationProbe {
         print("NOTCH PROFILE PROBE \(failures.isEmpty ? "OK" : "FAILED") samples=\(samples) transitions=\(transitions) menuHeights=6")
         failures.sorted().forEach { print($0) }
         exit(failures.isEmpty ? 0 : 1)
+    }
+}
+
+/// Content that reports the tag it last reached a layout with, so a probe can
+/// tell the content on screen from the content merely requested.
+private final class NotchProbeSwapModel: ObservableObject {
+    @Published var tag: String
+    private(set) var drawnTag = "none"
+
+    init(tag: String = "page") { self.tag = tag }
+
+    func laidOut() { drawnTag = tag }
+}
+
+private struct NotchProbeSwapView: View {
+    @ObservedObject var model: NotchProbeSwapModel
+
+    var body: some View {
+        Text(model.tag)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(NotchProbeLayoutCounter(model: model))
+    }
+}
+
+private struct NotchProbeLayoutCounter: NSViewRepresentable {
+    let model: NotchProbeSwapModel
+
+    func makeNSView(context: Context) -> NotchProbeLayoutView {
+        let view = NotchProbeLayoutView()
+        view.model = model
+        return view
+    }
+
+    func updateNSView(_ nsView: NotchProbeLayoutView, context: Context) {
+        nsView.model = model
+        // The tag changed, so what this view lays out is what the host draws.
+        nsView.needsLayout = true
+    }
+}
+
+private final class NotchProbeLayoutView: NSView {
+    var model: NotchProbeSwapModel?
+
+    override func layout() {
+        super.layout()
+        model?.laidOut()
     }
 }
 #endif

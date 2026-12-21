@@ -223,6 +223,7 @@ struct NotchView: View {
                                                    track: service.mascotTrack(overActivityStrip: strip),
                                                    ownStrip: true))
                 .transition(companionSwap)
+                .onAppear { restingSurfaceReported() }
         } else if let departingMusic = service.departingMusic ?? service.lingeringMusic {
             Group {
                 if floats { NotchCapsuleMusicStrip(service: service, snapshot: departingMusic) }
@@ -233,10 +234,21 @@ struct NotchView: View {
         } else if floats {
             NotchCapsuleRestingView(service: service, size: service.surfaceSize)
                 .transition(companionSwap)
+                .onAppear { restingSurfaceReported() }
         } else {
             compact
                 .transition(companionSwap)
+                .onAppear { restingSurfaceReported() }
         }
+    }
+
+    /// The view reached the surface the island rests on. A collapse's reveal
+    /// waits for this, so the page the island closed on is never what the mask
+    /// comes off over. A copy's window draws a page of its own display, so its
+    /// draw says nothing about the window that carried the page.
+    private func restingSurfaceReported() {
+        guard !presentsPage else { return }
+        service.restingSurfaceDidDraw()
     }
 
     /// The island floats as a capsule, whose strips run end to end.

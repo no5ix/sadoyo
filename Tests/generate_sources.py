@@ -1485,6 +1485,9 @@ def main():
     write("NotchMusicVisibility.swift", "import CoreGraphics\nimport Foundation\nextension NotchMusicVisibilityTests {\n"
           + "final class Service: State {\nfunc resignPanelKey() { panel?.resignKey() }\n"
           + "func forgetDetailHeight() {}\n"
+          # Collapse's departure reveal is the departure suite's to test; this
+          # contract measures the strip's visibility.
+          + "func beginDepartureReveal(on surface: Host) {}\n"
           + music_visibility + "}\n}\n")
     write("NotchScreenEdgeClicks.swift", "import AppKit\nextension NotchScreenEdgeClickTests {\nfinal class Service: State {\n"
           + "func open(on display: CGDirectDisplayID? = nil) { openings += 1; expanded = true; syncScreenEdgeClicks() }\n"
@@ -1498,6 +1501,23 @@ def main():
           + "}\nfinal class Preview: PreviewState {\n"
           + declaration("Sources/Vorssaint/Services/QuickTools/ScreenshotQuickPreviewController.swift",
                         "    private func dismissForClickElsewhere(").replace("    private ", "    ", 1)
+          + "}\n}\n")
+    write("NotchDepartureReveal.swift", "import AppKit\nimport Foundation\n"
+          + "extension NotchDepartureRevealTests {\nfinal class Service: State {\n"
+          + declaration(notch, "    private func beginDepartureReveal(")
+              .replace("    private ", "    ", 1).replace("NotchWindowHost", "Host")
+          + declaration(notch, "    func restingSurfaceDidDraw(")
+          + declaration(notch, "    private func revealDepartedSurface(").replace("    private ", "    ", 1)
+          + declaration(notch, "    private func endDepartureReveal()").replace("    private ", "    ", 1)
+          + "    var departureRevealHost: Host?\n    var departureRevealToken = UUID()\n    var departureRevealSettled = false\n"
+          + "    var departureRevealDrawn = false\n    var departureRevealWork: DispatchWorkItem?\n}\n}\n")
+    # The compact trigger's rule is a pure function, but its home is a 1,100-line
+    # AppKit service the test binary has no business compiling: the test binary
+    # takes the rule.
+    write("SelectionToolbarFeature.swift", "import Foundation\n\nextension SelectionToolbarFeatureTests {\n"
+          + "enum SelectionToolbarService {\n"
+          + declaration("Sources/Vorssaint/Services/SelectionToolbar/SelectionToolbarService.swift",
+                        "    static func wantsRunning(")
           + "}\n}\n")
     write("NotchScreenRefresh.swift", "import Foundation\n\nextension NotchScreenRefreshContract {\nfinal class Service: State {\n"
           + declaration(notch, "    private func schedulePreferenceSync()").replace("private func", "func", 1)
