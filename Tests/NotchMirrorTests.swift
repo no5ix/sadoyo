@@ -64,7 +64,7 @@ enum NotchMirrorContract {
             }
         }
     }
-    enum NotchContentTransition { case none, replace }
+    enum NotchContentTransition { case none, replace, reveal, depart }
     final class Panel {
         var isVisible = false
         var sharingType = NSWindow.SharingType.readOnly
@@ -148,6 +148,9 @@ enum NotchMirrorContract {
     class State {
         var showsOnAllDisplays = true, running = true, suspended = false
         var windowHost: Host? = Host()
+        /// The window a collapsing page's departure masks: the mirror suite says
+        /// which copy carries it, and the routed transition is its own.
+        var pageDepartureHost: Host?
         var mirrorHeldForArrival: CGDirectDisplayID?
         var displayID: CGDirectDisplayID? = 1
         var mirrors: [CGDirectDisplayID: Mirror] = [:]

@@ -18,6 +18,12 @@ struct NotchMirrorView: View {
 
     var body: some View {
         content
+            // A copy that carried a collapsing page masks its own hosting layer
+            // (NotchService.syncMirrors routes the departure here). The mask is
+            // released only once this window's resting surface has committed a
+            // layer update, so the page it drew is never faded back in inside
+            // the closing shape - on this display, as on the island's own.
+            .background { restingSurfaceRenderProbe }
             .frame(width: mirror.size.width, height: mirror.size.height, alignment: .top)
             .foregroundStyle(.white)
             // A closed copy is a picture and a door: its clicks are the window's
@@ -34,6 +40,20 @@ struct NotchMirrorView: View {
             .environment(\.notchPageDisplay, mirror.displayID)
             .tint(.white)
             .accessibilityHidden(!(mirror.expanded || mirror.peeking || mirror.notice != nil))
+    }
+
+    /// The resting-surface probe for this window's display. While the copy
+    /// draws the page it presents that page, so no report belongs to it; the
+    /// resting branch reports for the departure this window owns.
+    @ViewBuilder private var restingSurfaceRenderProbe: some View {
+        if !mirror.expanded, let generation = service.departureRevealGeneration {
+            NotchRestingSurfaceRenderProbe { [weak service] in
+                service?.restingSurfaceDidCommit(generation: generation, hostDisplayID: mirror.displayID)
+            }
+            .frame(width: 1, height: 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
     @ViewBuilder private var content: some View {

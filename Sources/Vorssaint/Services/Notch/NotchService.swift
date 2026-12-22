@@ -282,12 +282,13 @@ final class NotchService: ObservableObject {
     private var noticeFitsInPlace = false
     private var noticeWork: DispatchWorkItem?
     private var departureWork: DispatchWorkItem?
-    /// A collapse keeps the shared hosting layer masked, and the reveal is armed
-    /// by two facts rather than by a guess about when SwiftUI swaps the page out:
-    /// the shape's settle, and the view's own report that it drew the resting
-    /// surface. A page the island closed on - the capture list a dismissed
-    /// screenshot preview falls back to, or a page a section chose - is then
-    /// never faded back in inside the closing shape.
+    /// A collapse keeps the carrying window's shared hosting layer masked, and
+    /// the reveal is armed by two facts rather than by a guess about when
+    /// SwiftUI swaps the page out: the shape's settle, and that window's own
+    /// report that its resting surface committed a layer update. A page the
+    /// island closed on - the capture list a dismissed screenshot preview falls
+    /// back to, a page a section chose, or the copy's page on the display that
+    /// carried it - is then never faded back in inside the closing shape.
     ///
     /// The window that owned the page, and a deadline as bounded as a departing
     /// notice's, keep a departure that never gets its draw - the island hidden at
@@ -297,6 +298,14 @@ final class NotchService: ObservableObject {
     private var departureRevealSettled = false
     private var departureRevealDrawn = false
     private var departureRevealWork: DispatchWorkItem?
+    /// A closed capture preview remains installed until the carrying host has
+    /// committed its resting surface, so the page cannot fall back to the
+    /// Recent Captures list during the departure animation.
+    private var departingCaptureRemovalID: UUID?
+    /// The window a collapsing page's departure masks, named before the state
+    /// mutation so the presentations that mutation drives route the mask to
+    /// the carrying window - the island's own, or the copy that drew the page.
+    private var pageDepartureHost: NotchWindowHost?
     private var musicDepartureWork: DispatchWorkItem?
     private var presentedMusic: NotchCompactMusicSnapshot?
     private var trackWork: DispatchWorkItem?
@@ -2355,9 +2364,24 @@ final class NotchService: ObservableObject {
         if closesCommandBar { commandBarDidClose() }
     }
 
-    func collapse() {
+    func collapse(removingCaptureID: UUID? = nil) {
         guard captureControls == nil, !heldDrag else { return }
-        let closeCapture = detachCaptureIfClosingOnCollapse()
+        // A preview dismissed by its own controller is removed in the same
+        // SwiftUI transaction that closes its page. Clearing it beforehand
+        // briefly exposes the underlying Recent Captures page on click-away.
+        // A persistent preview closed by this collapse defers the same way:
+        // its close callback answers removeCapture with the page already
+        // closed, and the content goes with the departure's reveal. Clearing
+        // it first draws the Recent Captures fallback while the closing
+        // shape can still show it.
+        let closeCapture: (() -> Void)?
+        if removingCaptureID != nil {
+            closeCapture = nil
+        } else if captureClosesOnCollapse, let close = captureClose {
+            closeCapture = close
+        } else {
+            closeCapture = detachCaptureIfClosingOnCollapse()
+        }
         let closesCommandBar = showingCommandBar
         // The keyboard goes back the way it came: from the window that carried
         // the page, which is the island's own or a copy's, on its own display.
@@ -2376,7 +2400,16 @@ final class NotchService: ObservableObject {
         // the window that owned the page has finished its collapse.
         let collapseTransition: NotchContentTransition = noticeExpanded || peeking ? .dismiss
             : expanded ? .depart : .none
+        if collapseTransition == .depart {
+            // Name the carrying window before the mutation: the presentations
+            // the mutation drives read it to send the departure mask to the
+            // window that drew the page, and every other window keeps its strip.
+            pageDepartureHost = surface
+        }
         mutatePresentation(transitionContent: collapseTransition) {
+            if let removingCaptureID, captureID == removingCaptureID {
+                departingCaptureRemovalID = removingCaptureID
+            }
             if noticeExpanded { notice = nil; noticeExpanded = false }
             expanded = false
             // No display carries the page: every window of the island goes back
@@ -2402,13 +2435,28 @@ final class NotchService: ObservableObject {
         if closesCommandBar { commandBarDidClose() }
         removeEventMonitors()
         syncVisibleConsumers()
+        if closeCapture != nil {
+            // Detach the closing contract - not the content - before the callback
+            // runs, as a detach would: the close callback removes the capture,
+            // and a replaced surface cannot collapse the same capture twice.
+            captureClose = nil
+            captureClosesOnCollapse = false
+        }
         closeCapture?()
     }
 
-    /// The collapse masks the shared hosting layer, and arms its reveal when the
-    /// resting surface is provably on screen: when the shape has settled and the
-    /// view has drawn what the island rests on, whichever of those lands last.
+    /// The collapse masks the carrying window's hosting layer, and arms its
+    /// reveal when the resting surface is provably on screen: when the shape has
+    /// settled and that window has committed the resting surface it rests on,
+    /// whichever of those two lands last.
     private func beginDepartureReveal(on surface: NotchWindowHost) {
+        // A newer departure takes the reveal's single host. Hand any window
+        // masked by an older one back unmasked: its resting surface committed
+        // long ago, and a mask no reveal owns would strand it.
+        if let prior = departureRevealHost, prior !== surface {
+            endDepartureReveal()
+            prior.finishDeparture()
+        }
         let token = UUID()
         departureRevealToken = token
         departureRevealHost = surface
@@ -2421,7 +2469,10 @@ final class NotchService: ObservableObject {
             // A reopen or a newer presentation takes ownership of the
             // hosting layer. Never finish an obsolete departure over it.
             guard let surface, !self.expanded, surface.departsContent else {
+                // A reopen owns the hosting layer: hand it back unmasked, and
+                // let the opening's own transition present the new page.
                 self.endDepartureReveal()
+                surface?.finishDeparture()
                 return
             }
             self.departureRevealSettled = true
@@ -2432,6 +2483,7 @@ final class NotchService: ObservableObject {
                 guard let self, self.departureRevealToken == token, self.departureRevealSettled,
                       !self.departureRevealDrawn, let surface = self.departureRevealHost else { return }
                 self.endDepartureReveal()
+                self.clearDepartingCaptureIfNeeded()
                 surface.finishDeparture()
             }
             self.departureRevealWork = work
@@ -2439,13 +2491,25 @@ final class NotchService: ObservableObject {
         }
     }
 
-    /// The view drew the surface the island rests on. A collapse's reveal waits
-    /// for this report: the mask comes off over pixels the view has drawn, so the
-    /// page the island closed on cannot show, even for a frame, while the shape
-    /// is still closing. Only the island's own window answers: a copy's draw
-    /// tells nothing about the window that carried the page.
-    func restingSurfaceDidDraw() {
-        guard departureRevealHost != nil, !departureRevealDrawn else { return }
+    /// The replacement resting surface has reached AppKit's layer-update
+    /// callback. Accept only the generation and window that own this departure:
+    /// another display's copy, or a callback queued by an older render, cannot
+    /// release this host's departure mask.
+    var departureRevealGeneration: UUID? {
+        departureRevealHost == nil ? nil : departureRevealToken
+    }
+
+    func restingSurfaceDidCommit(generation: UUID, hostDisplayID: CGDirectDisplayID?) {
+        guard departureRevealToken == generation, !departureRevealDrawn,
+              let departureRevealHost else { return }
+
+        let isPrimaryHost = departureRevealHost === windowHost
+        let mirrorDisplayID = mirrors.first(where: { $0.value.host === departureRevealHost })?.key
+        let isExpectedHost = isPrimaryHost
+            ? hostDisplayID == nil
+            : mirrorDisplayID != nil && hostDisplayID == mirrorDisplayID
+        guard isExpectedHost else { return }
+
         departureRevealDrawn = true
         revealDepartedSurface()
     }
@@ -2454,7 +2518,15 @@ final class NotchService: ObservableObject {
         guard departureRevealSettled, departureRevealDrawn,
               let surface = departureRevealHost else { return }
         endDepartureReveal()
+        clearDepartingCaptureIfNeeded()
         surface.finishDeparture()
+    }
+
+    private func clearDepartingCaptureIfNeeded() {
+        guard let id = departingCaptureRemovalID else { return }
+        departingCaptureRemovalID = nil
+        guard captureID == id else { return }
+        clearCapture()
     }
 
     private func endDepartureReveal() {
@@ -2462,6 +2534,7 @@ final class NotchService: ObservableObject {
         departureRevealHost = nil
         departureRevealSettled = false
         departureRevealDrawn = false
+        pageDepartureHost = nil
     }
 
     /// The island's own door, and a copy's: the page is closed where it is open,
@@ -3709,10 +3782,19 @@ final class NotchService: ObservableObject {
 
     func removeCapture(id: UUID) {
         guard captureID == id else { return }
-        clearCapture()
         if expanded, selected == .captures, !showingSections, !showingCommandBar {
-            if pinned { refreshPresentation() }
-            else { collapse() }
+            if pinned {
+                clearCapture()
+                refreshPresentation()
+            } else {
+                // Keep the capture content installed until the page-closing
+                // state and capture removal are committed together. Otherwise
+                // SwiftUI can render RecentCapturesView between these updates
+                // while AppKit is dispatching the click-away event.
+                collapse(removingCaptureID: id)
+            }
+        } else {
+            clearCapture()
         }
     }
 
@@ -4171,8 +4253,14 @@ final class NotchService: ObservableObject {
         let showsPage = expanded && presentsExpansion(on: displayID)
         var presented = showsPage ? expandedGeometry : geometry
         presented.surfaceShift = surfaceShift
+        // A page collapse masks the window that carried the page. When that is
+        // a copy, the island's own window keeps its closed strip: arming the
+        // island's own layer for a page it does not draw masks the strip and
+        // strands the reveal on a window that has no departure of its own.
+        let pageDepartureOnCopy = contentTransition == .depart
+            && pageDepartureHost != nil && pageDepartureHost !== windowHost
         windowHost?.present(size: size, geometry: presented, animated: animated,
-                            transitionContent: contentTransition,
+                            transitionContent: pageDepartureOnCopy ? .none : contentTransition,
                             quickAccess: showsPage && captureControls == nil && !showingCommandBar && !access.buttons.isEmpty
                                 ? access : nil,
                             revealFromHidden: !hiddenInFullscreen && captureControls == nil
@@ -4889,9 +4977,17 @@ final class NotchService: ObservableObject {
             mirror.host.panel.acceptsKeyFocus = presents
             guard changed || revealing || grewUnderPointer else { continue }
             mirror.model.shown = true
+            // The copy that carries a collapsing page arms the departure mask
+            // for its own hosting layer: the page it drew must never be seen
+            // inside the closing shape. A copy that reopens its page while a
+            // departure masks it reveals with the page, ending the mask.
+            let departing = mirror.host === pageDepartureHost
+            let mirrorTransition: NotchContentTransition = departing && presents ? .reveal
+                : departing ? .depart
+                : !revealing && previous != activity ? .replace : .none
             // Shown at once where the island just left, so the two trade places.
             mirror.host.present(size: size, geometry: presents ? expandedGeometry : surface, animated: !revealing,
-                                transitionContent: !revealing && previous != activity ? .replace : .none)
+                                transitionContent: mirrorTransition)
             // The copy's door: its whole strip at rest, and the open page's header
             // where this display carries the dashboard, as the island's own is. A
             // peeking copy's door is its own surface, as the island's is while it

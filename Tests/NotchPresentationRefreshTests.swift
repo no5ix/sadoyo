@@ -295,6 +295,9 @@ enum NotchPresentationRefreshContract {
             rearmAsks.append((overIsland, surfaceChanged))
         }
         var windowHost: Host? = Host()
+        /// The window a collapsing page's departure masks; this fixture has one
+        /// window, so a page departure is never routed to a copy.
+        var pageDepartureHost: Host?
         var panel: Panel? { windowHost?.panel }
         /// The display the island stands on, and the one whose window draws the
         /// open page. This test has one window, so the page's window answers for
@@ -388,7 +391,7 @@ enum NotchPresentationRefreshContract {
         func toggle(on display: CGDirectDisplayID? = nil) { expanded.toggle() }
         var countdownOpenings = 0
         func openCountdownEvent(on display: CGDirectDisplayID? = nil) { countdownOpenings += 1; expanded = true }
-        func collapse() { expanded = false }
+        func collapse(removingCaptureID: UUID? = nil) { expanded = false }
         var edgeClicksEnabled = false
         func syncScreenEdgeClicks() { edgeClicksEnabled = true }
         func removeScreenEdgeClickMonitors() { edgeClicksEnabled = false }

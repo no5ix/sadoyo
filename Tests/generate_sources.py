@@ -1502,15 +1502,22 @@ def main():
           + declaration("Sources/Vorssaint/Services/QuickTools/ScreenshotQuickPreviewController.swift",
                         "    private func dismissForClickElsewhere(").replace("    private ", "    ", 1)
           + "}\n}\n")
-    write("NotchDepartureReveal.swift", "import AppKit\nimport Foundation\n"
+    write("NotchDepartureReveal.swift", "import AppKit\nimport CoreGraphics\nimport Foundation\n"
           + "extension NotchDepartureRevealTests {\nfinal class Service: State {\n"
           + declaration(notch, "    private func beginDepartureReveal(")
               .replace("    private ", "    ", 1).replace("NotchWindowHost", "Host")
-          + declaration(notch, "    func restingSurfaceDidDraw(")
+          + declaration(notch, "    var departureRevealGeneration:")
+          + declaration(notch, "    func restingSurfaceDidCommit(")
           + declaration(notch, "    private func revealDepartedSurface(").replace("    private ", "    ", 1)
+          + declaration(notch, "    private func clearDepartingCaptureIfNeeded(").replace("    private ", "    ", 1)
           + declaration(notch, "    private func endDepartureReveal()").replace("    private ", "    ", 1)
           + "    var departureRevealHost: Host?\n    var departureRevealToken = UUID()\n    var departureRevealSettled = false\n"
-          + "    var departureRevealDrawn = false\n    var departureRevealWork: DispatchWorkItem?\n}\n}\n")
+          + "    var departureRevealDrawn = false\n    var departureRevealWork: DispatchWorkItem?\n"
+          + "    var departingCaptureRemovalID: UUID?\n    var captureID: UUID?\n    var clearCaptureCalls = 0\n"
+          + "    func clearCapture() { clearCaptureCalls += 1; captureID = nil }\n"
+          + "    var windowHost: Host?\n    var mirrors: [CGDirectDisplayID: Mirror] = [:]\n"
+          + "    var pageDepartureHost: Host?\n"
+          + "    final class Mirror { let host: Host; init(host: Host) { self.host = host } }\n}\n}\n")
     # The compact trigger's rule is a pure function, but its home is a 1,100-line
     # AppKit service the test binary has no business compiling: the test binary
     # takes the rule.

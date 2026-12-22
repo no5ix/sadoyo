@@ -140,6 +140,9 @@ enum NotchMusicVisibilityTests {
         var captureControlsCancel: (() -> Void)?
         var captureClose: (() -> Void)?
         var captureClosesOnCollapse = false
+        var captureID: UUID?
+        var departingCaptureRemovalID: UUID?
+        var pageDepartureHost: Host?
         var notice: NotchNotice?
         var noticeExpanded = false
         var noticeWork: DispatchWorkItem?

@@ -46,6 +46,10 @@ struct NotchView: View {
                 guard arrives || leaves else { return }
                 transaction.animation = .easeInOut(duration: NotchMascotMotion.restCrossfade)
             }
+            // Observe the complete replacement surface, not just selected
+            // compact-strip branches. The departure mask may only be released
+            // after this host's new root content has reached a layer commit.
+            .background { restingSurfaceRenderProbe }
             .frame(width: surfaceSize.width, height: surfaceSize.height, alignment: .top)
             .foregroundStyle(.white)
             // The window server leaves SwiftUI content that ignores hit tests
@@ -223,7 +227,6 @@ struct NotchView: View {
                                                    track: service.mascotTrack(overActivityStrip: strip),
                                                    ownStrip: true))
                 .transition(companionSwap)
-                .onAppear { restingSurfaceReported() }
         } else if let departingMusic = service.departingMusic ?? service.lingeringMusic {
             Group {
                 if floats { NotchCapsuleMusicStrip(service: service, snapshot: departingMusic) }
@@ -234,21 +237,26 @@ struct NotchView: View {
         } else if floats {
             NotchCapsuleRestingView(service: service, size: service.surfaceSize)
                 .transition(companionSwap)
-                .onAppear { restingSurfaceReported() }
         } else {
             compact
                 .transition(companionSwap)
-                .onAppear { restingSurfaceReported() }
         }
     }
 
-    /// The view reached the surface the island rests on. A collapse's reveal
-    /// waits for this, so the page the island closed on is never what the mask
-    /// comes off over. A copy's window draws a page of its own display, so its
-    /// draw says nothing about the window that carried the page.
-    private func restingSurfaceReported() {
-        guard !presentsPage else { return }
-        service.restingSurfaceDidDraw()
+    /// A collapse's reveal waits for this, so the page the island closed on is
+    /// never what the mask comes off over. A copy's window draws a page of its
+    /// own display, so its report says nothing about the window that carried
+    /// the page: the service accepts a report only from the window and the
+    /// departure generation this probe was mounted for.
+    @ViewBuilder private var restingSurfaceRenderProbe: some View {
+        if !showsPage, let generation = service.departureRevealGeneration {
+            NotchRestingSurfaceRenderProbe { [weak service] in
+                service?.restingSurfaceDidCommit(generation: generation, hostDisplayID: hostDisplayID)
+            }
+            .frame(width: 1, height: 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
     /// The island floats as a capsule, whose strips run end to end.
@@ -843,6 +851,51 @@ struct NotchShape: Shape {
         path.closeSubpath()
         return path
     }
+}
+
+/// A SwiftUI lifecycle callback only says that a view entered the hierarchy.
+/// This AppKit-backed sentinel asks for a layer update and acknowledges the
+/// resting surface after AppKit has updated its layer, rather than onAppear.
+struct NotchRestingSurfaceRenderProbe: NSViewRepresentable {
+    let didRender: () -> Void
+
+    func makeNSView(context: Context) -> NotchRestingSurfaceRenderProbeView {
+        let view = NotchRestingSurfaceRenderProbeView(frame: .zero)
+        view.didRender = didRender
+        return view
+    }
+
+    func updateNSView(_ view: NotchRestingSurfaceRenderProbeView, context: Context) {
+        view.didRender = didRender
+        view.needsDisplay = true
+    }
+}
+
+final class NotchRestingSurfaceRenderProbeView: NSView {
+    var didRender: (() -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        super.updateLayer()
+        let didRender = didRender
+        // updateLayer runs before Core Animation commits the hosting tree.
+        // Releasing the departure mask from a plain main-queue hop can expose
+        // the previous SwiftUI page for one frame. A transaction completion
+        // acknowledges the committed layer tree instead.
+        CATransaction.setCompletionBlock {
+            DispatchQueue.main.async { didRender?() }
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 extension NotchModule: PanelOrderItem {
