@@ -1284,7 +1284,8 @@ enum ClipboardFeatureTests {
         """.utf8)
         if let legacy = try? JSONDecoder().decode([ClipboardHistoryEntry].self, from: legacyClipboardJSON) {
             suite.expect(legacy.count == 1 && legacy[0].kind == .text && legacy[0].text == "hello"
-                   && legacy[0].sourceBundleID == nil,
+                   && legacy[0].sourceBundleID == nil
+                   && legacy[0].isScreenshotCopy == nil && !legacy[0].suppressesCopyNotice,
                    "clipboard histories saved before images, files and source apps decode as text")
         } else {
             suite.expect(false, "clipboard legacy history decodes")
@@ -1312,10 +1313,21 @@ enum ClipboardFeatureTests {
            let decoded = try? JSONDecoder().decode([ClipboardHistoryEntry].self, from: encoded) {
             suite.expect(decoded.first?.kind == .image
                        && decoded.first?.imageFile == "a.png"
-                       && decoded.first?.imageWidth == 1470,
+                       && decoded.first?.imageWidth == 1470
+                       && decoded.first?.isScreenshotCopy == nil
+                       && !decoded.first!.suppressesCopyNotice,
                    "clipboard image entries round-trip through storage")
         } else {
             suite.expect(false, "clipboard image entry round-trips")
+        }
+        var markedImageEntry = imageEntry
+        markedImageEntry.isScreenshotCopy = true
+        if let encoded = try? JSONEncoder().encode([markedImageEntry]),
+           let decoded = try? JSONDecoder().decode([ClipboardHistoryEntry].self, from: encoded) {
+            suite.expect(decoded.first?.isScreenshotCopy == true && decoded.first?.suppressesCopyNotice == true,
+                   "a screenshot-marked entry keeps the mark that stands the notice down")
+        } else {
+            suite.expect(false, "screenshot-marked entry round-trips")
         }
         expectEqual(imageEntry.preview, "1470×956",
                     "clipboard image preview shows the dimensions")
@@ -1668,8 +1680,10 @@ enum ClipboardPreviewContract {
             struct Preferences {
                 var skipSensitive = Defaults.registeredDefaults[
                     DefaultsKey.clipboardHistoryFilterSensitiveText] as? Bool ?? true
+                var includeImagesFiles = false
                 func bool(forKey key: String) -> Bool {
-                    key == DefaultsKey.clipboardHistoryFilterSensitiveText && skipSensitive
+                    if key == DefaultsKey.clipboardHistoryIncludeImagesFiles { return includeImagesFiles }
+                    return key == DefaultsKey.clipboardHistoryFilterSensitiveText && skipSensitive
                 }
             }
             static var standard = Preferences()

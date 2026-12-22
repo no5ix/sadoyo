@@ -48,14 +48,25 @@ enum ClipboardCaptureRestoreTests {
         // the production metadata and text path with images/files disabled.
         static func copiedFilePaths(from board: AppKit.NSPasteboard) -> [String]? { nil }
         static func copiedPNGImage(from board: AppKit.NSPasteboard)
-            -> (data: Data, width: Int, height: Int)? { nil }
+            -> (data: Data, width: Int, height: Int)? {
+            // An image fixture for the screenshot-mark phase; the bytes stand
+            // in for PNG and their base64 (sha256Hex below) tells copies apart.
+            return board.data(forType: .png).map { ($0, 8, 8) }
+        }
         static func webURLString(from board: AppKit.NSPasteboard) -> String? { nil }
         static func sha256Hex(_ data: Data) -> String { data.base64EncodedString() }
         func promoteFiles(_ paths: [String], source: String?, keepsSource: Bool) {
             preconditionFailure("file capture is outside this text fixture")
         }
-        func promoteImage(_ image: (data: Data, width: Int, height: Int), source: String?, keepsSource: Bool) {
-            preconditionFailure("image capture is outside this text fixture")
+        final class Promotions {
+            static let shared = Promotions()
+            var screenshots: [Bool] = []
+        }
+        func promoteImage(_ image: (data: Data, width: Int, height: Int), source: String?,
+                          keepsSource: Bool, screenshot: Bool) {
+            // Records what the production reader decided: an image copy is
+            // handed over with the screenshot flow's mark, or without it.
+            Promotions.shared.screenshots.append(screenshot)
         }
     }
 
@@ -188,5 +199,26 @@ enum ClipboardCaptureRestoreTests {
         Fixture.Lane.shared.pending?()
         suite.expect(stopped.entries.map(\.text) == ["A"] && stopped.latestPasteboardEntry == nil,
                      "a delayed capture cannot restore or record content after history stops")
+
+        // The screenshot flow marks the item it writes: the history sees the
+        // mark and the island's notice stands down for that copy alone.
+        // The lane delivered the delayed-copy phase already; restore the
+        // inline delivery this phase's fresh services expect.
+        Fixture.Lane.shared.defersDelivery = false
+        Fixture.Lane.shared.pending = nil
+        Fixture.UserDefaults.standard.includeImagesFiles = true
+        defer { Fixture.UserDefaults.standard.includeImagesFiles = false }
+        Fixture.Promotions.shared.screenshots.removeAll()
+        func copyImage(_ png: String, to service: Service, marked: Bool) {
+            board.clearContents()
+            board.setData(Data(png.utf8), forType: .png)
+            if marked { board.setData(Data(), forType: AppKit.NSPasteboard.PasteboardType.screenshotCopy) }
+            service.captureIfChanged()
+        }
+        let imaged = start()
+        copyImage("screenshot", to: imaged, marked: true)
+        copyImage("browser image", to: imaged, marked: false)
+        suite.expect(Fixture.Promotions.shared.screenshots == [true, false],
+                     "only the screenshot-marked image copy is captured as the app's own copy: \(Fixture.Promotions.shared.screenshots)")
     }
 }

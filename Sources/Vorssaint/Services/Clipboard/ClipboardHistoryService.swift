@@ -694,7 +694,9 @@ final class ClipboardHistoryService: ObservableObject {
     private enum CapturedContent {
         case transient
         case files([String])
-        case image((data: Data, width: Int, height: Int))
+        /// An image, and whether the writer marked it as the screenshot flow's
+        /// own copy (the mark the island's notice stands down for).
+        case image((data: Data, width: Int, height: Int), screenshot: Bool)
         case text(String)
     }
 
@@ -793,7 +795,8 @@ final class ClipboardHistoryService: ObservableObject {
             switch content {
             case .transient: break
             case .files(let paths): self.promoteFiles(paths, source: source.bundleID, keepsSource: keepsSource)
-            case .image(let image): self.promoteImage(image, source: source.bundleID, keepsSource: keepsSource)
+            case .image(let image, let screenshot):
+                self.promoteImage(image, source: source.bundleID, keepsSource: keepsSource, screenshot: screenshot)
             case .text(let text): self.promote(text, source: source.bundleID, keepsSource: keepsSource)
             }
         }, didFinish: { [weak self] _ in
@@ -811,7 +814,7 @@ final class ClipboardHistoryService: ObservableObject {
             // Saved the way promote saves it, without the surrounding space.
             let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return entries.first(where: { $0.kind == .text && $0.text == text })
-        case .image(let image):
+        case .image(let image, _):
             let hash = Self.sha256Hex(image.data)
             return entries.first(where: { $0.kind == .image && $0.imageHash == hash })
         case .files(let paths):
@@ -830,6 +833,7 @@ final class ClipboardHistoryService: ObservableObject {
         // Content its app is about to take back, which is how a dictation
         // app types, is no copy either, and is left unread the same way.
         let types = (pasteboard.types ?? []).map(\.rawValue)
+        let screenshotCopy = pasteboard.types?.contains(.screenshotCopy) == true
         if ClipboardHistorySensitiveText.isConcealed(types) { return nil }
         if ClipboardHistorySensitiveText.isTransient(types) { return .transient }
         // Files first: a Finder copy also carries name strings, and a browser
@@ -840,11 +844,11 @@ final class ClipboardHistoryService: ObservableObject {
                 if ClipboardHistoryCapturePolicy.isCopiedScreenshot(
                     paths, in: ScreenshotSupport.copiedFilesDirectory()) {
                     guard let image = copiedPNGImage(from: pasteboard) else { return nil }
-                    return .image(image)
+                    return .image(image, screenshot: true)
                 }
                 return .files(paths)
             }
-            if let image = copiedPNGImage(from: pasteboard) { return .image(image) }
+            if let image = copiedPNGImage(from: pasteboard) { return .image(image, screenshot: screenshotCopy) }
         }
         guard let text = ClipboardHistoryPasteboardText.preferredText(
             webURLString: webURLString(from: pasteboard),
@@ -887,11 +891,11 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     private func promoteImage(_ image: (data: Data, width: Int, height: Int), source: String?,
-                              keepsSource: Bool) {
+                              keepsSource: Bool, screenshot: Bool = false) {
         let hash = Self.sha256Hex(image.data)
         if let existing = entries.first(where: { $0.kind == .image && $0.imageHash == hash }) {
             entries.removeAll { $0.id == existing.id }
-            insertPromoted(ClipboardHistoryEntry(id: existing.id,
+            var promoted = ClipboardHistoryEntry(id: existing.id,
                                                  text: "",
                                                  copiedAt: Date(),
                                                  pinnedAt: existing.pinnedAt,
@@ -899,16 +903,21 @@ final class ClipboardHistoryService: ObservableObject {
                                                  imageFile: existing.imageFile,
                                                  imageHash: hash,
                                                  imageWidth: existing.imageWidth,
-                                                 imageHeight: existing.imageHeight),
-                           source: keepsSource ? existing.sourceBundleID : source)
+                                                 imageHeight: existing.imageHeight)
+            // A screenshot copy marks the entry for good: re-copying the same
+            // image from history, by hand, stays the app's own copy.
+            if screenshot || existing.isScreenshotCopy == true { promoted.isScreenshotCopy = true }
+            insertPromoted(promoted, source: keepsSource ? existing.sourceBundleID : source)
         } else {
             guard let name = ClipboardImageStore.store(image.data) else { return }
-            insertPromoted(ClipboardHistoryEntry(text: "",
-                                                 kind: .image,
-                                                 imageFile: name,
-                                                 imageHash: hash,
-                                                 imageWidth: image.width,
-                                                 imageHeight: image.height), source: source)
+            var stored = ClipboardHistoryEntry(text: "",
+                                               kind: .image,
+                                               imageFile: name,
+                                               imageHash: hash,
+                                               imageWidth: image.width,
+                                               imageHeight: image.height)
+            if screenshot { stored.isScreenshotCopy = true }
+            insertPromoted(stored, source: source)
         }
         normalizeEntryOrder()
         trimToLimit()

@@ -6381,8 +6381,13 @@ final class NotchService: ObservableObject {
         }
         if NotchSupport.routes(.clipboard) {
             let history = ClipboardHistoryService.shared
-            history.capturedEntry.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            history.capturedEntry.receive(on: DispatchQueue.main).sink { [weak self] entry in
                 guard let self else { return }
+                // The screenshot flow marks its clipboard writes. The capture's
+                // HUD and preview already report the copy, and a "Copied"
+                // notice landing mid-collapse is noise the island must not
+                // chase; the entry is still recorded in history.
+                guard !entry.suppressesCopyNotice else { return }
                 let text = FeatureStrings.clipboard(L10n.shared.language)
                 self.show(NotchNotice(event: .clipboard, title: text.copied,
                                       detail: text.title, symbol: "doc.on.clipboard"))

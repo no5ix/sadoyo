@@ -1711,6 +1711,9 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
         if let tiff = payload.tiff {
             item.setData(tiff, forType: .tiff)
         }
+        // The history's mark: recorded like any copy, without the island's
+        // "Copied" notice riding the closing shape.
+        item.setData(Data(), forType: .screenshotCopy)
         guard pasteboard.writeObjects([item]) else { return false }
         pasteboard.declareVorssaintSource()
         return true
@@ -1744,6 +1747,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
         if let tiff = payload.tiff {
             item.setData(tiff, forType: .tiff)
         }
+        item.setData(Data(), forType: .screenshotCopy)
         guard pasteboard.writeObjects([item]) else { return false }
         pasteboard.declareVorssaintSource()
         return true

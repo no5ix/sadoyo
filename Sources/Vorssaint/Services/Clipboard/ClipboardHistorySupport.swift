@@ -167,6 +167,12 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     /// a history written before it existed still decodes, and an older
     /// version reading this file skips the key.
     var sourceBundleID: String?
+    /// Set when the copy was made by the screenshot flow. Optional, so a
+    /// history written before it existed still decodes.
+    var isScreenshotCopy: Bool?
+
+    /// The island's "Copied" notice stands down for a screenshot copy.
+    var suppressesCopyNotice: Bool { isScreenshotCopy == true }
 
     init(id: UUID = UUID(),
          text: String,
@@ -283,6 +289,7 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case id, text, copiedAt, pinnedAt, kind, filePaths, imageFile, imageHash, imageWidth, imageHeight
         case sourceBundleID
+        case isScreenshotCopy
     }
 
     init(from decoder: Decoder) throws {
@@ -299,6 +306,7 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         imageWidth = try container.decodeIfPresent(Int.self, forKey: .imageWidth)
         imageHeight = try container.decodeIfPresent(Int.self, forKey: .imageHeight)
         sourceBundleID = try container.decodeIfPresent(String.self, forKey: .sourceBundleID)
+        isScreenshotCopy = try container.decodeIfPresent(Bool.self, forKey: .isScreenshotCopy)
     }
 }
 
@@ -1055,6 +1063,11 @@ extension NSPasteboard.PasteboardType {
     /// Added by the system to a copy that arrived from another device over
     /// Universal Clipboard, which no app on this Mac made.
     static let remoteClipboard = NSPasteboard.PasteboardType("com.apple.is-remote-clipboard")
+    /// Written by the screenshot flow on the item it puts on the pasteboard.
+    /// The copy is recorded in history like any other, but the island shows no
+    /// "Copied" notice for it: the capture's own HUD and preview already
+    /// report the copy, and the notice only competes with the closing island.
+    static let screenshotCopy = NSPasteboard.PasteboardType("com.vorssaint.screenshot-copy")
 }
 
 extension NSPasteboard {
