@@ -1635,6 +1635,14 @@ private final class NotchCanvas: NSView {
 
     func transitionContent(_ kind: NotchContentTransition, shapeSnaps: Bool = false) {
         guard kind != .none else { return }
+        // A coordinated page departure owns the content visibility. A notice
+        // ending mid-collapse asks for its own ending fade, which ends with
+        // content at full opacity: lifting the departure's mask there fades
+        // the resting surface in inside the closing shape and leaves the
+        // departure's reveal - its only owner - with no departure to finish.
+        // The ending's state change is kept; its visual is the reveal's to
+        // deliver, as the neutral refreshes' rule in present() already assumes.
+        if kind == .dismiss, departsContent, !shapeSnaps { return }
         let currentOpacity = contentVisibility.presentation()?.opacity ?? contentVisibility.opacity
         let presentedArrival = self.presentedArrival
         contentVisibility.removeAnimation(forKey: "notch.opacity")

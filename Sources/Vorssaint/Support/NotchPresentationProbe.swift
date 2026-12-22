@@ -576,6 +576,18 @@ enum NotchPresentationProbe {
                 failures.append("the settle revealed content the island's owner had not asked to reveal: \(host.contentProbeOpacity)")
             }
         }
+        if !reduceMotion {
+            // A notice ending mid-collapse asks for its own ending fade. The
+            // page departure owns the content visibility: the fade must not
+            // lift the mask, and the reveal must still find a departure to end.
+            host.present(size: geometry.collapsed, geometry: geometry, animated: true,
+                         transitionContent: .dismiss)
+            advance(0.55)
+            if !host.departsContent { failures.append("a notice's ending lifted a page departure's mask") }
+            if host.contentProbeOpacity > 0.01 {
+                failures.append("a notice's ending revealed the resting surface mid-collapse: \(host.contentProbeOpacity)")
+            }
+        }
         // The owner's report that the resting surface is on screen reveals it.
         host.finishDeparture()
         advance(0.4)
