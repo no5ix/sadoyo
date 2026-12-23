@@ -588,6 +588,25 @@ enum NotchPresentationProbe {
                 failures.append("a notice's ending revealed the resting surface mid-collapse: \(host.contentProbeOpacity)")
             }
         }
+        if !reduceMotion {
+            // A refresh carrying its own reveal or replace lands mid-collapse
+            // the same way a notice's ending does: the blackout owns the
+            // content, and neither may fade anything back in.
+            host.present(size: geometry.collapsed, geometry: geometry, animated: true,
+                         transitionContent: .reveal)
+            advance(0.3)
+            if !host.departsContent { failures.append("a mid-collapse reveal lifted a page departure's blackout") }
+            if host.contentProbeOpacity > 0.01 {
+                failures.append("a mid-collapse reveal showed content inside the closing shape: \(host.contentProbeOpacity)")
+            }
+            host.present(size: geometry.collapsed, geometry: geometry, animated: true,
+                         transitionContent: .replace)
+            advance(0.3)
+            if !host.departsContent { failures.append("a mid-collapse replace lifted a page departure's blackout") }
+            if host.contentProbeOpacity > 0.01 {
+                failures.append("a mid-collapse replace showed content inside the closing shape: \(host.contentProbeOpacity)")
+            }
+        }
         // The owner's report that the resting surface is on screen reveals it.
         host.finishDeparture()
         advance(0.4)

@@ -150,6 +150,9 @@ enum NotchHoverTests {
         var noticeWork: DispatchWorkItem?
         var departingNotice: NotchNotice?
         var departureWork: DispatchWorkItem?
+        /// A page departure running on this window; a notice departure ending
+        /// under it must not lift the page departure's blackout.
+        var departureRevealHost: Host?
         var trackWork: DispatchWorkItem?
         var awaitsTrackNotice = false
         var presentedMusic: NotchCompactMusicSnapshot?

@@ -3746,7 +3746,7 @@ final class NotchService: ObservableObject {
         departureWork?.cancel(); departureWork = nil
         guard departingNotice != nil else { return }
         departingNotice = nil
-        windowHost?.finishDeparture()
+        if departureRevealHost == nil { windowHost?.finishDeparture() }
     }
 
     private var noticeCanPresent: Bool {
@@ -3843,7 +3843,9 @@ final class NotchService: ObservableObject {
         musicDepartureWork?.cancel(); musicDepartureWork = nil
         guard departingMusic != nil else { return }
         departingMusic = nil
-        if windowHost?.departsContent == true { windowHost?.finishDeparture() }
+        // A page departure's blackout belongs to its own reveal; a music
+        // departure ending under it must not lift it early.
+        if windowHost?.departsContent == true, departureRevealHost == nil { windowHost?.finishDeparture() }
     }
 
     private func compactMusicTransition(_ requested: NotchContentTransition, animated: Bool) -> NotchContentTransition {
