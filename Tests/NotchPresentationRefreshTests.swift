@@ -298,6 +298,9 @@ enum NotchPresentationRefreshContract {
         /// The window a collapsing page's departure masks; this fixture has one
         /// window, so a page departure is never routed to a copy.
         var pageDepartureHost: Host?
+        /// A collapse departure running on this window; the transition rule
+        /// defers its own reveals to the departure while it is set.
+        var departureRevealHost: Host?
         var panel: Panel? { windowHost?.panel }
         /// The display the island stands on, and the one whose window draws the
         /// open page. This test has one window, so the page's window answers for

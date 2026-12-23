@@ -177,5 +177,21 @@ enum NotchDepartureRevealTests {
         RunLoop.main.run(until: Date().addingTimeInterval(NotchMotion.departureHidden + 0.12))
         suite.expect(starvedHost.reveals == 1 && starved.clearCaptureCalls == 1,
                      "a departure whose commit never arrives is bounded by the departure's deadline")
+
+        // A refresh landing mid-collapse keeps its state change but not its
+        // own reveal: .reveal and .replace would remove the departure's
+        // mask and fade the page back in inside the closing shape.
+        suite.expect(Service.departureTransition(.reveal, departureRunning: true, expanded: false) == .none,
+                     "a mid-collapse reveal is deferred to the departure's reveal")
+        suite.expect(Service.departureTransition(.replace, departureRunning: true, expanded: false) == .none,
+                     "a mid-collapse replace is deferred to the departure's reveal")
+        suite.expect(Service.departureTransition(.depart, departureRunning: true, expanded: false) == .depart,
+                     "the departure's own transition still arms the mask")
+        suite.expect(Service.departureTransition(.dismiss, departureRunning: true, expanded: false) == .dismiss,
+                     "a notice's ending keeps its own transition for the canvas to refuse")
+        suite.expect(Service.departureTransition(.reveal, departureRunning: true, expanded: true) == .reveal,
+                     "a reopen answers for itself")
+        suite.expect(Service.departureTransition(.replace, departureRunning: false, expanded: false) == .replace,
+                     "with no departure running, a replace presents as asked")
     }
 }

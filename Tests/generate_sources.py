@@ -1504,6 +1504,7 @@ def main():
           + "}\n}\n")
     write("NotchDepartureReveal.swift", "import AppKit\nimport CoreGraphics\nimport Foundation\n"
           + "extension NotchDepartureRevealTests {\nfinal class Service: State {\n"
+          + declaration(notch, "    static func departureTransition(")
           + declaration(notch, "    private func beginDepartureReveal(")
               .replace("    private ", "    ", 1).replace("NotchWindowHost", "Host")
           + declaration(notch, "    var departureRevealGeneration:")
@@ -1630,6 +1631,7 @@ def main():
           + declaration(notch, "    var expandedGeometry:").replace("var expandedGeometry", "override var expandedGeometry", 1)
           + declaration(notch, "    private var playerToggleCount:")
           + declaration(notch, "    private func compactMusicTransition(").replace("private func", "func", 1)
+          + declaration(notch, "    static func departureTransition(")
           + declaration(notch, "    private func rememberPresentedMusic(").replace("private func", "func", 1)
           + declaration(notch, "    private func switchCompactSelection(").replace("private func", "func", 1)
           + declaration(notch, "    func refreshPresentation(")

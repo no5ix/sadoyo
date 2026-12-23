@@ -294,7 +294,7 @@ final class NotchService: ObservableObject {
     /// notice's, keep a departure that never gets its draw - the island hidden at
     /// rest, a fullscreen surface - from staying masked.
     private var departureRevealHost: NotchWindowHost?
-    private var departureRevealToken = UUID()
+    @Published private var departureRevealToken = UUID()
     private var departureRevealSettled = false
     private var departureRevealDrawn = false
     private var departureRevealWork: DispatchWorkItem?
@@ -2445,6 +2445,18 @@ final class NotchService: ObservableObject {
         closeCapture?()
     }
 
+    /// A refresh that lands while a collapse's departure still owns the
+    /// carrying window's content visibility keeps its state change but not
+    /// its own reveal: a `.reveal` or `.replace` would remove the
+    /// departure's mask animation and fade the page back in inside the
+    /// closing shape - the same lift a notice's `.dismiss` was stopped
+    /// from making. The visual arrives with the departure's reveal. A
+    /// reopen answers for itself, and the departure's settle hands the
+    /// mask back when the page is open again.
+    static func departureTransition(_ requested: NotchContentTransition, departureRunning: Bool, expanded: Bool) -> NotchContentTransition {
+        departureRunning && !expanded && (requested == .reveal || requested == .replace) ? .none : requested
+    }
+
     /// The collapse masks the carrying window's hosting layer, and arms its
     /// reveal when the resting surface is provably on screen: when the shape has
     /// settled and that window has committed the resting surface it rests on,
@@ -4226,7 +4238,7 @@ final class NotchService: ObservableObject {
         // What the surface was before this layout, so a change of bounds under a
         // pointer that has not moved is visible as a change.
         let previousSize = windowHost?.targetSize
-        let contentTransition = compactMusicTransition(transitionContent, animated: animated)
+        let contentTransition = Self.departureTransition(compactMusicTransition(transitionContent, animated: animated), departureRunning: departureRevealHost != nil, expanded: expanded)
         if captureControls == nil {
             // A simulated cutout yields to the menu bar when it reappears in full screen.
             panel?.level = hiddenInFullscreen && !geometry.isNotched && !NotchSupport.coversMenus()
