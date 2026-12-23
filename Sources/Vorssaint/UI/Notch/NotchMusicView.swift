@@ -709,6 +709,13 @@ struct NotchMusicTimeline: View {
                 label: FeatureStrings.notch(l10n.language).playbackPosition,
                 range: 0...playback.duration,
                 tint: tint,
+                // The same track the Memory & KV Cache Utilization bar
+                // draws: eight points tall, a 12% track, a full-strength
+                // fill. The control keeps its ten-point hit area, so
+                // dragging, keyboard and accessibility are unchanged.
+                trackThickness: NotchSplashLayout.utilizationBarHeight,
+                trackAlpha: 0.12,
+                fillAlpha: 1,
                 valueLabel: timestamp(position),
                 scrollable: false,
                 onEditingChanged: { editing in
@@ -722,7 +729,11 @@ struct NotchMusicTimeline: View {
                 .frame(height: 10)
                 .disabled(service.commandPending)
         } else {
-            NotchMeter(value: position / playback.duration, height: 6, tint: tint)
+            // Read-only, but drawn as the Utilization bar above: same
+            // height, track opacity, full-strength fill, narrowest fill.
+            NotchMeter(value: position / playback.duration,
+                       height: NotchSplashLayout.utilizationBarHeight, tint: tint,
+                       trackAlpha: 0.12, fillAlpha: 1, minimumFillWidth: 2)
         }
     }
 

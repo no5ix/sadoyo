@@ -18,6 +18,10 @@ struct NotchLevelSlider: NSViewRepresentable {
     var vertical = false
     /// A slimmer drawing can retain the native control's full hit area.
     var trackThickness: CGFloat?
+    /// The unfilled track's and the fill's opacity, so a caller can draw
+    /// the track in another bar's language without a second cell.
+    var trackAlpha: CGFloat = 0.14
+    var fillAlpha: CGFloat = 0.92
     /// A value worth a tick on the track, such as unity on a fader that boosts.
     var marker: Double?
     var valueLabel: String?
@@ -74,6 +78,8 @@ struct NotchLevelSlider: NSViewRepresentable {
         (slider.cell as? NotchLevelCell)?.fill = NSColor(tint)
         (slider.cell as? NotchLevelCell)?.marker = marker
         (slider.cell as? NotchLevelCell)?.trackThickness = trackThickness
+        (slider.cell as? NotchLevelCell)?.trackAlpha = trackAlpha
+        (slider.cell as? NotchLevelCell)?.fillAlpha = fillAlpha
         let bounded = value.isFinite ? min(upper, max(lower, value)) : lower
         if slider.doubleValue != bounded {
             let cell = slider.cell as? NotchLevelCell
@@ -199,6 +205,8 @@ private final class NotchLevelControl: NSSlider, SliderScrollTarget {
 
 private final class NotchLevelCell: NSSliderCell {
     var fill: NSColor = .white
+    var trackAlpha: CGFloat = 0.14
+    var fillAlpha: CGFloat = 0.92
     var marker: Double?
     var trackThickness: CGFloat?
     var trackingChanged: ((Bool) -> Void)?
@@ -244,11 +252,11 @@ private final class NotchLevelCell: NSSliderCell {
         let outline = NSBezierPath(roundedRect: track, xRadius: radius, yRadius: radius)
         NSGraphicsContext.saveGraphicsState()
         outline.addClip()
-        NSColor.white.withAlphaComponent(0.14).setFill()
+        NSColor.white.withAlphaComponent(trackAlpha).setFill()
         track.fill()
         let span = maxValue - minValue
         let fraction = span > 0 ? min(1, max(0, ((drawnValue ?? doubleValue) - minValue) / span)) : 0
-        fill.withAlphaComponent(isEnabled ? 0.92 : 0.3).setFill()
+        fill.withAlphaComponent(isEnabled ? fillAlpha : 0.3).setFill()
         if isFader {
             let height = track.height * fraction
             NSRect(x: track.minX, y: flipped ? track.maxY - height : track.minY, width: track.width, height: height).fill()

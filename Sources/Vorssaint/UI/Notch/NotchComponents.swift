@@ -60,15 +60,20 @@ struct NotchMeter: View {
     let value: Double
     var height: CGFloat = 5
     var tint: Color = .white
+    /// The unfilled track's and the fill's opacity, and the fill's narrowest
+    /// width, so a caller can draw the track in another bar's language.
+    var trackAlpha: CGFloat = 0.14
+    var fillAlpha: CGFloat = 0.9
+    var minimumFillWidth: CGFloat?
 
     var body: some View {
         let fraction = value.isFinite ? min(1, max(0, value)) : 0
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule(style: .continuous).fill(.white.opacity(0.14))
+                Capsule(style: .continuous).fill(.white.opacity(trackAlpha))
                 Capsule(style: .continuous)
-                    .fill(tint.opacity(0.9))
-                    .frame(width: max(fraction > 0 ? height : 0, proxy.size.width * fraction))
+                    .fill(tint.opacity(fillAlpha))
+                    .frame(width: max(fraction > 0 ? (minimumFillWidth ?? height) : 0, proxy.size.width * fraction))
             }
         }
         .frame(height: height)
