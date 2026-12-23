@@ -243,7 +243,7 @@ struct NotchMusicView: View {
         let strings = FeatureStrings.notchMusicExtras(l10n.language)
         let consent = shuffle.availability?.access == .consent
         return NotchMusicSideButton(symbol: "shuffle", title: strings.shuffle, hint: consent ? strings.allowPlayback : nil,
-                                    active: shuffle.enabled == true, tint: accent) { shuffle.toggle() }
+                                    active: shuffle.enabled == true) { shuffle.toggle() }
             .disabled(shuffle.requestingAccess || !shuffle.allowed)
     }
 
@@ -304,7 +304,7 @@ struct NotchMusicView: View {
                 extraButtons
                 sectionsButton
             }
-            NotchMusicTimeline(playback: playback, service: service, tint: accent, timesBeside: true)
+            NotchMusicTimeline(playback: playback, service: service, timesBeside: true)
                 .padding(.top, NotchLayout.musicHeadSpacing)
             transportRow {
                 if !preview && shuffle.isOffered { shuffleButton }
@@ -630,7 +630,8 @@ struct NotchMusicTransport: View {
 struct NotchMusicTimeline: View {
     let playback: NotchPlayback
     @ObservedObject var service: NotchMusicService
-    var tint: Color = .white
+    /// The progress bar always uses this blue, never the cover's colour.
+    private static let progressTint = Color(red: 22 / 255, green: 121 / 255, blue: 221 / 255) // #1679DD
     /// The island's player sets the times beside the bar, as a phone's
     /// island does, which leaves its short row room for the artist.
     var timesBeside = false
@@ -708,7 +709,7 @@ struct NotchMusicTimeline: View {
                 }),
                 label: FeatureStrings.notch(l10n.language).playbackPosition,
                 range: 0...playback.duration,
-                tint: tint,
+                tint: Self.progressTint,
                 valueLabel: timestamp(position),
                 scrollable: false,
                 onEditingChanged: { editing in
@@ -722,7 +723,7 @@ struct NotchMusicTimeline: View {
                 .frame(height: 10)
                 .disabled(service.commandPending)
         } else {
-            NotchMeter(value: position / playback.duration, height: 6, tint: tint)
+            NotchMeter(value: position / playback.duration, height: 6, tint: Self.progressTint)
         }
     }
 

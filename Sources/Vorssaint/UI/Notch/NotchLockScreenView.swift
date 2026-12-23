@@ -160,7 +160,6 @@ struct NotchLockScreenPlayer: View {
     /// own player shows it, until the player says so.
     @State private var requestedPlaying: Bool?
     private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
-    private var accent: Color { music.artworkTint?.color ?? .white }
 
     var body: some View {
         let shown = model.showsMusic(music.playback)
@@ -204,7 +203,7 @@ struct NotchLockScreenPlayer: View {
                     .lineLimit(1)
                     .padding(.top, 2)
             }
-            NotchMusicTimeline(playback: playback, service: music, tint: accent)
+            NotchMusicTimeline(playback: playback, service: music)
                 .padding(.top, 16)
             transport(playback)
         }
@@ -227,7 +226,7 @@ struct NotchLockScreenPlayer: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            NotchMusicTimeline(playback: playback, service: music, tint: accent)
+            NotchMusicTimeline(playback: playback, service: music)
                 .padding(.top, 12)
             transport(playback)
         }

@@ -240,8 +240,7 @@ struct NotchDashboardView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
                     })
-                    NotchMusicTimeline(playback: playback, service: music,
-                                       tint: music.artworkTint?.color ?? .white, timesBeside: true)
+                    NotchMusicTimeline(playback: playback, service: music, timesBeside: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(NotchModule.music.title(l10n.language))
@@ -294,7 +293,7 @@ struct NotchDashboardView: View {
                     // The bar is the player's own position, read-only: seeking
                     // belongs to the player the page follows.
                     if let reading, reading.duration > 0, reading.hasPosition {
-                        NotchMusicTimeline(playback: reading, service: music, tint: .white,
+                        NotchMusicTimeline(playback: reading, service: music,
                                            timesBeside: true, interactive: false)
                     }
                 }
