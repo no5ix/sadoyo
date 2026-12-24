@@ -1,0 +1,7 @@
+Defi (github.com/qeude/Defi) is vendored verbatim under ThirdParty/Defi,
+including its Sources, config.example.toml and Support/Defi-Info.plist.
+Defi is MIT-licensed; see Defi-MIT-LICENSE in this directory. Sadoyo builds
+it as static modules plus a helper app (Contents/Helpers/DefiDaemon.app)
+with the bundle identifier rewritten to the Sadoyo app's identifier plus
+".defi". The TOMLDecoder dependency (dduan/TOMLDecoder 0.4.5) is vendored
+under ThirdParty/Defi/TOMLDecoder with its own MIT license.

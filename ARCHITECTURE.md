@@ -46,6 +46,7 @@ The principal source folders are:
 | `Sources/Vorssaint/Support` | Diagnostics and supporting infrastructure; inspect the concrete subtree before assigning ownership |
 | `Sources/HIDEventSystem`, `Sources/VMStatisticsCompat` | System-library compatibility/module boundaries used by the Swift target |
 | `ThirdParty/VV` | Vendored Sill macOS host (screen capture, encode, network doors, input injection, virtual display), compiled as separate `-package-name` modules for the VV feature; owned in-app by `Services/VV/VVService` |
+| `ThirdParty/Defi` | Vendored Defi scrolling tiling window manager plus its TOMLDecoder dependency, compiled as separate `-package-name` modules; the macOS 14-compatible subset (DefiModel/DefiCore/DefiConfig) is linked into the app for settings, and the full set builds a signed `DefiDaemon.app` helper under `Contents/Helpers`; owned in-app by `Services/Defi/DefiService` (see `docs/decisions/0036-defi-vendored-window-manager.md`) |
 
 Feature-specific code may span Core, Services, UI, App, and Tests. A directory name alone does not establish ownership. Trace call sites and lifecycle wiring before changing a subsystem.
 

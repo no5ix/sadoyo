@@ -600,6 +600,7 @@ struct SettingsView: View {
         case .vv: VVSettings()
         case .openClip: OpenClipSettings()
         case .tailRemote: TailRemoteSettings()
+        case .defi: DefiSettings()
         case .urlCleaner: URLCleanerSettings()
         case .cleaner: CleanerSettings()
         case .homebrew: HomebrewSettings()

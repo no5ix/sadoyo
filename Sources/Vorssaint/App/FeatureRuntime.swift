@@ -418,6 +418,9 @@ final class FeatureRuntime: ObservableObject {
         // TailRemoteService is a main-actor service driving the vendored host’s
         // main-actor runtime; same isolation rule as OpenClip above.
         .tailRemote: { MainActor.assumeIsolated { TailRemoteService.shared.syncWithPreferences() } },
+        // DefiService is a main-actor service managing the Defi helper app;
+        // same isolation rule as VV above.
+        .defi: { MainActor.assumeIsolated { DefiService.shared.syncWithPreferences() } },
         .monitorCPU: { FeatureRuntime.syncMonitor() },
         .monitorGPU: { FeatureRuntime.syncMonitor() },
         .monitorMemory: { FeatureRuntime.syncMonitor() },

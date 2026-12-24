@@ -402,6 +402,10 @@ enum SettingsDirectory {
                                       title: FeatureStrings.tailRemote(language).title,
                                       icon: AppFeature.tailRemote.symbolName,
                                       keywords: ["tailremote", "tailscale", "remote desktop", "remote viewer", "browser viewer", "web viewer", "share screen", "tailnet", "peer"]),
+                SettingsDirectoryItem(page: .defi,
+                                      title: FeatureStrings.defi(language).title,
+                                      icon: AppFeature.defi.symbolName,
+                                      keywords: ["defi", "window manager", "tiling", "columns", "scrolling", "workspace", "niri", "yabai", "aerospace", "layout", "windows"]),
             ]),
             (categories.utilities, [
                 SettingsDirectoryItem(page: .talkify,

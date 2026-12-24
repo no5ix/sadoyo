@@ -341,6 +341,11 @@ enum DefaultsKey {
     // the host keeps its own knobs in TailRemote’s settings store
     // (~/Library/Application Support/TailRemote/settings.json).
     static let tailRemoteEnabled = "tailRemoteEnabled"
+    // Defi: Sadoyo's vendored Defi scrolling tiling window manager
+    // (ThirdParty/Defi). defiEnabled is the feature's primary switch; it
+    // starts/stops the Defi helper app, whose own knobs live in
+    // ~/.config/defi/config.toml.
+    static let defiEnabled = "defiEnabled"
     static let vvRemoteAccess = "vvRemoteAccess"
     static let vvRequirePairing = "vvRequirePairing"
     static let vvInternetAccess = "vvInternetAccess"
@@ -1748,6 +1753,9 @@ enum Defaults {
         // TailRemote: the feature ships off (installedByDefault false) and its
         // switch boots the vendored Tailscale remote-desktop host.
         DefaultsKey.tailRemoteEnabled: false,
+        // Defi: the feature ships off (installedByDefault false) and its
+        // switch starts the vendored Defi helper app.
+        DefaultsKey.defiEnabled: false,
         DefaultsKey.vvRemoteAccess: false,
         DefaultsKey.vvRequirePairing: true,
         DefaultsKey.vvInternetAccess: false,

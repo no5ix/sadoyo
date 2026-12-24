@@ -13,6 +13,9 @@
 # by File Provider gain xattrs (com.apple.provenance etc.) that invalidate codesign.
 set -euo pipefail
 cd "$(dirname "$0")"
+# Keep the compiler's module cache inside the (ignored) build directory:
+# some sandboxes deny writes to the default ~/Library/Developer cache.
+export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$PWD/build/module-cache}"
 
 # The icon catalog and the bundle are staged in temp dirs; sweep both however
 # the script ends.
@@ -66,6 +69,11 @@ FAN_HELPER_ID="$APP_BUNDLE_ID.fan-control"
 # Sources/NowPlayingAdapter. Staged under Contents/Frameworks, signed on its own.
 NOW_PLAYING_ADAPTER_ID="$APP_BUNDLE_ID.now-playing"
 NOW_PLAYING_ADAPTER="libVorssaintNowPlaying.dylib"
+# The vendored Defi window manager (ThirdParty/Defi) runs as its own helper
+# app bundle under Contents/Helpers, so its Accessibility/Input Monitoring
+# grants belong to the helper, not the main app. See docs/decisions/0036-defi-vendored-window-manager.md.
+DEFI_HELPER_ID="$APP_BUNDLE_ID.defi"
+DEFI_HELPER_APP="DefiDaemon.app"
 TARGET="arm64-apple-macosx14.0"
 ENTITLEMENTS="Resources/Vorssaint.entitlements"
 LEGACY_IDENTITY="Vorssaint Utils Signing"
@@ -265,9 +273,101 @@ OC_MACROS_PLUGIN="$(xcrun --sdk macosx --show-sdk-platform-path)/Developer/usr/l
 if [[ -f "$OC_MACROS_PLUGIN" ]]; then
     OC_PLUGIN_FLAGS=(-load-plugin-library "$OC_MACROS_PLUGIN")
 fi
+# DefiUI's settings form uses SwiftUI's @Entry macro, whose plugin only
+# ships with the Xcode toolchain (Command Line Tools has no SwiftUIMacros
+# plugin), so the helper build loads it explicitly when present.
+DEFI_UI_PLUGIN_FLAGS=()
+DEFI_HELPER_PLUGIN_DIR="$(xcrun --sdk macosx --show-sdk-platform-path 2>/dev/null)/Developer/usr/lib/swift/host/plugins"
+for defi_plugin in libObservationMacros.dylib libSwiftUIMacros.dylib; do
+    if [[ -f "$DEFI_HELPER_PLUGIN_DIR/$defi_plugin" ]]; then
+        DEFI_UI_PLUGIN_FLAGS+=(-load-plugin-library "$DEFI_HELPER_PLUGIN_DIR/$defi_plugin")
+    fi
+done
+
 OC_LIB_FLAGS=(-I "$OC_OUT" -L "$OC_OUT" \
     -lOpenClip -lCore -lOpenSelection -lKeyboardShortcuts \
     -lSDWebImage -lSDWebImageSVGCoder -lSDWebImageSwiftUI)
+
+DEFI_OUT="build/defi"
+DEFI_LIB_FLAGS=(-package-name sadoyo-defi -I "$DEFI_OUT" -L "$DEFI_OUT" \
+    -lTOMLDecoder -lDefiModel -lDefiCore -lDefiConfig)
+
+# The Defi feature vendors qeude/Defi (ThirdParty/Defi) as static modules.
+# The main app links only the macOS 14-compatible subset (TOMLDecoder,
+# DefiModel, DefiCore, DefiConfig) so its Settings page can parse and edit
+# the live config.toml; the window manager itself runs in the helper app
+# built by build_defi_helper(), which targets macOS 15.4 because Defi's
+# DefiMacOS/DefiIPC modules use Synchronization (Atomic/Mutex).
+build_defi_modules() {
+    mkdir -p "$DEFI_OUT"
+    swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -module-name TOMLDecoder -package-name sadoyo-defi \
+        -emit-library -static -emit-module -emit-module-path "$DEFI_OUT/TOMLDecoder.swiftmodule" \
+        -o "$DEFI_OUT/libTOMLDecoder.a" \
+        $(find ThirdParty/Defi/TOMLDecoder/Sources/TOMLDecoder -name '*.swift')
+    swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -module-name DefiModel -package-name sadoyo-defi \
+        -emit-library -static -emit-module -emit-module-path "$DEFI_OUT/DefiModel.swiftmodule" \
+        -o "$DEFI_OUT/libDefiModel.a" \
+        ThirdParty/Defi/Sources/DefiModel/*.swift
+    swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -module-name DefiCore -package-name sadoyo-defi -I "$DEFI_OUT" -L "$DEFI_OUT" -lDefiModel \
+        -emit-library -static -emit-module -emit-module-path "$DEFI_OUT/DefiCore.swiftmodule" \
+        -o "$DEFI_OUT/libDefiCore.a" \
+        ThirdParty/Defi/Sources/DefiCore/*.swift
+    swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
+        -module-name DefiConfig -package-name sadoyo-defi -I "$DEFI_OUT" -L "$DEFI_OUT" -lTOMLDecoder -lDefiModel \
+        -emit-library -static -emit-module -emit-module-path "$DEFI_OUT/DefiConfig.swiftmodule" \
+        -o "$DEFI_OUT/libDefiConfig.a" \
+        ThirdParty/Defi/Sources/DefiConfig/*.swift
+}
+
+# Builds the Defi helper app (daemon + CLI) at macOS 15.4 and stages it as
+# build/$DEFI_HELPER_APP plus build/defi. The helper is a real app bundle
+# (LSUIElement) so the daemon's menu bar, Settings scene and TCC prompts
+# behave exactly as upstream; Sadoyo only starts/stops it.
+build_defi_helper() {
+    local out="build/defi-helper"
+    local target15="arm64-apple-macosx15.4"
+    # DefiUI uses SwiftUI @Entry, a macro that only exists in the Xcode
+    # SDK (27.x); the pinned SDK 26 used for the main app cannot expand it.
+    # The whole helper set therefore builds against the Xcode SDK.
+    local helper_sdk="$(xcrun --sdk macosx --show-sdk-path 2>/dev/null || echo "$SDK")"
+    mkdir -p "$out"
+    defi_lib() {
+        swiftc -O -target "$target15" -sdk "$helper_sdk" "${DEFI_UI_PLUGIN_FLAGS[@]}" \
+            -module-name "$1" -package-name sadoyo-defi -I "$out" -L "$out" "${@:2}" \
+            -emit-library -static -emit-module -emit-module-path "$out/$1.swiftmodule" \
+            -o "$out/lib$1.a"
+    }
+    defi_lib TOMLDecoder $(find ThirdParty/Defi/TOMLDecoder/Sources/TOMLDecoder -name '*.swift')
+    defi_lib DefiModel ThirdParty/Defi/Sources/DefiModel/*.swift
+    defi_lib DefiCore -lDefiModel ThirdParty/Defi/Sources/DefiCore/*.swift
+    defi_lib DefiConfig -lTOMLDecoder -lDefiModel ThirdParty/Defi/Sources/DefiConfig/*.swift
+    defi_lib DefiRuntime -lDefiModel -lDefiCore -lDefiConfig ThirdParty/Defi/Sources/DefiRuntime/*.swift
+    defi_lib DefiIPC -lDefiModel -lDefiCore ThirdParty/Defi/Sources/DefiIPC/*.swift
+    defi_lib DefiMacOS -lDefiModel -lDefiCore -lDefiConfig ThirdParty/Defi/Sources/DefiMacOS/*/*.swift
+    swiftc -O -target "$target15" -sdk "$helper_sdk" "${DEFI_UI_PLUGIN_FLAGS[@]}" \
+        -module-name DefiUI -package-name sadoyo-defi -I "$out" -L "$out" -lDefiModel -lDefiCore -lDefiConfig -lDefiRuntime -lDefiMacOS \
+        -emit-library -static -emit-module -emit-module-path "$out/DefiUI.swiftmodule" \
+        -o "$out/libDefiUI.a" ThirdParty/Defi/Sources/DefiUI/*/*.swift
+    swiftc -swift-version 5 -O -target "$target15" -sdk "$helper_sdk" \
+        -module-name DefiDaemon -package-name sadoyo-defi -I "$out" -L "$out" \
+        -lTOMLDecoder -lDefiModel -lDefiCore -lDefiConfig -lDefiRuntime -lDefiIPC -lDefiMacOS -lDefiUI \
+        ThirdParty/Defi/Sources/DefiDaemon/*.swift -o build/defi-daemon
+    swiftc -O -target "$target15" -sdk "$helper_sdk" \
+        -package-name sadoyo-defi -I "$out" -L "$out" \
+        -lTOMLDecoder -lDefiModel -lDefiCore -lDefiConfig -lDefiIPC \
+        ThirdParty/Defi/Sources/DefiCLI/*.swift -o build/defi
+    rm -rf "build/$DEFI_HELPER_APP"
+    mkdir -p "build/$DEFI_HELPER_APP/Contents/MacOS"
+    cp build/defi-daemon "build/$DEFI_HELPER_APP/Contents/MacOS/defi-daemon"
+    cp ThirdParty/Defi/Support/Defi-Info.plist "build/$DEFI_HELPER_APP/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $DEFI_HELPER_ID" "build/$DEFI_HELPER_APP/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleName Defi" "build/$DEFI_HELPER_APP/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Defi" "build/$DEFI_HELPER_APP/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable defi-daemon" "build/$DEFI_HELPER_APP/Contents/Info.plist"
+}
 
 build_openclip_modules() {
     mkdir -p "$OC_OUT"
@@ -424,6 +524,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/VimKeyboardStrings.swift
         Sources/Vorssaint/Services/Trackpad/TrackpadGestureSupport.swift
         Sources/Vorssaint/Core/TrackpadGestureStrings.swift
+        Sources/Vorssaint/Services/Defi/DefiConfigEditor.swift
         Sources/Vorssaint/Services/WindowLayout/AppAutoMaximizeSupport.swift
         Sources/Vorssaint/Core/AppAutoMaximizeStrings.swift
         Sources/Vorssaint/Services/Media/MediaSupport.swift
@@ -839,11 +940,12 @@ if (( TEST )); then
     build_vv_modules
     build_openclip_modules
     build_tailremote_modules
+    build_defi_modules
     echo "▸ Building & running tests against $(basename "$SDK")…"
     swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
         -module-name VorssaintTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
+        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${DEFI_LIB_FLAGS[@]}" "${TEST_SOURCES[@]}" -o build/metrics-tests
     test_status=0
     ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
     if (( ${#TEST_ARGS} == 0 )); then
@@ -873,6 +975,9 @@ build_vv_modules
 build_openclip_modules
 # TailRemote’s C + Swift modules follow the same ordering rule.
 build_tailremote_modules
+# Defi's app-side modules and helper app follow the same ordering rule.
+build_defi_modules
+build_defi_helper
 APP_OBJECT_DIR="build/objects/$EXECUTABLE"
 mkdir -p build "$APP_OBJECT_DIR"
 APP_OUTPUT_FILE_MAP="$APP_OBJECT_DIR/output-file-map.json"
@@ -884,7 +989,7 @@ write_swift_output_file_map "$APP_OUTPUT_FILE_MAP" "$APP_OBJECT_DIR" "${APP_SOUR
 swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
     -output-file-map "$APP_OUTPUT_FILE_MAP" \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
-    "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" \
+    "${VV_LIB_FLAGS[@]}" "${OC_LIB_FLAGS[@]}" "${OC_PLUGIN_FLAGS[@]}" "${TR_LIB_FLAGS[@]}" "${DEFI_LIB_FLAGS[@]}" \
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
 
@@ -963,6 +1068,10 @@ cp "build/$EXECUTABLE" "$STAGE/Contents/MacOS/$EXECUTABLE"
 cp "build/$FAN_HELPER_ID" "$STAGE/Contents/Library/LaunchServices/$FAN_HELPER_ID"
 mkdir -p "$STAGE/Contents/Frameworks"
 cp "build/$NOW_PLAYING_ADAPTER" "$STAGE/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
+mkdir -p "$STAGE/Contents/Helpers"
+cp -R "build/$DEFI_HELPER_APP" "$STAGE/Contents/Helpers/$DEFI_HELPER_APP"
+cp build/defi "$STAGE/Contents/Helpers/defi"
+cp ThirdParty/Defi/config.example.toml "$STAGE/Contents/Resources/defi-config.example.toml"
 cp Resources/now-playing.pl "$STAGE/Contents/Resources/now-playing.pl"
 cp Resources/agent-prices.json "$STAGE/Contents/Resources/agent-prices.json"
 cp Resources/com.sadoyo.app.fan-control.plist \
@@ -1101,6 +1210,8 @@ sign_bundle() {
     local executable="$bundle/Contents/MacOS/$EXECUTABLE"
     local helper="$bundle/Contents/Library/LaunchServices/$FAN_HELPER_ID"
     local adapter="$bundle/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
+    local defi_app="$bundle/Contents/Helpers/$DEFI_HELPER_APP"
+    local defi_cli="$bundle/Contents/Helpers/defi"
 
     if [[ -n "$DEVID" ]]; then
         echo "  signing with Developer ID (hardened runtime): $DEVID"
@@ -1111,6 +1222,8 @@ sign_bundle() {
     fi
     [[ -f "$helper" ]] && codesign_fan_helper "$helper"
     [[ -f "$adapter" ]] && codesign_now_playing_adapter "$adapter"
+    [[ -d "$defi_app" ]] && codesign_app "$defi_app"
+    [[ -f "$defi_cli" ]] && codesign_app "$defi_cli"
     codesign_app "$bundle"
 
     # If local filesystem metadata invalidates the first signature, sign once
@@ -1120,11 +1233,14 @@ sign_bundle() {
         xattr -c -r "$bundle" 2>/dev/null || true
         [[ -f "$helper" ]] && codesign_fan_helper "$helper"
         [[ -f "$adapter" ]] && codesign_now_playing_adapter "$adapter"
+        [[ -d "$defi_app" ]] && codesign_app "$defi_app"
+        [[ -f "$defi_cli" ]] && codesign_app "$defi_cli"
         codesign_app "$bundle"
     fi
     [[ -f "$executable" ]] && codesign --verify --strict "$executable"
     [[ -f "$helper" ]] && codesign --verify --strict "$helper"
     [[ -f "$adapter" ]] && codesign --verify --strict "$adapter"
+    [[ -d "$defi_app" ]] && codesign --verify --strict "$defi_app"
     codesign --verify --deep --strict "$bundle"
 }
 

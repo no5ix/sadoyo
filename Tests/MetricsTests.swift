@@ -148,6 +148,7 @@ struct MetricsTests {
             ("switcher-model", { SwitcherModelFeatureTests.run(suite) }),
             ("agents", { NotchAgentTests.run(suite) }),
             ("features", {
+                DefiConfigEditorTests.run(suite)
                 FeatureCatalogTests.run(suite)
                 SysdataClearTests.run(suite)
                 MenuPanelSectionGateContract.run(suite)
