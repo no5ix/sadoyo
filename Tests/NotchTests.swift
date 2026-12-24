@@ -1740,7 +1740,25 @@ enum NotchTests {
                "stopping the island releases its shortcut")
     }
 
+    private static func displaySelectionContracts(_ suite: TestSuite) {
+        // In all-display mode, the physical built-in display owns the primary
+        // island regardless of where the pointer was when the app launched.
+        suite.expect(NotchSupport.screenIndex(preference: .all, builtIn: [true, false, false],
+                                              notched: [true, false, false], main: 1, pointer: 1) == 0,
+                     "all-display mode keeps the built-in display primary when launched from an external display")
+        suite.expect(NotchSupport.screenIndex(preference: .all, builtIn: [false, true, false],
+                                              notched: [false, true, false], main: 0, pointer: 2) == 1,
+                     "all-display mode selects the built-in display even when it is not first in screen order")
+        suite.expect(NotchSupport.screenIndex(preference: .all, builtIn: [false, false],
+                                              notched: [false, false], main: 1, pointer: 0) == 1,
+                     "all-display mode falls back to the main display when no built-in display is available")
+        suite.expect(NotchSupport.screenIndex(preference: .pointer, builtIn: [true, false],
+                                              notched: [true, false], main: 0, pointer: 1) == 1,
+                     "pointer mode continues to select the display under the pointer")
+    }
+
     static func run(_ suite: TestSuite) {
+        displaySelectionContracts(suite)
         shortcutContracts(suite)
         let previewStrip: CGFloat = 37
         suite.expect(NotchTranslucentTint.opacity(atDepth: previewStrip, stripHeight: previewStrip,
