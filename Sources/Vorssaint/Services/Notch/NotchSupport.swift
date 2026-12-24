@@ -2655,8 +2655,8 @@ enum NotchSupport {
     /// A laptop with its lid closed has no built-in screen to show on, so the
     /// built-in choice hides the island there. A Mac without a built-in panel
     /// never has one, so that choice keeps the main display. The pointer
-    /// choice takes the display it last followed the pointer to, if any, and
-    /// so does the choice of every display for the island that responds.
+    /// choice follows the pointer; all-display mode keeps the built-in display
+    /// as its primary host while each other display gets its own mirror.
     static func screenIndex(preference: NotchDisplay, builtIn: [Bool], notched: [Bool], main: Int,
                             pointer: Int? = nil, hasLid: Bool = true) -> Int? {
         guard !builtIn.isEmpty, builtIn.count == notched.count else { return nil }
