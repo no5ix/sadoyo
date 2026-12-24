@@ -2667,7 +2667,11 @@ enum NotchSupport {
         case .automatic:
             return builtIn.indices.first { builtIn[$0] && notched[$0] }
                 ?? notched.firstIndex(of: true) ?? fallback
-        case .pointer, .all: return pointer.flatMap { builtIn.indices.contains($0) ? $0 : nil } ?? fallback
+        case .pointer: return pointer.flatMap { builtIn.indices.contains($0) ? $0 : nil } ?? fallback
+        // With an island on every display, keep the physical Mac display as
+        // the island's primary host. The copies still answer their own pointers;
+        // the pointer must not decide which window owns the primary surface.
+        case .all: return builtIn.firstIndex(of: true) ?? fallback
         }
     }
 
