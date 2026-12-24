@@ -5617,7 +5617,7 @@ final class NotchService: ObservableObject {
         }
         let preference = displayPreference
         var pointer: Int?
-        if preference == .pointer || preference == .all {
+        if preference == .pointer {
             // The island stays on its display until it can follow the pointer.
             let mouse = NSEvent.mouseLocation
             pointer = screens.firstIndex { $0.notchDisplayID == displayID }
