@@ -457,6 +457,8 @@ enum NotchDestinationContract {
         gallery.open(.system)
         gallery.open(.system, metric: .cpu)
         gallery.toggleSections()
+        suite.expect(gallery.highlightedSection == gallery.modules.first,
+                     "opening Explore starts on its first tile, not the page behind it")
         gallery.toggleSections()
         gallery.stepBack()
         suite.expect(gallery.expanded && gallery.selected == .system && gallery.selectedMetric == nil,
@@ -665,8 +667,8 @@ enum NotchDestinationContract {
                    && service.showingSections == (destination == .explore),
                    "reopening shows the selected app panel or Explore destination")
             if destination == .explore {
-                suite.expect(service.highlightedSection == .files && service.sectionQuery.isEmpty,
-                       "reopening Explore highlights its current page for keyboard navigation")
+                suite.expect(service.highlightedSection == service.modules.first && service.sectionQuery.isEmpty,
+                       "reopening Explore starts on its first tile, not the last opened page")
             }
             suite.expect(MenuPanelFocus.shared.normalRequests - focusRequests == (destination == .appPanel ? 1 : 0),
                    "only opening the app panel resets its panel focus")

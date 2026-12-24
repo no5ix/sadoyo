@@ -102,7 +102,6 @@ struct NotchSectionsView: View {
 
     private func tile(_ module: NotchModule, visible: Bool) -> some View {
         let highlighted = service.highlightedSection == module
-        let current = service.selected == module
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return Button { service.select(module, on: pageDisplay) } label: {
             VStack(spacing: NotchSectionMark.titleGap) {
@@ -126,38 +125,20 @@ struct NotchSectionsView: View {
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity)
             .frame(height: NotchLayout.sectionTileHeight)
-            // The checkmark is the selection, and the fill under it is only
-            // ground: a selected tile is a shade deeper than its neighbours, and
-            // it wears no outline of its own. An outline around the section that
-            // is already on the island competes with the mark that says so, and
-            // makes one tile the loudest thing on the page.
-            .background(.white.opacity(current ? 0.10 : highlighted ? 0.12 : 0.045), in: shape)
+            // The gallery marks nothing as already open: the page behind it
+            // stays the way back, but no tile wears a checkmark or a deeper
+            // fill for having been opened before. The only mark is the keys'
+            // own, on the tile the keys are on.
+            .background(.white.opacity(highlighted ? 0.12 : 0.045), in: shape)
             .overlay {
-                // The outline is the keys' own: it belongs to the tile the keys
-                // are on, and only while that tile is not the chosen one, so the
-                // pointer and the keyboard are told without a second selection
-                // mark. Where more contrast is asked for, an outline is kept on
-                // the chosen tile too, because a small mark at part white is not
-                // enough there to carry the answer by itself.
-                if highlighted, !current {
+                if highlighted {
                     shape.strokeBorder(.white.opacity(contrast == .increased ? 0.65 : 0.35), lineWidth: 1)
-                } else if contrast == .increased, current {
-                    shape.strokeBorder(.white.opacity(0.45), lineWidth: 1)
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                if current {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .padding(7)
                 }
             }
             .contentShape(shape)
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 16, lifts: false))
         .accessibilityLabel(module.title(l10n.language))
-        .accessibilityAddTraits(current ? .isSelected : [])
         .accessibilityIdentifier("notch.module.\(module.rawValue)")
         // A stepped-away row sits under the header, clipped; it keeps no
         // tooltip there.

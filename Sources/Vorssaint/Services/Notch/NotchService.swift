@@ -2302,7 +2302,9 @@ final class NotchService: ObservableObject {
         if useReopeningSurface && reopening.sections {
             sectionQuery = ""
             sectionRow = 0
-            highlightedSection = destination
+            // The gallery starts on its first tile, never on the page that
+            // was open before it: Explore remembers nothing.
+            highlightedSection = modules.first
         }
         let metric = metric.flatMap { metricIsAvailable($0) ? $0 : nil }
         // Hovering, clicking, or toggling the island asks for no destination, so
@@ -2817,10 +2819,10 @@ final class NotchService: ObservableObject {
             open(appPanel: showingAppPanel, metric: selectedMetric, on: display)
         } else {
             sectionQuery = ""
-            // The gallery opens from its top, stepping only as far as the
-            // current section's row.
+            // The gallery opens from its top, with the keys on its first
+            // tile, never on the page behind it: Explore remembers nothing.
             sectionRow = 0
-            highlightedSection = selected
+            highlightedSection = modules.first
             open(appPanel: showingAppPanel, metric: selectedMetric, sections: true, on: display)
         }
     }
