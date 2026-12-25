@@ -3443,15 +3443,19 @@ enum NotchTests {
         suite.expect(NotchSupport.screenIndex(preference: .pointer, builtIn: [false],
                                        notched: [false], main: 0, pointer: 0) == 0,
                "the pointer choice still shows the island in closed-lid mode")
+        // With every display chosen, the primary island does not follow the
+        // pointer: the built-in display owns it, or the main display when
+        // there is no built-in one, wherever the pointer is. Each copy still
+        // answers its own pointer; only the primary host is fixed.
         let layouts: [([Bool], [Bool], Int)] = [([true, false], [true, false], 0), ([false, false], [false, false], 1),
                                                 ([false], [false], 0), ([true, false, false], [true, false, false], 2), ([], [], 0)]
         for (builtIn, notched, main) in layouts {
+            let expectedAll: Int? = builtIn.isEmpty ? nil
+                : (builtIn.firstIndex(of: true) ?? (builtIn.indices.contains(main) ? main : 0))
             for pointer in [nil, 0, 1, 2, 5] as [Int?] {
                 suite.expect(NotchSupport.screenIndex(preference: .all, builtIn: builtIn, notched: notched, main: main,
-                                                      pointer: pointer)
-                             == NotchSupport.screenIndex(preference: .pointer, builtIn: builtIn, notched: notched, main: main,
-                                                         pointer: pointer),
-                             "with every display chosen, the island that responds follows the pointer")
+                                                      pointer: pointer) == expectedAll,
+                             "with every display chosen, the primary island stays on the built-in display, or the main display, wherever the pointer is")
             }
         }
         // A capture preview opens on the island of the display it was taken on.

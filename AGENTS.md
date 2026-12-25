@@ -46,6 +46,7 @@ If documentation conflicts with executable code or build scripts, inspect the cu
 - For UI, window, menu bar, media, permission, display, and hardware changes, use real Release-app verification with Peekaboo when the environment permits. Record the exact app bundle, macOS version, Mac model, display/Spaces conditions, and actions performed.
 - Separate verified results from inferred behavior and untested scenarios. Never claim a test, reproduction, screenshot, or manual check that did not happen.
 - If the environment cannot verify a requirement, explain the blocker and provide the strongest evidence available. Do not silently mark it complete.
+- **Pre-existing failures are yours to fix.** When a test run surfaces a failure that predates your change, do not dismiss it as "pre-existing", do not leave it for a later task, and do not mark the task complete with it outstanding. Determine its root cause — a stale expectation left behind by an intentional behavior change, or a real defect — fix the production code or the test, whichever is wrong, add or update a regression test where the behavior is in doubt, and rerun until the suite is green. Report the pre-existing failure, its root cause, and the fix alongside your own changes. The only exception is a failure that genuinely needs a maintainer product decision: then stop, state the decision needed, and do not claim completion.
 
 ### Test execution efficiency and command visibility
 
@@ -140,7 +141,9 @@ The default expectation is:
   on a branch so they are not lost.
 - If tests fail, investigate the failure. Do not hide, weaken, skip, or delete a
   test to get a green run, and never commit work that has not passed the required
-  verification.
+  verification. This includes failures that predate your change: fix them in the
+  same task (see "Pre-existing failures are yours to fix" under Testing and
+  evidence) rather than committing over them.
 - If the remote push is blocked by authentication, network, or permission issues,
   keep the local commit and report the exact blocker. Never claim a push that did
   not happen.
