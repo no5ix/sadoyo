@@ -82,6 +82,16 @@ final class RemoteServer {
         listener = nil
     }
 
+    /// Stops the remote door while the process keeps running: no new
+    /// connections, no retry. Connections already accepted keep their
+    /// own life until the server stops them. Idempotent.
+    func stop() {
+        queue.async { [self] in
+            wanted = false
+            stopListener()
+        }
+    }
+
     private func startListener() {
         retryItem?.cancel(); retryItem = nil
         let params = RemoteTLS.parameters(tls: door.tlsOptions(), dialing: false)

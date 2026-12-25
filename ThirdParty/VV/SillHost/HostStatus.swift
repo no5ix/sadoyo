@@ -393,7 +393,7 @@ package final class HostStatus {
     /// `update` itself.
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
 
-    init() {}
+    package init() {}
 
     /// Applies `change` to a copy and stores it only if something differs, so observers wake for
     /// real changes and not for every once-a-second stats report that says the same thing.

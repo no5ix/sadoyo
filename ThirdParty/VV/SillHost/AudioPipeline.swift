@@ -158,6 +158,29 @@ final class AudioPipeline: @unchecked Sendable {   // main-actor state, and stat
 
     /// Sill is quitting: said now, while the process still runs (the stop itself may not come before
     /// it ends, and needs nothing: the process's end takes the capture with it).
+    /// Waiters for `stopAndWait()`, resumed once the worker has stopped
+    /// the running source. Main actor only.
+    private var stopWaiters: [CheckedContinuation<Void, Never>] = []
+
+    /// Reusable stop while the process keeps running: requests the
+    /// source to stop and returns only once it has. Unlike `shutdown()`,
+    /// which only asks the worker to stop, this awaits the stop itself,
+    /// so a replacement coordinator never shares a live audio source.
+    @MainActor
+    func stopAndWait() async {
+        if current == .none && phase == .idle && worker == nil {
+            return
+        }
+        retryTask?.cancel()
+        retryTask = nil
+        requested = Request(key: .none, reason: "stopping", make: { _ in .failed("stopping") })
+        wanted = .none
+        if worker == nil { worker = Task { @MainActor in await self.run() } }
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            stopWaiters.append(cont)
+        }
+    }
+
     @MainActor
     func shutdown() {
         retryTask?.cancel()
@@ -170,6 +193,13 @@ final class AudioPipeline: @unchecked Sendable {   // main-actor state, and stat
         wanted = .none
         status = nil
         if worker == nil { worker = Task { @MainActor in await self.run() } }
+    }
+
+    @MainActor
+    private func resumeStopWaiters() {
+        let waiters = stopWaiters
+        stopWaiters = []
+        for waiter in waiters { waiter.resume() }
     }
 
     @MainActor
@@ -188,12 +218,14 @@ final class AudioPipeline: @unchecked Sendable {   // main-actor state, and stat
                 current = .none
                 phase = .idle
                 sourceStatus = nil
+                resumeStopWaiters()
             case .start:
                 await stopSource()
                 await startSource(r.key, make: r.make)
             }
         }
         worker = nil
+        resumeStopWaiters()
         scheduleRetry()
     }
 

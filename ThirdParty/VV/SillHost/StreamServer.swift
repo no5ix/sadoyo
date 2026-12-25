@@ -1008,6 +1008,29 @@ final class StreamServer {
         }
     }
 
+    /// Resumed by `stop()` once the last client has left. On `queue`.
+    private var stopWaiter: CheckedContinuation<Void, Never>?
+
+    /// Stops this server while the process keeps running: the listener
+    /// stops accepting, every connected client is cancelled (its
+    /// `.cancelled` state unregisters it, firing the disconnect
+    /// callbacks), and this returns once no client remains. Idempotent:
+    /// a second call after the first is a no-op.
+    func stop() async {
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            queue.async { [self] in
+                guard started else { cont.resume(); return }
+                started = false
+                swap = .idle
+                listener.cancel()
+                for client in Array(clients.values) {
+                    client.connection.cancel()
+                }
+                if clients.isEmpty { cont.resume() } else { stopWaiter = cont }
+            }
+        }
+    }
+
     /// The port the listener got, once it is ready: how test clients reach the synthetic host.
     var port: UInt16? {
         portLock.lock(); defer { portLock.unlock() }
@@ -1558,6 +1581,10 @@ final class StreamServer {
         updateTicking()
         updateSweep()
         if client.audioCodec != nil { updateAudioListeners() }
+        if clients.isEmpty, let waiter = stopWaiter {
+            stopWaiter = nil
+            waiter.resume()
+        }
     }
 
     /// The source is changing: forget the old parameter sets and make every client wait for

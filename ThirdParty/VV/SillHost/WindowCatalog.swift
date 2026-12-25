@@ -397,6 +397,18 @@ final class WindowCatalog {
         thumbStamps = [:]
     }
 
+    /// Reusable stop while the process keeps running: polling and the
+    /// volume observers go, so a replacement catalog starts clean. The
+    /// installed-app scan results stay; `start(volumes:)` refreshes them.
+    func stop() {
+        stopPolling()
+        for observer in volumeObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        volumeObservers = []
+        started = false
+    }
+
     /// One pass right away, then one every `pollInterval`, until cancelled. A pass is a window
     /// list refresh followed by whichever thumbnails are due.
     private func pollLoop() async {

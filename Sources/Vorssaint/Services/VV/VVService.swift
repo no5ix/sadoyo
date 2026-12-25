@@ -42,19 +42,36 @@ final class VVService: ObservableObject {
     /// page reads its properties and redraws as they change. nil when stopped.
     @Published private(set) var hostStatus: HostStatus?
 
-    private var coordinator: StreamCoordinator?
-    private var remote: RemoteAccess?
-    /// The start/stop lifecycle gate: see `VVStartGate`. It decides
-    /// whether a start may begin and whether a start that has finished
-    /// building its host may publish it, so a stop or a newer start
-    /// during the build never leaves a duplicate host behind.
-    private var startGate = VVStartGate()
+    /// The serialized lifecycle owner: at most one coordinator ever
+    /// performs startup, operation, or teardown at a time. See
+    /// `VVHostRunner` for the invariant and the drain loop.
+    private let runner: VVHostRunner
+    /// The runner's phase as last mirrored from its snapshot, so
+    /// `applicationShouldTerminate` can decide synchronously.
+    private(set) var vvPhase: VVHostRunner.Phase = .stopped
+    /// The snapshot version last applied to the published properties;
+    /// a stale snapshot never overwrites a newer one.
+    private var lastAppliedVersion = 0
     /// The host's live target config. Device-initiated quality changes flow
     /// back through it (mirrors Sill's `AppModel`), so a device's change and a
     /// Sadoyo settings change never undo each other.
     private var config = VVService.makeConfig()
 
-    private init() {}
+    private init() {
+        // The factory closure is formed before `self.runner` exists, so
+        // it captures nothing: it reaches the service through the
+        // singleton, which is fully built long before the first start
+        // request arrives.
+        runner = VVHostRunner(factory: { config in
+            try await VVService.shared.makeBundle(config: config)
+        }, initialConfig: VVService.makeConfig())
+        Task { await runner.setOnChange { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.applySnapshot(await self.runner.snapshot())
+            }
+        } }
+    }
 
     /// Whether the host should be running: the feature is installed in the hub
     /// AND its switch is on. Injectable so the rule is testable without real
@@ -156,88 +173,83 @@ final class VVService: ObservableObject {
         }
     }
 
-    /// Starts the host. Idempotent: a second call while running, or while a
-    /// previous start is still in flight, does nothing. The coordinator is
-    /// published only after `c.start(...)` returns and the start's
-    /// generation is still current, so a `stop()` during the start tears
-    /// the new host down instead of leaving it running unpublished.
+    /// Starts the host through the serialized lifecycle runner.
+    /// Idempotent while running; while a start or stop is in flight the
+    /// request is recorded and honored when the current operation
+    /// finishes, so two coordinators never overlap.
     func start() {
-        guard coordinator == nil, Self.shouldRun(), let generation = startGate.begin() else { return }
+        guard Self.shouldRun() else { return }
         let config = Self.makeConfig()
         self.config = config
-        Task { @MainActor [self] in
-            defer { startGate.end(generation) }
-            do {
-                // The host's log ring and file, as Sill.app configures them:
-                // without this the host's lines reach only stdout, which
-                // Finder launches discard.
-                HostLog.shared.configure(keepLines: 200, fileURL: Self.logFileURL())
-                let remote = try makeRemoteAccess(config: config)
-                // The identity is made before the coordinator: its TLS tag goes
-                // into the first Bonjour registration and the home door's TLS.
-                let c = try StreamCoordinator(config: config, appKitLoop: true, remote: remote,
-                                              homePairing: true, testHooks: false, displayGuard: true)
-                c.keepRunningOnListenerFailure()
-                // A device's change is laid over the stored config, never over
-                // the host's live value, then handed back as the new target.
-                c.onDeviceSettingsChange = { [weak self] change, away in
-                    guard let self else { return config }
-                    self.config = away ? self.config.applyingAway(change) : self.config.applying(change)
-                    return self.config
-                }
-                await c.start(preselect: nil, promptForPermissions: false)
-                // A stop (or a newer start) landed while the host was
-                // starting: this host was never published, so tear it down
-                // here rather than leaving a second host running beside
-                // whatever replaced it.
-                guard startGate.shouldPublish(generation) else {
-                    c.shutdownForExit()
-                    return
-                }
-                self.remote = remote
-                self.coordinator = c
-                self.hostStatus = c.status
-                self.identityProblem = remote.identityProblem
-                // Open the pairing window so the user can read the code out of
-                // the settings page; it reopens itself when a device asks.
-                remote.openPairing(requestedBy: nil)
-                self.isRunning = true
-                self.statusMessage = nil
-            } catch {
-                // Only the current start reports its failure: a superseded
-                // start must not clear a newer host's published state.
-                guard startGate.shouldPublish(generation) else { return }
-                self.coordinator = nil
-                self.remote = nil
-                self.isRunning = false
-                self.statusMessage = "\(error)"
-            }
+        Task { await runner.requestStart(config: config) }
+    }
+
+    /// Stops the host through the serialized lifecycle runner. A start
+    /// in flight is invalidated and shut down when it returns; a running
+    /// host is shut down at once. Safe to call when not running.
+    func stop() {
+        Task { await runner.requestStop() }
+    }
+
+    /// Builds one host run for the runner: the identity first (its TLS
+    /// tag goes into the first Bonjour registration and the home door's
+    /// TLS), then the coordinator under the AppKit loop this app
+    /// already runs.
+    private func makeBundle(config: HostConfig) async throws -> VVHostBundle {
+        // The host's log ring and file, as Sill.app configures them:
+        // without this the host's lines reach only stdout, which
+        // Finder launches discard.
+        HostLog.shared.configure(keepLines: 200, fileURL: Self.logFileURL())
+        let remote = try makeRemoteAccess(config: config)
+        let c = try StreamCoordinator(config: config, appKitLoop: true, remote: remote,
+                                      homePairing: true, testHooks: false, displayGuard: true)
+        c.keepRunningOnListenerFailure()
+        // A device's change is laid over the stored config, never over
+        // the host's live value, then handed back as the new target.
+        c.onDeviceSettingsChange = { [weak self] change, away in
+            guard let self else { return config }
+            self.config = away ? self.config.applyingAway(change) : self.config.applying(change)
+            return self.config
+        }
+        return VVHostBundle(coordinator: c, remote: remote,
+                           identityProblem: remote.identityProblem)
+    }
+
+    /// Mirrors a runner snapshot into the published properties. Only
+    /// the newest snapshot applies, so a lagging MainActor hop can
+    /// never resurrect a stopped host.
+    private func applySnapshot(_ snapshot: VVHostRunner.Snapshot) {
+        guard snapshot.version > lastAppliedVersion else { return }
+        lastAppliedVersion = snapshot.version
+        vvPhase = snapshot.phase
+        isRunning = snapshot.phase == .running
+        hostStatus = snapshot.active?.coordinator.status
+        identityProblem = snapshot.active?.identityProblem
+        if snapshot.phase == .running {
+            statusMessage = nil
+        } else if snapshot.phase == .stopped {
+            pairingCode = nil
+            pairingURL = nil
+            if let error = snapshot.lastError { statusMessage = error }
         }
     }
 
-    /// Stops the host and tears its resources down. Safe to call when not
-    /// running. A re-enable builds a fresh coordinator. A start still in
-    /// flight is invalidated by the generation bump: it tears its own
-    /// host down when its `c.start(...)` returns instead of publishing
-    /// it, so toggling the switch during a start never strands a host.
-    func stop() {
-        startGate.invalidate()
-        guard let c = coordinator else {
-            isRunning = false
-            pairingCode = nil
-            pairingURL = nil
-            return
-        }
-        coordinator = nil
-        hostStatus = nil
-        remote = nil
-        isRunning = false
-        pairingCode = nil
-        pairingURL = nil
-        identityProblem = nil
-        // The host's full teardown: releases the doors, the injector, the
-        // audio pipeline, the encoder, and any virtual display it made.
-        c.shutdownForExit()
+    /// Whether termination should wait for a VV shutdown first.
+    var needsTerminationShutdown: Bool { vvPhase != .stopped }
+
+    /// Stops the host and waits until the lifecycle is idle, for
+    /// `applicationShouldTerminate`. Never blocks the main thread.
+    func shutdownForTermination() async {
+        await runner.beginTermination()
+        await runner.waitIdle()
+    }
+
+    /// Termination has begun: stop, and never start again. Called from
+    /// `applicationWillTerminate` as a best-effort backstop; the reply
+    /// path in `applicationShouldTerminate` normally completes the
+    /// shutdown first.
+    func beginTermination() {
+        Task { await runner.beginTermination() }
     }
 
     /// Applies a settings change while running. `setTarget` is the host's one
@@ -248,22 +260,24 @@ final class VVService: ObservableObject {
     /// (`setPeerToPeer`) and the remote door (`RemoteAccess.apply`) in place, so
     /// no full server restart is needed for the door switches.
     func applyConfigChange() {
-        guard let c = coordinator else { return }
         let next = Self.makeConfig()
         config = next
-        c.setTarget(next)
+        Task { await runner.setTarget(next) }
     }
 
     /// Restarts the host so the new door configuration takes effect.
+    /// Serialized through the runner: the current host is fully shut
+    /// down before the replacement starts.
     func restart() {
-        stop()
-        start()
+        let config = Self.makeConfig()
+        self.config = config
+        Task { await runner.requestRestart(config: config) }
     }
 
     /// Opens the pairing window on demand, the menu bar's "Pair iPhone or
     /// iPad". Safe when not running (the door is closed).
     func openPairingWindow() {
-        remote?.openPairing(requestedBy: nil)
+        Task { await runner.openPairing() }
     }
 
     /// The menu bar's "Pair iPhone or iPad": make sure a pairing code exists,
@@ -272,18 +286,12 @@ final class VVService: ObservableObject {
     /// the caller pairs the settings page with this.
     func requestPairing() {
         if isRunning {
-            remote?.openPairing(requestedBy: nil)
+            Task { await runner.openPairing() }
         } else {
             start()   // start() opens the pairing window and publishes the code
         }
     }
 
-    /// This app's own identity directory for the Sill host: Application
-    /// Support/<bundle id>/SillHost. Per-bundle, so the Developer variant and
-    /// the Release bundle own separate identities (docs/app-identity.md). The
-    /// identity is plain files (docs/decisions/0032-ai-and-sill-secrets-in-plain-storage.md),
-    /// mode 0600 each, not Keychain items, so a rebuilt app is not asked for
-    /// the login keychain password to read its own pairing identity.
     /// Where the host's lines go (HostLog): ~/Library/Logs/Sadoyo/Sill.log,
     /// as Sill.app keeps ~/Library/Logs/Sill/Sill.log. The sink creates
     /// the directory; a missing library URL falls back to the home folder.
@@ -293,6 +301,12 @@ final class VVService: ObservableObject {
         return library.appendingPathComponent("Logs/Sadoyo/Sill.log")
     }
 
+    /// This app's own identity directory for the Sill host: Application
+    /// Support/<bundle id>/SillHost. Per-bundle, so the Developer variant and
+    /// the Release bundle own separate identities (docs/app-identity.md). The
+    /// identity is plain files (docs/decisions/0032-ai-and-sill-secrets-in-plain-storage.md),
+    /// mode 0600 each, not Keychain items, so a rebuilt app is not asked for
+    /// the login keychain password to read its own pairing identity.
     private static func identityDirectory() -> URL {
         let support = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -325,51 +339,3 @@ final class VVService: ObservableObject {
     }
 }
 
-/// The start/stop lifecycle rule for `VVService.start()`/`stop()`.
-///
-/// Building a host is asynchronous (`await c.start(...)`), and the
-/// coordinator used to be published only inside that Task. A second
-/// `start()` in the meantime passed the `coordinator == nil` guard and
-/// built a second host, and a `stop()` in the meantime returned without
-/// stopping anything, leaving the first host running unpublished. Two
-/// live hosts share the vendored host's singletons (`SessionLock`,
-/// `Stats`, `HostLog`) and both capture and advertise, so a device
-/// connecting to the wrong one sees undefined behavior.
-///
-/// `begin()` admits at most one start at a time and hands it a
-/// generation; `invalidate()` (every `stop()`) bumps the generation and
-/// frees the slot, so a start still building finds `shouldPublish`
-/// false and tears its own host down instead of publishing it. Pure
-/// and nonisolated so the rule is testable without a host.
-nonisolated struct VVStartGate {
-    private var current = 0
-    private var inFlight: Int?
-
-    /// Admits a start and returns its generation, or nil while another
-    /// start is in flight.
-    mutating func begin() -> Int? {
-        guard inFlight == nil else { return nil }
-        inFlight = current
-        return current
-    }
-
-    /// Whether the start carrying `generation` may publish its host:
-    /// only the start that is still current and still in flight.
-    func shouldPublish(_ generation: Int) -> Bool {
-        inFlight == generation && generation == current
-    }
-
-    /// The start carrying `generation` finished building (published or
-    /// torn down): free the slot if it is still this start's.
-    mutating func end(_ generation: Int) {
-        if inFlight == generation { inFlight = nil }
-    }
-
-    /// A stop: invalidate every start in flight and free the slot, so a
-    /// replacement start may begin at once and the superseded start's
-    /// `shouldPublish` stays false.
-    mutating func invalidate() {
-        current += 1
-        inFlight = nil
-    }
-}

@@ -19,7 +19,7 @@ enum VVFeatureTests {
     static func run(_ suite: TestSuite) {
         catalogChecks(suite)
         startStopRuleChecks(suite)
-        startGateChecks(suite)
+        lifecycleChecks(suite)
         configMappingChecks(suite)
         identityStoreChecks(suite)
         localizationChecks(suite)
@@ -121,47 +121,257 @@ enum VVFeatureTests {
                "installed and on: the server runs, at launch included")
     }
 
-    private static func startGateChecks(_ suite: TestSuite) {
-        // A start in flight blocks a second start, so two calls can never
-        // build two coordinators sharing the host's singletons.
-        var gate = VVStartGate()
-        guard let first = gate.begin() else {
-            suite.expect(false, "the first start is admitted")
-            return
-        }
-        suite.expect(gate.begin() == nil,
-               "a second start while one is in flight is refused")
-        suite.expect(gate.shouldPublish(first),
-               "the in-flight start may publish while it is current")
-        gate.end(first)
-        suite.expect(!gate.shouldPublish(first),
-               "a finished start may not publish again")
+    // MARK: - Lifecycle runner
 
-        // A stop during the build invalidates it: the superseded start
-        // must tear its host down instead of publishing it, and a fresh
-        // start may begin at once and publish.
-        var stopped = VVStartGate()
-        guard let doomed = stopped.begin() else {
-            suite.expect(false, "a start is admitted before the stop")
-            return
+    /// Deterministic lifecycle tests for `VVHostRunner` against fake
+    /// hosts: no sockets, no permissions, no sleeps inside the host,
+    /// only semaphores gating the fakes' start() and shutdown(), so
+    /// the ordering the runner promises is observable as an event
+    /// order. The safety conditions: at most one host is ever live
+    /// (started and not yet fully shut down), no new start begins
+    /// while a shutdown is in flight, and a host superseded during
+    /// its own startup is torn down without ever being published
+    /// (publishing is the runner's openPairing on the new bundle).
+    private static func lifecycleChecks(_ suite: TestSuite) {
+        func settled(_ r: VVHostRunner, _ label: String) {
+            let done = DispatchSemaphore(value: 0)
+            Task { await r.waitIdle(); done.signal() }
+            suite.expect(done.wait(timeout: .now() + 10) == .success,
+                         "the lifecycle settles (\(label))")
         }
-        stopped.invalidate()
-        suite.expect(!stopped.shouldPublish(doomed),
-               "a start invalidated by stop() may not publish")
-        guard let replacement = stopped.begin() else {
-            suite.expect(false, "a start may begin right after a stop")
-            return
+        func request(_ label: String, _ op: @escaping () async -> Void) {
+            let done = DispatchSemaphore(value: 0)
+            Task { await op(); done.signal() }
+            suite.expect(done.wait(timeout: .now() + 10) == .success,
+                         "request returns (\(label))")
         }
-        suite.expect(replacement != doomed,
-               "the replacement start carries a new generation")
-        suite.expect(stopped.shouldPublish(replacement),
-               "the replacement start may publish")
-        stopped.end(doomed)
-        suite.expect(stopped.shouldPublish(replacement),
-               "the superseded start finishing must not free the replacement's slot")
-        stopped.end(replacement)
-        suite.expect(!stopped.shouldPublish(replacement),
-               "the replacement may not publish after it finished")
+        func phase(_ r: VVHostRunner) -> VVHostRunner.Phase {
+            let done = DispatchSemaphore(value: 0)
+            var out = VVHostRunner.Phase.stopped
+            Task { out = await r.snapshot().phase; done.signal() }
+            _ = done.wait(timeout: .now() + 10)
+            return out
+        }
+        func activeID(_ r: VVHostRunner) -> Int? {
+            let done = DispatchSemaphore(value: 0)
+            var out: Int?
+            Task {
+                out = (await r.snapshot().active?.coordinator as? VVLifecycleFakeHost)?.id
+                done.signal()
+            }
+            _ = done.wait(timeout: .now() + 10)
+            return out
+        }
+        func lastError(_ r: VVHostRunner) -> String? {
+            let done = DispatchSemaphore(value: 0)
+            var out: String?
+            Task { out = await r.snapshot().lastError; done.signal() }
+            _ = done.wait(timeout: .now() + 10)
+            return out
+        }
+        func makeRunner(_ journal: VVLifecycleJournal,
+                        factoryThrows: Bool = false,
+                        plan: @escaping @Sendable (VVLifecycleFakeHost) -> Void = { _ in }) -> VVHostRunner {
+            let counter = VVLifecycleCounter()
+            return VVHostRunner(factory: { _ in
+                if factoryThrows {
+                    throw NSError(domain: "vv-lifecycle-test", code: 1,
+                                  userInfo: [NSLocalizedDescriptionKey: "the host cannot be built"])
+                }
+                let host = VVLifecycleFakeHost(id: counter.next(), journal: journal)
+                let remote = VVLifecycleFakeRemote(id: host.id, journal: journal)
+                plan(host)
+                return VVHostBundle(coordinator: host, remote: remote, identityProblem: nil)
+            }, initialConfig: .app)
+        }
+        func gates(_ host: VVLifecycleFakeHost, start: Bool = false, shutdown: Bool = false) {
+            if start { host.startGate = DispatchSemaphore(value: 0) }
+            if shutdown { host.shutdownGate = DispatchSemaphore(value: 0) }
+        }
+        func startHost(_ r: VVHostRunner, _ label: String) {
+            request(label) { await r.requestStart(config: .app) }
+            settled(r, label)
+        }
+        func host(_ box: VVLifecycleHostBox, _ id: Int) -> VVLifecycleFakeHost? {
+            let deadline = Date().addingTimeInterval(5)
+            while box.get(id) == nil && Date() < deadline { usleep(2_000) }
+            return box.get(id)
+        }
+
+        // A. A second start while one is in flight, and a start while
+        // running, never build a second host.
+        do {
+            let journal = VVLifecycleJournal()
+            let r = makeRunner(journal)
+            startHost(r, "A initial")
+            request("A second start") { await r.requestStart(config: .app) }
+            settled(r, "A second start")
+            suite.expect(journal.starts == 1, "A: start while running builds no second host")
+            suite.expect(phase(r) == .running && activeID(r) == 1, "A: the first host runs")
+            suite.expect(journal.maxConcurrentLive <= 1 && !journal.startedDuringShutdown,
+                         "A: at most one host is live")
+        }
+
+        // B. Stop during startup, immediately followed by a start: the
+        // in-flight host is torn down (never published) and the
+        // replacement starts only after the teardown completes.
+        do {
+            let journal = VVLifecycleJournal()
+            let box = VVLifecycleHostBox()
+            let r = makeRunner(journal) { host in
+                box.add(host)
+                if host.id == 1 { gates(host, start: true) }
+            }
+            request("B start") { await r.requestStart(config: .app) }
+            let first = host(box, 1)
+            suite.expect(first?.startEntered.wait(timeout: .now() + 5) == .success,
+                         "B: the first start is in flight")
+            request("B stop") { await r.requestStop() }
+            request("B restart") { await r.requestStart(config: .app) }
+            first?.startGate?.signal()
+            settled(r, "B replacement")
+            suite.expect(journal.starts == 2, "B: the replacement start runs")
+            suite.expect(journal.index("enter-shutdown:1") >= 0,
+                         "B: the superseded host is torn down")
+            suite.expect(journal.index("pairing:1") < 0,
+                         "B: the superseded host is never published")
+            suite.expect(journal.index("start-ok:2") > journal.index("shutdown-exit:1"),
+                         "B: the replacement starts after the teardown completes")
+            suite.expect(phase(r) == .running && activeID(r) == 2, "B: the replacement runs")
+            suite.expect(journal.maxConcurrentLive <= 1 && !journal.startedDuringShutdown,
+                         "B: at most one host is live")
+        }
+
+        // C. Stop immediately followed by start: the replacement waits
+        // for the running host to shut down fully before it starts.
+        do {
+            let journal = VVLifecycleJournal()
+            let box = VVLifecycleHostBox()
+            let r = makeRunner(journal) { host in
+                box.add(host)
+                if host.id == 1 { gates(host, shutdown: true) }
+            }
+            startHost(r, "C running")
+            request("C stop") { await r.requestStop() }
+            request("C start") { await r.requestStart(config: .app) }
+            let first = host(box, 1)
+            suite.expect(first?.shutdownEntered.wait(timeout: .now() + 5) == .success,
+                         "C: the running host is shutting down")
+            suite.expect(journal.starts == 1 && journal.index("enter-start:2") < 0,
+                         "C: no replacement start begins during the teardown")
+            first?.shutdownGate?.signal()
+            settled(r, "C replacement")
+            suite.expect(journal.index("start-ok:2") > journal.index("shutdown-exit:1"),
+                         "C: the replacement starts after the teardown completes")
+            suite.expect(phase(r) == .running && activeID(r) == 2, "C: the replacement runs")
+            suite.expect(journal.maxConcurrentLive <= 1 && !journal.startedDuringShutdown,
+                         "C: at most one host is live")
+        }
+
+        // D. Restart during startup: the in-flight host completes, is
+        // retired, and the replacement starts after its teardown.
+        do {
+            let journal = VVLifecycleJournal()
+            let box = VVLifecycleHostBox()
+            let r = makeRunner(journal) { host in
+                box.add(host)
+                if host.id == 1 { gates(host, start: true) }
+            }
+            request("D start") { await r.requestStart(config: .app) }
+            let first = host(box, 1)
+            suite.expect(first?.startEntered.wait(timeout: .now() + 5) == .success,
+                         "D: the first start is in flight")
+            request("D restart") { await r.requestRestart(config: .app) }
+            first?.startGate?.signal()
+            settled(r, "D replacement")
+            suite.expect(journal.index("enter-shutdown:1") >= 0,
+                         "D: the first host is retired for the restart")
+            suite.expect(journal.index("start-ok:2") > journal.index("shutdown-exit:1"),
+                         "D: the replacement starts after the teardown completes")
+            suite.expect(phase(r) == .running && activeID(r) == 2, "D: the replacement runs")
+            suite.expect(journal.maxConcurrentLive <= 1 && !journal.startedDuringShutdown,
+                         "D: at most one host is live")
+        }
+
+        // E. Repeated restart: every host is torn down exactly once,
+        // the last one runs, and the live count never exceeds one.
+        do {
+            let journal = VVLifecycleJournal()
+            let r = makeRunner(journal)
+            startHost(r, "E running")
+            for i in 0..<4 {
+                request("E restart \(i)") { await r.requestRestart(config: .app) }
+            }
+            settled(r, "E restarts")
+            suite.expect(journal.starts >= 2, "E: restarts produced replacements")
+            suite.expect(journal.shutdowns == journal.starts - 1,
+                         "E: every retired host shut down exactly once")
+            suite.expect(phase(r) == .running && activeID(r) == journal.starts,
+                         "E: the last host is the running one")
+            suite.expect(journal.maxConcurrentLive <= 1 && !journal.startedDuringShutdown,
+                         "E: at most one host is live")
+        }
+        // F. A startup that fails: the runner records the error,
+        // tears the half-built host down, and settles stopped; an
+        // explicit start recovers. A factory that throws never spins.
+        do {
+            let journal = VVLifecycleJournal()
+            let r = makeRunner(journal) { host in
+                if host.id == 1 {
+                    host.startError = NSError(domain: "vv-lifecycle-test", code: 2,
+                                              userInfo: [NSLocalizedDescriptionKey: "the door is taken"])
+                }
+            }
+            request("F failing start") { await r.requestStart(config: .app) }
+            settled(r, "F failure")
+            suite.expect(phase(r) == .stopped && activeID(r) == nil,
+                         "F: a failed start leaves the runner stopped")
+            suite.expect(lastError(r) != nil, "F: the failure is recorded")
+            suite.expect(journal.starts == 1 && journal.shutdowns == 1,
+                         "F: the half-built host is shut down once")
+            request("F retry") { await r.requestStart(config: .app) }
+            settled(r, "F retry")
+            suite.expect(phase(r) == .running && activeID(r) == 2,
+                         "F: an explicit start recovers after the failure")
+        }
+        do {
+            let journal = VVLifecycleJournal()
+            let r = makeRunner(journal, factoryThrows: true)
+            request("F2 factory start") { await r.requestStart(config: .app) }
+            settled(r, "F2 factory failure")
+            suite.expect(phase(r) == .stopped && activeID(r) == nil,
+                         "F2: a failing factory leaves the runner stopped")
+            suite.expect(lastError(r) != nil, "F2: the factory failure is recorded")
+            suite.expect(journal.starts == 0, "F2: no host was ever built")
+        }
+
+        // G. Termination during startup: the in-flight host is torn
+        // down, nothing is published, and no later start begins.
+        do {
+            let journal = VVLifecycleJournal()
+            let box = VVLifecycleHostBox()
+            let r = makeRunner(journal) { host in
+                box.add(host)
+                if host.id == 1 { gates(host, start: true) }
+            }
+            request("G start") { await r.requestStart(config: .app) }
+            let first = host(box, 1)
+            suite.expect(first?.startEntered.wait(timeout: .now() + 5) == .success,
+                         "G: the start is in flight")
+            request("G terminate") { await r.beginTermination() }
+            first?.startGate?.signal()
+            settled(r, "G termination")
+            suite.expect(journal.index("enter-shutdown:1") >= 0,
+                         "G: the in-flight host is torn down")
+            suite.expect(journal.index("pairing:1") < 0,
+                         "G: a host superseded by termination is never published")
+            suite.expect(phase(r) == .stopped && activeID(r) == nil,
+                         "G: termination leaves the runner stopped")
+            request("G start after quit") { await r.requestStart(config: .app) }
+            settled(r, "G after quit")
+            suite.expect(journal.starts == 1 && phase(r) == .stopped,
+                         "G: no host starts after termination has begun")
+        }
     }
 
     private static func configMappingChecks(_ suite: TestSuite) {
@@ -254,5 +464,136 @@ enum VVFeatureTests {
             suite.expect(!text.title.contains("\u{2014}") && !text.hubDescription.contains("\u{2014}"),
                    "no em-dash in VV's visible strings (\(language.rawValue))")
         }
+    }
+}
+/// The event journal for the lifecycle fakes: it records the order of
+/// the fakes' start and shutdown steps and computes the two safety
+/// conditions the runner must never break (at most one live host, and
+/// no start entering while a shutdown is in flight).
+private final class VVLifecycleJournal: @unchecked Sendable {
+    private let lock = NSLock()
+    private var events: [String] = []
+    private var live = 0
+    private var maxLive = 0
+    private var shutdownOpen = false
+    private var startedDuringShutdownFlag = false
+
+    func note(_ event: String) {
+        lock.lock()
+        events.append(event)
+        if event.hasPrefix("start-ok") {
+            live += 1
+            maxLive = max(maxLive, live)
+        } else if event.hasPrefix("shutdown-exit") {
+            live -= 1
+            shutdownOpen = false
+        } else if event.hasPrefix("enter-shutdown") {
+            shutdownOpen = true
+        } else if event.hasPrefix("enter-start") {
+            if shutdownOpen { startedDuringShutdownFlag = true }
+        }
+        lock.unlock()
+    }
+
+    var maxConcurrentLive: Int {
+        lock.lock(); defer { lock.unlock() }; return maxLive
+    }
+    var startedDuringShutdown: Bool {
+        lock.lock(); defer { lock.unlock() }; return startedDuringShutdownFlag
+    }
+    var starts: Int {
+        lock.lock(); defer { lock.unlock() }
+        return events.filter { $0.hasPrefix("enter-start") }.count
+    }
+    var shutdowns: Int {
+        lock.lock(); defer { lock.unlock() }
+        return events.filter { $0.hasPrefix("shutdown-exit") }.count
+    }
+    func index(_ event: String) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return events.firstIndex(of: event) ?? -1
+    }
+}
+
+/// The fakes, one per VV host run, for the lifecycle checks.
+private final class VVLifecycleFakeHost: VVHostControlling, @unchecked Sendable {
+    let id: Int
+    let journal: VVLifecycleJournal
+    var startGate: DispatchSemaphore?
+    let startEntered = DispatchSemaphore(value: 0)
+    var shutdownGate: DispatchSemaphore?
+    let shutdownEntered = DispatchSemaphore(value: 0)
+    var startError: Error?
+
+    init(id: Int, journal: VVLifecycleJournal) {
+        self.id = id
+        self.journal = journal
+    }
+
+    /// Built on demand: the checks read it only from the main actor,
+    /// exactly as `VVService.applySnapshot` does.
+    var status: HostStatus {
+        MainActor.assumeIsolated { HostStatus() }
+    }
+
+    func start() async throws {
+        journal.note("enter-start:\(id)")
+        if let gate = startGate {
+            startEntered.signal()
+            gate.wait()
+        }
+        if let error = startError {
+            journal.note("start-fail:\(id)")
+            throw error
+        }
+        journal.note("start-ok:\(id)")
+    }
+
+    func shutdown() async {
+        journal.note("enter-shutdown:\(id)")
+        if let gate = shutdownGate {
+            shutdownEntered.signal()
+            gate.wait()
+        }
+        journal.note("shutdown-exit:\(id)")
+    }
+
+    func setTarget(_ config: HostConfig) async -> Bool {
+        journal.note("target:\(id)")
+        return true
+    }
+}
+
+private final class VVLifecycleFakeRemote: VVRemoteAccess, @unchecked Sendable {
+    let id: Int
+    let journal: VVLifecycleJournal
+
+    init(id: Int, journal: VVLifecycleJournal) {
+        self.id = id
+        self.journal = journal
+    }
+
+    func openPairing(requestedBy: String?) async {
+        journal.note("pairing:\(id)")
+    }
+}
+
+private final class VVLifecycleHostBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var hosts: [VVLifecycleFakeHost] = []
+    func add(_ host: VVLifecycleFakeHost) {
+        lock.lock(); hosts.append(host); lock.unlock()
+    }
+    func get(_ id: Int) -> VVLifecycleFakeHost? {
+        lock.lock(); defer { lock.unlock() }
+        return hosts.first { $0.id == id }
+    }
+}
+
+private final class VVLifecycleCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    func next() -> Int {
+        lock.lock(); value += 1; lock.unlock(); return value
     }
 }

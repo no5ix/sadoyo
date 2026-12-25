@@ -438,6 +438,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/AI/AIEngine.swift
         Sources/Vorssaint/Core/VVStrings.swift
         Sources/Vorssaint/Services/VV/VVService.swift
+        Sources/Vorssaint/Services/VV/VVHostRunner.swift
         Sources/Vorssaint/Core/OpenClipStrings.swift
         Sources/Vorssaint/Services/OpenClip/OpenClipService.swift
         Sources/Vorssaint/Core/TailRemoteStrings.swift

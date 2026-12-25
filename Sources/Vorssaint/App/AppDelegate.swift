@@ -320,20 +320,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if inputSourceRestorationPending { return .terminateLater }
-        guard CommandBarService.shared.hasBorrowedInputSource else { return .terminateNow }
-        inputSourceRestorationPending = true
-        // Terminate-later runs a modal loop, which may be nested inside a
-        // main-queue callback. Schedule in both modes before approving quit.
-        RunLoop.main.perform(inModes: [.default, .modalPanel]) { [weak self] in
-            CommandBarService.shared.restoreBorrowedInputSource()
-            self?.inputSourceRestorationPending = false
-            sender.reply(toApplicationShouldTerminate: true)
+        // AppKit calls this on the main thread; VVService is main-actor.
+        MainActor.assumeIsolated {
+            let vvNeedsShutdown = VVService.shared.needsTerminationShutdown
+            if vvNeedsShutdown {
+                // Quit waits for the VV host's shutdown, awaited off the
+                // main thread. When it lands, the restoration contract
+                // below is honored unchanged: a queued restoration is
+                // never re-scheduled, a borrowed input source is restored
+                // on the next run-loop turn in the default and modal-panel
+                // modes, and the reply is sent exactly once.
+                Task { @MainActor [weak self] in
+                    await VVService.shared.shutdownForTermination()
+                    if self?.inputSourceRestorationPending == true { return }
+                    if self == nil || !CommandBarService.shared.hasBorrowedInputSource {
+                        sender.reply(toApplicationShouldTerminate: true)
+                        return
+                    }
+                    self?.inputSourceRestorationPending = true
+                    RunLoop.main.perform(inModes: [.default, .modalPanel]) {
+                        CommandBarService.shared.restoreBorrowedInputSource()
+                        self?.inputSourceRestorationPending = false
+                        sender.reply(toApplicationShouldTerminate: true)
+                    }
+                }
+                return .terminateLater
+            }
+            if inputSourceRestorationPending { return .terminateLater }
+            guard CommandBarService.shared.hasBorrowedInputSource else { return .terminateNow }
+            inputSourceRestorationPending = true
+            // Terminate-later runs a modal loop, which may be nested inside a
+            // main-queue callback. Schedule in both modes before approving quit.
+            RunLoop.main.perform(inModes: [.default, .modalPanel]) { [weak self] in
+                CommandBarService.shared.restoreBorrowedInputSource()
+                self?.inputSourceRestorationPending = false
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
         }
-        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // Best-effort backstop: the reply path in
+        // applicationShouldTerminate normally completes the VV shutdown
+        // first. This never starts a new host and never blocks.
+        MainActor.assumeIsolated { VVService.shared.beginTermination() }
         TalkifyCoordinator.shared.terminate()
         isTerminating = true
         CommandBarService.shared.restoreBorrowedInputSource()

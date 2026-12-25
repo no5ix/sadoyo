@@ -157,20 +157,41 @@ final class SillDisplays {
         makeGuard?.made(cameUp: true)
     }
 
+    /// The one live manager the process-global reconfiguration callback
+    /// dispatches to. Weak, so a stopped coordinator's manager can die
+    /// without leaving a dangling `passUnretained` context behind.
+    private static weak var live: SillDisplays?
+
     /// macOS's display changes (the lid opened, a monitor plugged in, back from a user switch, a display Sill made or
     /// removed): `handler` on the main actor for each change macOS reports, its beginning left out. One callback for the
-    /// process, registered on the first call and never removed, its context unretained: safe only while one manager
-    /// lives as long as the process, which the coordinator's is (AppModel and the CLI each make one coordinator; the
-    /// assessment of 2026-11-18, note 11); a second would need it undone first. It needs the AppKit loop, as every
+    /// process, registered on the first call; a later call replaces the handler (the last manager to watch owns the
+    /// events), and `unwatchReconfiguration()` drops it. The callback dispatches through the weak `live` reference,
+    /// so a deallocated manager is never dereferenced. It needs the AppKit loop, as every
     /// reconfiguration callback (VirtualDisplay.swift, "Event loop").
     func watchReconfiguration(_ handler: @escaping @MainActor () async -> Void) {
-        guard onReconfigured == nil else { return }
         onReconfigured = handler
-        CGDisplayRegisterReconfigurationCallback({ _, flags, context in
-            guard !flags.contains(.beginConfigurationFlag), let context else { return }
-            let displays = Unmanaged<SillDisplays>.fromOpaque(context).takeUnretainedValue()
-            Task { @MainActor in await displays.onReconfigured?() }
-        }, Unmanaged.passUnretained(self).toOpaque())
+        Self.live = self
+        guard Self.registered == false else { return }
+        Self.registered = true
+        CGDisplayRegisterReconfigurationCallback(Self.reconfigurationCallback, nil)
+    }
+
+    private static var registered = false
+
+    /// The process-global callback, registered once. It dispatches through
+    /// the weak `live` reference, so it never dereferences a dead manager.
+    private static let reconfigurationCallback: @convention(c) (CGDirectDisplayID, CGDisplayChangeSummaryFlags, UnsafeMutableRawPointer?) -> Void = { _, flags, _ in
+        guard !flags.contains(.beginConfigurationFlag) else { return }
+        Task { @MainActor in await SillDisplays.live?.onReconfigured?() }
+    }
+
+    /// Drops this manager's reconfiguration handler. The process-global
+    /// callback stays registered (CoreGraphics offers no all-displays
+    /// removal), but dispatches nowhere once `live` no longer points
+    /// here, so a stopped coordinator stops receiving display events.
+    func unwatchReconfiguration() {
+        onReconfigured = nil
+        if Self.live === self { Self.live = nil }
     }
 
     /// macOS tore the display down on its own (its termination handler; `destroy` may fire it too, which is ignored, as

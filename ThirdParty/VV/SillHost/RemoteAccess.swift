@@ -230,6 +230,15 @@ package final class RemoteAccess {
     /// says "Off" then, yet a pairing window (the Mac's own, or one a device at home asks for)
     /// runs the door, which admitted internet sources, asked the router and put internet
     /// addresses into the link. The saved setting stays as it is, for when Remote Access is back.
+    /// Stops pairing and the remote door while the process keeps running
+    /// (a reusable coordinator shutdown). The identity, trust list and
+    /// paired devices stay loaded; a later `apply` restarts the door.
+    package func stop() {
+        if window.current != nil { window.close(.cancelled); windowClosed(.cancelled, reopen: false) }
+        door?.stop()
+        publishTrust()
+    }
+
     package func apply(_ config: HostConfig) {
         guard identity != nil else { announceHomeDoor(); publish(); return }
         let wasOn = remoteAccess, wasInternet = internetAccess, wasRequired = requirePairing

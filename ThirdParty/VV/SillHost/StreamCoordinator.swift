@@ -4080,21 +4080,33 @@ package final class StreamCoordinator {
     /// screensDidWake): Sill's display is never made while they sleep, and the wake asks again (`Watch.make`'s
     /// `.asleep`, `screensWoke`). A test host with SILL_TEST_HEADLESS takes its screens from its file alone, never
     /// from this Mac's. Never removed, as `watchDisplayChanges`.
+    /// Wake observers from `watchWakes`, kept so a reusable `shutdownForReuse()`
+    /// removes them instead of leaving a stopped coordinator answering
+    /// wake notifications beside its replacement.
+    private var wakeObservers: [NSObjectProtocol] = []
+
     private func watchWakes() {
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.screensDidSleepNotification] {
-            _ = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+            wakeObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 let sleep = note.name == NSWorkspace.screensDidSleepNotification
                 let screens = sleep || note.name == NSWorkspace.screensDidWakeNotification
                 Task { @MainActor in
-                    guard let self, self.testHeadlessFile == nil else { return }
+                    guard let self, !self.shuttingDown, self.testHeadlessFile == nil else { return }
                     if !sleep { self.displayWatch.cameBack(at: CFAbsoluteTimeGetCurrent()) }
                     guard screens else { return }
                     self.screensSaidAsleep = sleep
                     self.lookAtDisplays()
                 }
-            }
+            })
         }
+    }
+
+    private func removeWakeObservers() {
+        for observer in wakeObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        wakeObservers = []
     }
 
     /// The screens woke (a look found them awake after asleep: NSWorkspace's screensDidWake, a test host's file). A
@@ -4403,14 +4415,17 @@ package final class StreamCoordinator {
     /// process is about to end. The CLI without --virtual-display lets go of the keys, puts a sized
     /// window back and dies of the signal with no goodbye (`releaseKeysForExit`): its devices notice
     /// by liveness.
-    package func shutdownForExit() {
+    /// The synchronous part of both shutdowns: keys up, devices told why, sized
+    /// windows back, staged window home, displays gone. Neither capture nor the
+    /// listeners stop here; `shutdownForExit` relies on the process ending for
+    /// those, while `shutdownForReuse()` stops them after this returns.
+    private func teardownCommon() {
         privacy.quit()       // nothing locks this Mac from here on (a wait under way says so)
         darken.quit()        // and its screen is lit at once
         files.quit()                 // every transfer stopped, its partial files deleted
         injector.releaseAll()
         server.goodbyeAll(Goodbye(reason: Goodbye.quit), within: 0.1)
         shuttingDown = true
-        audio.shutdown()   // "Audio stopped: Sill is quitting."
         restoreFits(keeping: nil)
         stage.release()
         releaseCheck?.cancel()
@@ -4418,7 +4433,35 @@ package final class StreamCoordinator {
         // The Virtual Desktop's windows to the main display first, synchronously (a window in full screen left to macOS).
         if desktopLife.role == .virtualDesktop { _ = moveVirtualDesktopWindowsOut(waitsForFullScreen: false) }
         displays.removeAll()             // the Desktop's display (the stage's went with its window, above)
+    }
+
+    package func shutdownForExit() {
+        teardownCommon()
+        audio.shutdown()   // "Audio stopped: Sill is quitting."
         displayGuard?.quitting()         // a clean quit while a display was being made is no stop (#380's guard)
+    }
+
+    /// Reusable shutdown while the process keeps running (the app's VV switch
+    /// off, or a restart that builds a replacement coordinator): every
+    /// resource `start()` acquired is released, so the next coordinator
+    /// starts against clean listeners, capture, encoder, audio, watchers
+    /// and the display-reconfiguration registration. Returns only once the
+    /// capture, audio and server stops have completed. Idempotent: a second
+    /// call after the first is a no-op.
+    package func shutdownForReuse() async {
+        guard !shuttingDown else { return }
+        teardownCommon()
+        await capture.stop()
+        await syntheticCapture.stop()
+        await stillCapture.stop()
+        capture.onFrame = nil; syntheticCapture.onFrame = nil; stillCapture.onFrame = nil
+        encoder = nil                  // deinit invalidates the VT session, as in `select`
+        await audio.stopAndWait()
+        await server.stop()
+        remote?.stop()
+        catalog.stop()
+        displays.unwatchReconfiguration()
+        removeWakeObservers()
     }
 
     // MARK: The Virtual Desktop (phase 2b of docs/virtual-desktop-plan.md as revised 2026-11-18)
