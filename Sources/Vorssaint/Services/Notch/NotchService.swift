@@ -174,6 +174,13 @@ final class NotchService: ObservableObject {
     @Published private(set) var geometry = NotchGeometry(
         screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 0, cameraWidth: 0)
     @Published private(set) var expanded = false
+    /// A departure is closing the page: the views draw nothing but black
+    /// until the departure's reveal lands, so the activity the closed
+    /// strip will show never appears inside the closing shape - the mask
+    /// alone is not proof enough, as a swapped-in strip can reach the
+    /// screen ahead of it. Cleared by the reveal, its deadline, or a
+    /// reopen.
+    @Published private(set) var collapsing = false
     /// Which display's window draws the open dashboard: the island's own, or the
     /// copy of the display whose island the pointer opened. One dashboard, one
     /// display, and the windows never move between displays.
@@ -2158,6 +2165,7 @@ final class NotchService: ObservableObject {
         AgentUsageService.shared.pause()
         settingsSignature = ""
         expanded = false
+        collapsing = false
         peeking = false
         dragPlaceholder = false
         endFileDrop()
@@ -2352,6 +2360,7 @@ final class NotchService: ObservableObject {
                                                        wasOpenedByHover: openedByHover,
                                                        takeFocus: takeFocus)
             expanded = true
+            collapsing = false
             // The open island covers a mirrored banner, and the inbox keeps
             // the message; a held one must not reappear after collapsing.
             if notice?.notificationID != nil { noticeWork?.cancel(); noticeWork = nil; notice = nil; noticeExpanded = false }
@@ -2405,6 +2414,11 @@ final class NotchService: ObservableObject {
             // the mutation drives read it to send the departure mask to the
             // window that drew the page, and every other window keeps its strip.
             pageDepartureHost = surface
+            // Black the views out before the mutation swaps the page for the
+            // strip: the strip's activity must not draw inside the closing
+            // shape, however early the swap lands. A departure with no
+            // carrying window has no shape to close, so nothing is gated.
+            if surface != nil { collapsing = true }
         }
         mutatePresentation(transitionContent: collapseTransition) {
             if let removingCaptureID, captureID == removingCaptureID {
@@ -2471,6 +2485,7 @@ final class NotchService: ObservableObject {
             guard let surface, !self.expanded, surface.departsContent else {
                 // A reopen owns the hosting layer: hand it back unmasked, and
                 // let the opening's own transition present the new page.
+                self.collapsing = false
                 self.endDepartureReveal()
                 surface?.finishDeparture()
                 return
@@ -2484,6 +2499,7 @@ final class NotchService: ObservableObject {
                       !self.departureRevealDrawn, let surface = self.departureRevealHost else { return }
                 self.endDepartureReveal()
                 self.clearDepartingCaptureIfNeeded()
+                self.collapsing = false
                 surface.finishDeparture()
             }
             self.departureRevealWork = work
@@ -2519,6 +2535,9 @@ final class NotchService: ObservableObject {
               let surface = departureRevealHost else { return }
         endDepartureReveal()
         clearDepartingCaptureIfNeeded()
+        // The shape has settled and the resting surface has committed:
+        // the strip's activity may draw again, arriving with the fade.
+        collapsing = false
         surface.finishDeparture()
     }
 
@@ -6992,6 +7011,7 @@ extension NotchService {
             peeking = false
             openedByHover = false
             expanded = true
+            collapsing = false
             if notice?.notificationID != nil { noticeWork?.cancel(); noticeWork = nil; notice = nil; noticeExpanded = false }
         }
         inside = windowHost?.containsHover(NSEvent.mouseLocation) == true

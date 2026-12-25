@@ -150,6 +150,7 @@ enum NotchDestinationContract {
         var selected = NotchModule.controls
         var selectedMetric: MetricDetailKind?
         var expanded = false
+        var collapsing = false
         var showsKeyboardFocus = false
         var showingAppPanel = false
         var showingSections = false

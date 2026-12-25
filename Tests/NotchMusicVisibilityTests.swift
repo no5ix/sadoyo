@@ -80,6 +80,9 @@ enum NotchMusicVisibilityTests {
         var running = true
         var suspended = false
         var expanded = false
+        /// A collapse's blackout gate; this contract measures strip
+        /// visibility, and a collapse's reveal is the departure suite's.
+        var collapsing = false
         /// Talkify's presentation as the strip's measure sees it: a phase, a
         /// visual, and a scale. This contract measures surfaces, not HUD content.
         enum TalkifyHUDPhase {

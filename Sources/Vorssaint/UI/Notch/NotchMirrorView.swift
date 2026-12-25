@@ -57,7 +57,12 @@ struct NotchMirrorView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if mirror.expanded {
+        if service.collapsing {
+            // A page is closing somewhere: this copy's resting surface - and
+            // the page it still draws until its model updates - stays black
+            // until the departure's reveal lands.
+            Color.clear.accessibilityHidden(true)
+        } else if mirror.expanded {
             // The page, at the size this display's window presents it, with none
             // of the island's own rest, notice, capture controls, or fullscreen
             // state: this window draws the page, and only the page. It is drawn

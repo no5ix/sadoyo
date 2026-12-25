@@ -124,6 +124,11 @@ struct NotchView: View {
     @ViewBuilder private var surface: some View {
         if service.fullscreenCompact {
             Color.clear.accessibilityHidden(true)
+        } else if service.collapsing {
+            // The page is closing: draw nothing but the backdrop's black.
+            // The strip's activity arrives with the departure's reveal,
+            // never inside the closing shape.
+            Color.clear.accessibilityHidden(true)
         } else if let talkify = service.talkifyPresentation {
             // The HUD is the island's content while the island owns the shape.
             // During a departure it stays mounted, at rest, and rides out with

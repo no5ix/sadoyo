@@ -62,6 +62,19 @@ enum NotchDepartureRevealTests {
             return generation
         }
 
+        // The blackout gate: collapse sets it before the page swaps for the
+        // strip, and only the reveal - settle and resting commit, whichever
+        // lands last - may clear it, so the activity never draws inside
+        // the closing shape.
+        let (gated, gatedHost) = departure()
+        gated.collapsing = true
+        gatedHost.settle()
+        suite.expect(gated.collapsing,
+                     "the shape's settle alone does not ungate the strip's activity")
+        gated.restingSurfaceDidCommit(generation: generation(gated), hostDisplayID: nil)
+        suite.expect(!gated.collapsing,
+                     "the reveal ungates the strip's activity with the fade")
+
         // The click elsewhere: the shape settles while the main thread still has
         // the click's own work, so the swap out of the page comes later.
         let (late, lateHost) = departure()
