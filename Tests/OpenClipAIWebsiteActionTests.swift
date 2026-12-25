@@ -165,7 +165,7 @@ enum OpenClipAIWebsiteActionTests {
     }
 
     private static func effectDoorChecks(_ suite: TestSuite) {
-        let unique = "OpenClipAIWebsiteTests.\(ProcessInfo.processInfo.processIdentifier)"
+        let unique = "vorss.tests.openclip-ai-website.\(ProcessInfo.processInfo.processIdentifier)"
         guard let defaults = UserDefaults(suiteName: unique) else {
             suite.expect(false, "test defaults suite opens")
             return

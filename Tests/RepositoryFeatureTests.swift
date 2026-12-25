@@ -1679,13 +1679,13 @@ enum RepositoryFeatureTests {
         suite.expect(headerLeadsWithMark,
                "the dashboard card leads with the section's own mark, before its name")
 
-        // The mark the section is known by is the Codex mark the AI page draws,
-        // in one view that the card, the gallery's tile and the page's empty
-        // state all use, so one shape stands for one section everywhere.
+        // The mark the section is known by is the Claude mark the AI page
+        // draws, in one view that the card, the gallery's tile and the page's
+        // empty state all use, so one shape stands for one section everywhere.
         let markLines = repository.lines(at: "Sources/Vorssaint/UI/Notch/NotchComponents.swift")
         suite.expect(markLines.contains(where: { $0.contains("struct NotchSectionMark: View") })
-                         && markLines.contains(where: { $0.contains("NotchAgentMark(provider: .codex") }),
-               "the section's mark is the Codex mark the AI page draws, in one shared view")
+                         && markLines.contains(where: { $0.contains("NotchAgentMark(provider: .claude") }),
+               "the section's mark is the Claude mark the AI page draws, in one shared view")
         let galleryLines = repository.lines(at: "Sources/Vorssaint/UI/Notch/NotchSectionsView.swift")
         suite.expect(galleryLines.contains(where: { $0.contains("NotchSectionMark(module: module") }),
                "the gallery's tile wears the same mark as the section's card")

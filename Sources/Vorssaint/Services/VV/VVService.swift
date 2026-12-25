@@ -44,6 +44,11 @@ final class VVService: ObservableObject {
 
     private var coordinator: StreamCoordinator?
     private var remote: RemoteAccess?
+    /// The start/stop lifecycle gate: see `VVStartGate`. It decides
+    /// whether a start may begin and whether a start that has finished
+    /// building its host may publish it, so a stop or a newer start
+    /// during the build never leaves a duplicate host behind.
+    private var startGate = VVStartGate()
     /// The host's live target config. Device-initiated quality changes flow
     /// back through it (mirrors Sill's `AppModel`), so a device's change and a
     /// Sadoyo settings change never undo each other.
@@ -151,13 +156,22 @@ final class VVService: ObservableObject {
         }
     }
 
-    /// Starts the host. Idempotent: a second call while running does nothing.
+    /// Starts the host. Idempotent: a second call while running, or while a
+    /// previous start is still in flight, does nothing. The coordinator is
+    /// published only after `c.start(...)` returns and the start's
+    /// generation is still current, so a `stop()` during the start tears
+    /// the new host down instead of leaving it running unpublished.
     func start() {
-        guard coordinator == nil, Self.shouldRun() else { return }
+        guard coordinator == nil, Self.shouldRun(), let generation = startGate.begin() else { return }
         let config = Self.makeConfig()
         self.config = config
         Task { @MainActor [self] in
+            defer { startGate.end(generation) }
             do {
+                // The host's log ring and file, as Sill.app configures them:
+                // without this the host's lines reach only stdout, which
+                // Finder launches discard.
+                HostLog.shared.configure(keepLines: 200, fileURL: Self.logFileURL())
                 let remote = try makeRemoteAccess(config: config)
                 // The identity is made before the coordinator: its TLS tag goes
                 // into the first Bonjour registration and the home door's TLS.
@@ -171,17 +185,28 @@ final class VVService: ObservableObject {
                     self.config = away ? self.config.applyingAway(change) : self.config.applying(change)
                     return self.config
                 }
+                await c.start(preselect: nil, promptForPermissions: false)
+                // A stop (or a newer start) landed while the host was
+                // starting: this host was never published, so tear it down
+                // here rather than leaving a second host running beside
+                // whatever replaced it.
+                guard startGate.shouldPublish(generation) else {
+                    c.shutdownForExit()
+                    return
+                }
                 self.remote = remote
                 self.coordinator = c
                 self.hostStatus = c.status
                 self.identityProblem = remote.identityProblem
-                await c.start(preselect: nil, promptForPermissions: false)
                 // Open the pairing window so the user can read the code out of
                 // the settings page; it reopens itself when a device asks.
                 remote.openPairing(requestedBy: nil)
                 self.isRunning = true
                 self.statusMessage = nil
             } catch {
+                // Only the current start reports its failure: a superseded
+                // start must not clear a newer host's published state.
+                guard startGate.shouldPublish(generation) else { return }
                 self.coordinator = nil
                 self.remote = nil
                 self.isRunning = false
@@ -191,8 +216,12 @@ final class VVService: ObservableObject {
     }
 
     /// Stops the host and tears its resources down. Safe to call when not
-    /// running. A re-enable builds a fresh coordinator.
+    /// running. A re-enable builds a fresh coordinator. A start still in
+    /// flight is invalidated by the generation bump: it tears its own
+    /// host down when its `c.start(...)` returns instead of publishing
+    /// it, so toggling the switch during a start never strands a host.
     func stop() {
+        startGate.invalidate()
         guard let c = coordinator else {
             isRunning = false
             pairingCode = nil
@@ -255,6 +284,15 @@ final class VVService: ObservableObject {
     /// identity is plain files (docs/decisions/0032-ai-and-sill-secrets-in-plain-storage.md),
     /// mode 0600 each, not Keychain items, so a rebuilt app is not asked for
     /// the login keychain password to read its own pairing identity.
+    /// Where the host's lines go (HostLog): ~/Library/Logs/Sadoyo/Sill.log,
+    /// as Sill.app keeps ~/Library/Logs/Sill/Sill.log. The sink creates
+    /// the directory; a missing library URL falls back to the home folder.
+    private static func logFileURL() -> URL {
+        let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library")
+        return library.appendingPathComponent("Logs/Sadoyo/Sill.log")
+    }
+
     private static func identityDirectory() -> URL {
         let support = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -284,5 +322,54 @@ final class VVService: ObservableObject {
             }
         }
         return remote
+    }
+}
+
+/// The start/stop lifecycle rule for `VVService.start()`/`stop()`.
+///
+/// Building a host is asynchronous (`await c.start(...)`), and the
+/// coordinator used to be published only inside that Task. A second
+/// `start()` in the meantime passed the `coordinator == nil` guard and
+/// built a second host, and a `stop()` in the meantime returned without
+/// stopping anything, leaving the first host running unpublished. Two
+/// live hosts share the vendored host's singletons (`SessionLock`,
+/// `Stats`, `HostLog`) and both capture and advertise, so a device
+/// connecting to the wrong one sees undefined behavior.
+///
+/// `begin()` admits at most one start at a time and hands it a
+/// generation; `invalidate()` (every `stop()`) bumps the generation and
+/// frees the slot, so a start still building finds `shouldPublish`
+/// false and tears its own host down instead of publishing it. Pure
+/// and nonisolated so the rule is testable without a host.
+nonisolated struct VVStartGate {
+    private var current = 0
+    private var inFlight: Int?
+
+    /// Admits a start and returns its generation, or nil while another
+    /// start is in flight.
+    mutating func begin() -> Int? {
+        guard inFlight == nil else { return nil }
+        inFlight = current
+        return current
+    }
+
+    /// Whether the start carrying `generation` may publish its host:
+    /// only the start that is still current and still in flight.
+    func shouldPublish(_ generation: Int) -> Bool {
+        inFlight == generation && generation == current
+    }
+
+    /// The start carrying `generation` finished building (published or
+    /// torn down): free the slot if it is still this start's.
+    mutating func end(_ generation: Int) {
+        if inFlight == generation { inFlight = nil }
+    }
+
+    /// A stop: invalidate every start in flight and free the slot, so a
+    /// replacement start may begin at once and the superseded start's
+    /// `shouldPublish` stays false.
+    mutating func invalidate() {
+        current += 1
+        inFlight = nil
     }
 }

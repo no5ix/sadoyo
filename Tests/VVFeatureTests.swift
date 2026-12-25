@@ -19,6 +19,7 @@ enum VVFeatureTests {
     static func run(_ suite: TestSuite) {
         catalogChecks(suite)
         startStopRuleChecks(suite)
+        startGateChecks(suite)
         configMappingChecks(suite)
         identityStoreChecks(suite)
         localizationChecks(suite)
@@ -118,6 +119,49 @@ enum VVFeatureTests {
                "installed and off: no server")
         suite.expect(VVService.shouldRun(featureInstalled: true, enabled: true),
                "installed and on: the server runs, at launch included")
+    }
+
+    private static func startGateChecks(_ suite: TestSuite) {
+        // A start in flight blocks a second start, so two calls can never
+        // build two coordinators sharing the host's singletons.
+        var gate = VVStartGate()
+        guard let first = gate.begin() else {
+            suite.expect(false, "the first start is admitted")
+            return
+        }
+        suite.expect(gate.begin() == nil,
+               "a second start while one is in flight is refused")
+        suite.expect(gate.shouldPublish(first),
+               "the in-flight start may publish while it is current")
+        gate.end(first)
+        suite.expect(!gate.shouldPublish(first),
+               "a finished start may not publish again")
+
+        // A stop during the build invalidates it: the superseded start
+        // must tear its host down instead of publishing it, and a fresh
+        // start may begin at once and publish.
+        var stopped = VVStartGate()
+        guard let doomed = stopped.begin() else {
+            suite.expect(false, "a start is admitted before the stop")
+            return
+        }
+        stopped.invalidate()
+        suite.expect(!stopped.shouldPublish(doomed),
+               "a start invalidated by stop() may not publish")
+        guard let replacement = stopped.begin() else {
+            suite.expect(false, "a start may begin right after a stop")
+            return
+        }
+        suite.expect(replacement != doomed,
+               "the replacement start carries a new generation")
+        suite.expect(stopped.shouldPublish(replacement),
+               "the replacement start may publish")
+        stopped.end(doomed)
+        suite.expect(stopped.shouldPublish(replacement),
+               "the superseded start finishing must not free the replacement's slot")
+        stopped.end(replacement)
+        suite.expect(!stopped.shouldPublish(replacement),
+               "the replacement may not publish after it finished")
     }
 
     private static func configMappingChecks(_ suite: TestSuite) {
