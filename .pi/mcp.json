@@ -2,6 +2,9 @@
   "mcpServers": {
     "playwright": {
       "enabled": false
+    },
+    "peekaboo": {
+      "enabled": true
     }
   }
 }
