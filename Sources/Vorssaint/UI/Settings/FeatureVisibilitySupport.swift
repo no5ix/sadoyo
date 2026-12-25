@@ -383,6 +383,7 @@ extension AppFeature {
         case .vv: return FeatureSettingsDestination(.vv)
         case .openClip: return FeatureSettingsDestination(.openClip)
         case .tailRemote: return FeatureSettingsDestination(.tailRemote)
+        case .defi: return FeatureSettingsDestination(.defi)
         case .homebrew: return FeatureSettingsDestination(.homebrew)
         case .appUpdates: return FeatureSettingsDestination(.appUpdates)
         case .screenshot:
@@ -446,6 +447,7 @@ enum FeatureVisibilitySupport {
         case .vv: return [.vv]
         case .openClip: return [.openClip]
         case .tailRemote: return [.tailRemote]
+        case .defi: return [.defi]
         case .keyDebounce: return [.keyboardDebounce]
         case .inputSourceMemory: return [.inputSourceMemory]
         case .superKey: return [.superKey]

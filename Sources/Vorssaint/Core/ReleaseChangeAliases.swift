@@ -150,6 +150,7 @@ enum ReleaseChangeAliases {
         case .vv: return ["vv", "sill", "remote control", "remote", "control my mac", "screen sharing", "ios remote", "iphone control", "pairing"]
         case .openClip: return ["openclip", "selection popup", "selection actions", "clipboard actions", "text selection menu"]
         case .tailRemote: return ["tailremote", "tailscale", "remote desktop", "remote viewer", "browser viewer", "web viewer", "share screen", "control from browser", "tailnet"]
+        case .defi: return ["defi", "window manager", "tiling", "scrolling columns", "niri"]
         case .notch: return ["dynamic island", "island", "islands", "notch", "volume keys", "volume key",
             "mute key", "volume feedback", "volume indicator", "volume notice", "new track indicator",
             "displays without a notch", "displays without a camera cutout"]

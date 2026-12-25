@@ -93,7 +93,10 @@ if [[ ! -f "$TARBALL_PATH" ]]; then
 fi
 
 rm -rf "$SRC_DIR" "$BUILD_DIR" "$BUILD_SRV_DIR"
-tar -xjf "$TARBALL_PATH" -C "$SRC_PARENT"
+# Test certificate/key material under framework/data_files is not needed to
+# build the libraries; some sandboxes refuse creating .key/.pem files, so
+# skip that subtree instead of failing the whole extraction.
+tar --exclude='*/data_files/*' --exclude='*.key' --exclude='*.pem' -xjf "$TARBALL_PATH" -C "$SRC_PARENT"
 
 # Replace the default config header so installed headers match the compiled static libraries
 # without requiring consumers (CMakeLists.txt / Package.swift) to pass -DMBEDTLS_CONFIG_FILE.

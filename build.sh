@@ -289,7 +289,10 @@ OC_LIB_FLAGS=(-I "$OC_OUT" -L "$OC_OUT" \
     -lSDWebImage -lSDWebImageSVGCoder -lSDWebImageSwiftUI)
 
 DEFI_OUT="build/defi"
-DEFI_LIB_FLAGS=(-package-name sadoyo-defi -I "$DEFI_OUT" -L "$DEFI_OUT" \
+# No -package-name here: a swiftc invocation takes only one, and VV_LIB_FLAGS
+# already sets it (sadoyo-vv) so the app can see SillHostCore's package-scoped
+# API. Sadoyo only uses Defi's public API, so the Defi modules load fine.
+DEFI_LIB_FLAGS=(-I "$DEFI_OUT" -L "$DEFI_OUT" \
     -lTOMLDecoder -lDefiModel -lDefiCore -lDefiConfig)
 
 # The Defi feature vendors qeude/Defi (ThirdParty/Defi) as static modules.
@@ -358,7 +361,7 @@ build_defi_helper() {
     swiftc -O -target "$target15" -sdk "$helper_sdk" \
         -package-name sadoyo-defi -I "$out" -L "$out" \
         -lTOMLDecoder -lDefiModel -lDefiCore -lDefiConfig -lDefiIPC \
-        ThirdParty/Defi/Sources/DefiCLI/*.swift -o build/defi
+        ThirdParty/Defi/Sources/DefiCLI/*.swift -o build/defi-cli
     rm -rf "build/$DEFI_HELPER_APP"
     mkdir -p "build/$DEFI_HELPER_APP/Contents/MacOS"
     cp build/defi-daemon "build/$DEFI_HELPER_APP/Contents/MacOS/defi-daemon"
@@ -542,6 +545,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/OpenClipStrings.swift
         Sources/Vorssaint/Services/OpenClip/OpenClipService.swift
         Sources/Vorssaint/Core/TailRemoteStrings.swift
+        Sources/Vorssaint/Core/DefiStrings.swift
         Sources/Vorssaint/Services/TailRemote/TailRemoteService.swift
         Sources/Vorssaint/Core/NotchStrings.swift
         Sources/Vorssaint/Core/NotchTourStrings.swift
@@ -1031,7 +1035,11 @@ echo "▸ Generating app icon…"
 swift Tools/MakeIcon.swift build/AppIcon.iconset
 xattr -c -r build/AppIcon.iconset build/AppIcon.icns build/MenuBarIcon.png build/MenuBarIcon@2x.png build/BrandMark.png 2>/dev/null || true
 ACTOOL_BIN="$(xcrun --find actool 2>/dev/null || true)"
-ICON_TMP="$(mktemp -d)"
+# mktemp -d honours TMPDIR only on some platforms; stage under a
+# workspace-local temp dir so sandboxed environments that deny writes to
+# the system temp directory can still build. cleanup() removes both.
+mkdir -p .build-tmp
+ICON_TMP="$(mktemp -d -p "$PWD/.build-tmp")"
 ADAPTIVE_SKIP=""
 if [[ -z "$ACTOOL_BIN" ]]; then
     ADAPTIVE_SKIP="actool not found (adaptive icons need Xcode 26+)"
@@ -1060,7 +1068,7 @@ if [[ -n "$ADAPTIVE_SKIP" ]]; then
     echo "  adaptive icon skipped: $ADAPTIVE_SKIP (Dock falls back to AppIcon.icns)"
 fi
 echo "▸ Assembling and signing bundle…"
-STAGE_TMP="$(mktemp -d)"
+STAGE_TMP="$(mktemp -d -p "$PWD/.build-tmp")"
 STAGE="$STAGE_TMP/$APP_NAME.app"
 mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources" \
     "$STAGE/Contents/Library/LaunchDaemons" "$STAGE/Contents/Library/LaunchServices"
@@ -1070,7 +1078,7 @@ mkdir -p "$STAGE/Contents/Frameworks"
 cp "build/$NOW_PLAYING_ADAPTER" "$STAGE/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
 mkdir -p "$STAGE/Contents/Helpers"
 cp -R "build/$DEFI_HELPER_APP" "$STAGE/Contents/Helpers/$DEFI_HELPER_APP"
-cp build/defi "$STAGE/Contents/Helpers/defi"
+cp build/defi-cli "$STAGE/Contents/Helpers/defi"
 cp ThirdParty/Defi/config.example.toml "$STAGE/Contents/Resources/defi-config.example.toml"
 cp Resources/now-playing.pl "$STAGE/Contents/Resources/now-playing.pl"
 cp Resources/agent-prices.json "$STAGE/Contents/Resources/agent-prices.json"
