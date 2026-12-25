@@ -206,6 +206,9 @@ enum NotchHoverTests {
         var childWindowFrames: [CGRect] = []
         func pointerOverChildWindow(_ point: CGPoint) -> Bool { childWindowFrames.contains { $0.contains(point) } }
         var windowHost: Host? = Host()
+        /// A page departure in flight; nil whenever no collapse is masking
+        /// the content, as in every hover scenario here.
+        var departureRevealHost: Host?
         var geometry = NotchGeometry(screen: CGRect(x: -1920, y: 900, width: 1920, height: 1080),
                                      safeAreaTop: 0, cameraWidth: 0, menuBarHeight: 22, compactSideRoom: 64)
         var compactActivityGeometry: NotchGeometry { geometry.compactMusicGeometry }

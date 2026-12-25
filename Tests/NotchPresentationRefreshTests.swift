@@ -295,6 +295,9 @@ enum NotchPresentationRefreshContract {
             rearmAsks.append((overIsland, surfaceChanged))
         }
         var windowHost: Host? = Host()
+        /// A page departure in flight on this fixture's one window; nil
+        /// whenever no collapse is masking the content.
+        var departureRevealHost: Host?
         /// The window a collapsing page's departure masks; this fixture has one
         /// window, so a page departure is never routed to a copy.
         var pageDepartureHost: Host?

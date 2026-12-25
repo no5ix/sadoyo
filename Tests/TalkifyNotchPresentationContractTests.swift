@@ -124,11 +124,22 @@ enum TalkifyNotchPresentationContract {
             settledActions.removeAll()
             actions.forEach { $0() }
         }
+
+        /// The departure's blackout lifted, as `NotchWindowHost.finishDeparture`
+        /// lifts it once the closing spring has settled.
+        var departuresFinished = 0
+        func finishDeparture() {
+            departuresFinished += 1
+            departsContent = false
+        }
     }
 
     class State: ObservableObject {
         let objectWillChange = ObservableObjectPublisher()
         var windowHost: Host?
+        /// A page departure in flight; Talkify's own departure never arms
+        /// one, so its finish always answers for itself.
+        var departureRevealHost: Host?
         var displayID: CGDirectDisplayID?
         var geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900),
                                      safeAreaTop: 32, cameraWidth: 210)
@@ -311,6 +322,8 @@ enum TalkifyNotchPresentationTests {
                          "the HUD left when the closing spring settled")
             suite.expect(host.transitions == [.reveal, .depart, .dismiss],
                          "the strip's content arrived when the collapse settled")
+            suite.expect(host.departuresFinished == 1 && !host.departsContent,
+                         "the settled collapse finishes its departure, so the resting activity fades in instead of a bare black pill")
 
             service.retireTalkifyPresentation(sessionID: session)
             suite.expect(host.transitions == [.reveal, .depart, .dismiss],
@@ -354,6 +367,8 @@ enum TalkifyNotchPresentationTests {
                          "the levels rest with the HUD")
             suite.expect(host.transitions.last == .dismiss,
                          "the strip's own content arrives the way a hover's close brings it")
+            suite.expect(host.departuresFinished == 1 && !host.departsContent,
+                         "the settled collapse finishes its departure, so the resting activity fades in instead of a bare black pill")
         }
     }
 

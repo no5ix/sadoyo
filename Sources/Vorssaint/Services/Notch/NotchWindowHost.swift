@@ -357,7 +357,9 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
             // screen in the resting shape, flushed ahead of the resize, or
             // ahead of the surface drawn beneath it. A fade is not motion.
             canvas.transitionContent(.reveal, shapeSnaps: true)
-        } else if transitionContent == .none && canvas.departsContent {
+        } else if transitionContent == .depart {
+            canvas.transitionContent(.depart)
+        } else if canvas.departsContent {
             // An unrelated, non-animated refresh must not restore content
             // halfway through a coordinated departure.
         } else { canvas.restoreContent() }
@@ -1216,6 +1218,11 @@ private final class NotchCanvas: NSView {
     private var outlineEnabled = false
     private var outlineColor = NSColor.white
     private let contentVisibility = CALayer()
+    /// The island is black for the length of a departure: the mask's model
+    /// opacity is 0, not just its animation's end value, so removing the
+    /// animation can never re-expose the page the island just closed on.
+    /// Only finishDeparture and restoreContent clear it.
+    private var departureBlackout = false
     /// The companion beside the camera while it steps into a notice or back
     /// out, kept out of the content, which fades, blurs and grows as it
     /// arrives, so it stays sharp in its place throughout.
@@ -1431,9 +1438,7 @@ private final class NotchCanvas: NSView {
 
     private static let motionKey = "notch.resize"
     private static let departureKey = "notchDeparture"
-    var departsContent: Bool {
-        contentVisibility.animation(forKey: "notch.opacity")?.value(forKey: Self.departureKey) as? Bool == true
-    }
+    var departsContent: Bool { departureBlackout }
     /// A resting silhouette shows its model path. Until that path is
     /// committed, the presentation layer still describes the previous one,
     /// and a resize starting there would replay a size already left.
@@ -1635,14 +1640,14 @@ private final class NotchCanvas: NSView {
 
     func transitionContent(_ kind: NotchContentTransition, shapeSnaps: Bool = false) {
         guard kind != .none else { return }
-        // A coordinated page departure owns the content visibility. A notice
-        // ending mid-collapse asks for its own ending fade, which ends with
-        // content at full opacity: lifting the departure's mask there fades
-        // the resting surface in inside the closing shape and leaves the
-        // departure's reveal - its only owner - with no departure to finish.
-        // The ending's state change is kept; its visual is the reveal's to
-        // deliver, as the neutral refreshes' rule in present() already assumes.
-        if kind == .dismiss, departsContent, !shapeSnaps { return }
+        // A departure blacks the island out and owns the content visibility
+        // until finishDeparture. Every other transition - a notice ending, a
+        // reveal, a replace - would remove the mask and fade whatever SwiftUI
+        // happens to be drawing back in inside the closing shape, and the
+        // departure's reveal, the blackout's only owner, would then find no
+        // departure left to finish. The state change is kept; its visual is
+        // the reveal's to deliver.
+        if kind != .depart, departsContent { return }
         let currentOpacity = contentVisibility.presentation()?.opacity ?? contentVisibility.opacity
         let presentedArrival = self.presentedArrival
         contentVisibility.removeAnimation(forKey: "notch.opacity")
@@ -1685,7 +1690,8 @@ private final class NotchCanvas: NSView {
                 animation.isRemovedOnCompletion = false
                 animation.setValue(true, forKey: Self.departureKey)
             }
-            contentVisibility.opacity = 1
+            departureBlackout = kind == .depart
+            contentVisibility.opacity = kind == .depart ? 0 : 1
             contentVisibility.add(animation, forKey: "notch.opacity")
             // A fade is not motion; a shape that snaps into place brings no
             // blur or growth, and departing content only leaves.
@@ -1711,6 +1717,8 @@ private final class NotchCanvas: NSView {
     /// surface, whichever of the two lands last.
     func finishDeparture() {
         guard departsContent else { return }
+        departureBlackout = false
+        contentVisibility.opacity = 1
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let animation = CABasicAnimation(keyPath: "opacity")
@@ -1727,6 +1735,7 @@ private final class NotchCanvas: NSView {
     }
 
     func restoreContent() {
+        departureBlackout = false
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         contentVisibility.removeAnimation(forKey: "notch.opacity")
