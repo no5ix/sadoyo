@@ -11,6 +11,7 @@ enum SettingsBackupSupport {
     static let appVersionKey = "vorssaintBackupAppVersion"
     static let settingsKey = "settings"
     static let formatVersion = 1
+    static let openClipSettingsSnapshotKey = "sadoyo.openClip.settingsSnapshot"
 
     /// `Vorssaint --export-settings FILE` and `Vorssaint --import-settings FILE`
     /// write and apply the same file as the buttons in Advanced settings.
@@ -122,6 +123,45 @@ enum SettingsBackupSupport {
         DefaultsKey.featureHubKeptFeatures,
         DefaultsKey.brightnessUpdatePromptState,
         DefaultsKey.panelCollapsedResetVersion,
+        // Talkify preferences share Sadoyo's standard defaults domain. Local
+        // destination folders are machine-specific and are excluded below.
+        "talkify.enabled",
+        "talkify.languageIdentifier",
+        "talkify.secondaryLanguageIdentifier",
+        "talkify.insertionDestination",
+        "talkify.readAloudTranslates",
+        "talkify.readAloudVoiceID",
+        "talkify.promptShapingEnabled",
+        "talkify.selectedShapingPromptID",
+        "talkify.shapingPrompts",
+        "talkify.saveDictationHistory",
+        "talkify.translationTargetLanguageIdentifier",
+        "talkify.liveTranscriptTranslationTargetLanguageIdentifier",
+        "talkify.dropTranscriptionEnabled",
+        "talkify.transcriptDestination",
+        "talkify.fileTranscriptionLanguageIdentifier",
+        "talkify.soundsEnabled",
+        "talkify.soundVolume",
+        "talkify.soundSet",
+        "talkify.duckOtherAudioWhileDictating",
+        "talkify.hudShowsTranscript",
+        "talkify.hudScale",
+        "talkify.hudClearsMenuBar",
+        "talkify.revealStyle",
+        "talkify.hudPalette",
+        "talkify.voiceVisual",
+        "talkify.waveformStyle",
+        "talkify.longDraftStyle",
+        "talkify.flyingGhostShowsDraft",
+        "talkify.triggerKey",
+        "talkify.mouseTrigger",
+        "talkify.secondaryTriggerKey",
+        "talkify.translateTriggerKey",
+        "talkify.readAloudShortcutKey",
+        "talkify.translateShortcutKey",
+        // One nested OpenClip snapshot lets its typed settings catalog
+        // validate and restore its own settings without widening this allowlist.
+        openClipSettingsSnapshotKey,
     ]
 
     /// Never exported: live state, per-machine placement, private content and
@@ -227,6 +267,9 @@ enum SettingsBackupSupport {
         // A fit measured against one Mac's camera housing would misfit another's.
         DefaultsKey.notchCameraFitWidth,
         DefaultsKey.notchCameraFitHeight,
+        // Folder destinations are authority on this Mac, not portable preferences.
+        "talkify.historyFolderPath",
+        "talkify.transcriptFolderPath",
     ]
 
     /// The file's content: an envelope with the format version, the app
@@ -493,6 +536,27 @@ enum SettingsBackupSupport {
     /// code that trusts its own settings.
     static func valueLooksRight(_ key: String, _ value: Any) -> Bool {
         switch key {
+        case "talkify.enabled", "talkify.readAloudTranslates", "talkify.promptShapingEnabled",
+             "talkify.saveDictationHistory", "talkify.dropTranscriptionEnabled",
+             "talkify.soundsEnabled", "talkify.duckOtherAudioWhileDictating",
+             "talkify.hudShowsTranscript", "talkify.hudClearsMenuBar",
+             "talkify.flyingGhostShowsDraft":
+            return isBoolean(value)
+        case "talkify.shapingPrompts":
+            return value is Data
+        case "talkify.soundVolume", "talkify.hudScale":
+            return isNumber(value)
+        case "talkify.languageIdentifier", "talkify.secondaryLanguageIdentifier",
+             "talkify.insertionDestination", "talkify.readAloudVoiceID",
+             "talkify.selectedShapingPromptID", "talkify.translationTargetLanguageIdentifier",
+             "talkify.liveTranscriptTranslationTargetLanguageIdentifier",
+             "talkify.transcriptDestination", "talkify.fileTranscriptionLanguageIdentifier",
+             "talkify.soundSet", "talkify.revealStyle", "talkify.hudPalette",
+             "talkify.voiceVisual", "talkify.waveformStyle", "talkify.longDraftStyle",
+             "talkify.triggerKey", "talkify.mouseTrigger", "talkify.secondaryTriggerKey",
+             "talkify.translateTriggerKey", "talkify.readAloudShortcutKey",
+             "talkify.translateShortcutKey":
+            return value is String
         case DefaultsKey.notchQuickAccessSide, DefaultsKey.notchQuickAccessSecond, DefaultsKey.notchQuickAccessThird:
             return value is String
         default: break

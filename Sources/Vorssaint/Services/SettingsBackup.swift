@@ -3,6 +3,7 @@
 
 import AppKit
 import UniformTypeIdentifiers
+import OpenClip
 
 /// Settings backup: writes the exportable preferences to a plist and brings
 /// one back in. Importing replaces the current preferences and relaunches, so
@@ -13,7 +14,7 @@ enum SettingsBackup {
     @discardableResult
     static func runExportPanel() -> Bool? {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Vorssaint Settings.plist"
+        panel.nameFieldStringValue = "Sadoyo Settings.plist"
         panel.allowedContentTypes = [.propertyList]
         panel.canCreateDirectories = true
         NSApp.activate(ignoringOtherApps: true)
@@ -28,8 +29,15 @@ enum SettingsBackup {
         // object(forKey:) sees through to registered defaults, so the file is
         // a complete snapshot: importing it reproduces this exact setup even
         // where the user never touched a control.
-        let payload = SettingsBackupSupport.payload(appVersion: AppInfo.version) {
+        var payload = SettingsBackupSupport.payload(appVersion: AppInfo.version) {
             defaults.object(forKey: $0)
+        }
+        // OpenClip owns a typed settings catalog and a separate secret store.
+        // Embed its validated non-secret snapshot in this same Sadoyo file.
+        if let snapshot = MainActor.assumeIsolated({ OpenClipEmbeddedEngine.shared.settingsBackupSnapshot() }),
+           var settings = payload[SettingsBackupSupport.settingsKey] as? [String: Any] {
+            settings[SettingsBackupSupport.openClipSettingsSnapshotKey] = snapshot
+            payload[SettingsBackupSupport.settingsKey] = settings
         }
         do {
             let data = try PropertyListSerialization.data(fromPropertyList: payload,
@@ -86,6 +94,10 @@ enum SettingsBackup {
     /// defaults) and writes the file's values.
     static func apply(settings: [String: Any]) {
         let defaults = UserDefaults.standard
+        var appSettings = settings
+        let openClipSnapshot = appSettings.removeValue(
+            forKey: SettingsBackupSupport.openClipSettingsSnapshotKey
+        ) as? Data
         let localRecorderPresets = defaults.data(forKey: DefaultsKey.recorderEditorPresets)
         let localWatermark = defaults.string(forKey: DefaultsKey.screenshotWatermarkStyle)
         let localWatermarkPresets = defaults.string(forKey: DefaultsKey.screenshotWatermarkPresets)
@@ -103,24 +115,29 @@ enum SettingsBackup {
             }
         let windowLayoutPaths = SettingsBackupSupport.pathIdentities(
             in: defaults.stringArray(forKey: DefaultsKey.windowLayoutIgnoredApps) ?? [])
-        for key in SettingsBackupSupport.keysToClear(whenImporting: settings) {
+        for key in SettingsBackupSupport.keysToClear(whenImporting: appSettings) {
             defaults.removeObject(forKey: key)
         }
-        for (key, value) in settings {
+        for (key, value) in appSettings {
             defaults.set(value, forKey: key)
         }
-        if let shared = SettingsBackupSupport.sharedSwitcherPauseList(in: settings) {
+        if let openClipSnapshot {
+            _ = MainActor.assumeIsolated {
+                OpenClipEmbeddedEngine.shared.restoreSettingsBackupSnapshot(openClipSnapshot)
+            }
+        }
+        if let shared = SettingsBackupSupport.sharedSwitcherPauseList(in: appSettings) {
             defaults.set(shared, forKey: DefaultsKey.switcherPreviewExcludedApps)
         }
-        if let restored = settings[DefaultsKey.recorderEditorPresets] as? Data {
+        if let restored = appSettings[DefaultsKey.recorderEditorPresets] as? Data {
             defaults.set(SettingsBackupSupport.preservingLocalPresetImages(
                 restored: restored, local: localRecorderPresets), forKey: DefaultsKey.recorderEditorPresets)
         }
         defaults.set(SettingsBackupSupport.restoredScreenshotWatermark(
-            restored: settings[DefaultsKey.screenshotWatermarkStyle] as? String,
+            restored: appSettings[DefaultsKey.screenshotWatermarkStyle] as? String,
             local: localWatermark), forKey: DefaultsKey.screenshotWatermarkStyle)
         defaults.set(SettingsBackupSupport.restoredScreenshotWatermarkPresets(
-            restored: settings[DefaultsKey.screenshotWatermarkPresets] as? String,
+            restored: appSettings[DefaultsKey.screenshotWatermarkPresets] as? String,
             local: localWatermarkPresets), forKey: DefaultsKey.screenshotWatermarkPresets)
         for (key, paths) in carried where !paths.isEmpty {
             defaults.set(SettingsBackupSupport.restoredExceptionList(
@@ -157,7 +174,7 @@ enum SettingsBackup {
                 .contains { $0.processIdentifier != pid }
             guard !running else { failCommand("quit the app before importing settings") }
             guard let settings = readSettings(at: URL(fileURLWithPath: path)) else {
-                failCommand("\(path) is not a valid Vorssaint backup")
+                failCommand("\(path) is not a valid Sadoyo backup")
             }
             Defaults.register()
             apply(settings: settings)
