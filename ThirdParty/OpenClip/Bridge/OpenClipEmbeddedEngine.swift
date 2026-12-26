@@ -266,7 +266,7 @@ public final class OpenClipEmbeddedEngine {
     }
 
     private static func isDynamicActionOptionKey(_ name: String) -> Bool {
-        name.range(of: "^action\\..+\\.option\\.[^.]+$", options: .regularExpression) != nil
+        name.range(of: "^action\\..+\\.option\\..+$", options: .regularExpression) != nil
     }
 
     /// OpenClip's catalog also contains machine state, security trust
