@@ -105,7 +105,7 @@ struct NotchFilesView: View {
             outputPanel?.cancel(nil)
             outputPanel = nil
             // Only the island's own page holds the island open.
-            if !preview { service.keepFileInteractionOpen(false) }
+            if !preview { service.keepFileInteractionOpen(false, on: pageDisplay) }
         }
         .onChange(of: features.revision) {
             if !AppFeature.mediaTools.isAvailable {
