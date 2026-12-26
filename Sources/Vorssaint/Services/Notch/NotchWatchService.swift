@@ -84,7 +84,7 @@ final class NotchWatchService: ObservableObject {
 
     // MARK: Choosing
 
-    func chooseArea() {
+    func chooseArea(on display: CGDirectDisplayID? = nil) {
         guard NotchWatchSupport.isEnabled(), selection == nil, !ScreenshotSelectionController.isSessionOnScreen else { return }
         // Asked of the system: nothing keeps the shared state current for Watch.
         guard CGPreflightScreenCaptureAccess() else {
@@ -103,12 +103,12 @@ final class NotchWatchService: ObservableObject {
             guard let self, self.choiceGeneration == choice else { return }
             self.selection = nil
             guard case .region(let region) = outcome else { return }
-            Task { @MainActor [weak self] in await self?.watch(region, choice: choice) }
+            Task { @MainActor [weak self] in await self?.watch(region, choice: choice, reopenOn: display) }
         }
     }
 
     @MainActor
-    private func watch(_ region: RecorderSupport.Region, choice: UUID) async {
+    private func watch(_ region: RecorderSupport.Region, choice: UUID, reopenOn display: CGDirectDisplayID?) async {
         guard choiceGeneration == choice, NotchWatchSupport.isEnabled() else { return }
         let notch = NotchService.shared
         let protected = notch.protectedWindowIDs.union(notch.captureChromeWindowIDs)
@@ -147,7 +147,7 @@ final class NotchWatchService: ObservableObject {
         // Another area has other lines: its reading starts automatic again.
         headlineLine = nil
         begin(target)
-        notch.open(.watch, feedback: false)
+        notch.open(.watch, feedback: false, on: display)
     }
 
     // MARK: Watching
