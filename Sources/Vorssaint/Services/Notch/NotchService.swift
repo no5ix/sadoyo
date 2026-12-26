@@ -2675,7 +2675,7 @@ final class NotchService: ObservableObject {
                 self.hoverWork = nil
                 guard self.running, !self.suspended, !self.inside,
                       self.windowHost?.containsHover(NSEvent.mouseLocation) != true,
-                      !self.pointerOverChildWindow(NSEvent.mouseLocation) else { return }
+                      !(self.windowHost.map { self.pointerOverChildWindow(NSEvent.mouseLocation, in: $0.panel) } == true) else { return }
                 self.releaseNotification()
                 guard !self.pinned, !self.heldDrag, !self.keepsWorkingSurface, self.captureControls == nil,
                       !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation),
@@ -3206,7 +3206,7 @@ final class NotchService: ObservableObject {
     func shelfDragMoved(to point: CGPoint) {
         // AppKit reports every move of the drag, so the cheap checks go first.
         guard heldDrag, expanded, !pinned, windowHost?.containsHover(point) != true,
-              !pointerOverChildWindow(point), !keepsWorkingSurface else {
+              !(windowHost.map { pointerOverChildWindow(point, in: $0.panel) } == true), !keepsWorkingSurface else {
             shelfDragExitWork?.cancel(); shelfDragExitWork = nil
             return
         }
@@ -3216,7 +3216,7 @@ final class NotchService: ObservableObject {
             self.shelfDragExitWork = nil
             guard self.heldDrag, self.expanded, !self.pinned, !self.keepsWorkingSurface,
                   self.windowHost?.containsHover(NSEvent.mouseLocation) != true,
-                  !self.pointerOverChildWindow(NSEvent.mouseLocation) else { return }
+                  !(self.windowHost.map { self.pointerOverChildWindow(NSEvent.mouseLocation, in: $0.panel) } == true) else { return }
             // The drag goes on, and ends, without an island to hold open.
             self.heldDrag = false
             self.collapse()
