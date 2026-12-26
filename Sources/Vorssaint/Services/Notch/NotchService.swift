@@ -2614,7 +2614,8 @@ final class NotchService: ObservableObject {
         let wasInside = inside
         inside = watchesHiddenHover ? geometry.contains(point, in: geometry.collapsed)
             && windowHost?.isConcealedForMissionControl == false
-            : windowHost?.containsHover(point) == true || pointerOverChildWindow(point)
+            : windowHost?.containsHover(point) == true
+                || windowHost.map { pointerOverChildWindow(point, in: $0.panel) } == true
         hoverState.update(pointerInside: inside)
         // The music strip names its song only while the pointer stays on the
         // island: leaving ends it, and a name left from before goes on return.
@@ -5128,7 +5129,9 @@ final class NotchService: ObservableObject {
     /// window, whose frame is that display's, so a pointer on one display is
     /// never taken for a pointer on another.
     private func pointerOverMirror(_ mirror: NotchMirror) -> Bool {
-        mirror.host.containsHover(NSEvent.mouseLocation)
+        let point = NSEvent.mouseLocation
+        return mirror.host.containsHover(point)
+            || pointerOverChildWindow(point, in: mirror.host.panel)
     }
 
     /// The pointer reached, or left, a copy's island.
@@ -6075,11 +6078,14 @@ final class NotchService: ObservableObject {
     /// A screenshot preview closes through its controller, which keeps it
     /// while a share link is still being made.
     private func clickedElsewhere() {
+        let point = NSEvent.mouseLocation
         guard !keepsSurfaceOnClick,
-              windowHost?.contains(NSEvent.mouseLocation) != true,
-              !mirrors.values.contains(where: { $0.model.shown && $0.host.contains(NSEvent.mouseLocation) }),
-              (NSApp.delegate as? AppDelegate)?.isOverStatusItem(NSEvent.mouseLocation) != true,
-              !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation) else { return }
+              !(windowHost.map { $0.containsHover(point) || pointerOverChildWindow(point, in: $0.panel) } == true),
+              !mirrors.values.contains(where: {
+                  $0.model.shown && ($0.host.containsHover(point) || pointerOverChildWindow(point, in: $0.host.panel))
+              }),
+              (NSApp.delegate as? AppDelegate)?.isOverStatusItem(point) != true,
+              !AssistiveKeyboard.ownsCocoaPoint(point) else { return }
         if showsCapturePreview { captureDismiss?() } else { collapse() }
     }
 
@@ -6096,8 +6102,12 @@ final class NotchService: ObservableObject {
         }
     }
 
-    private func pointerOverChildWindow(_ point: CGPoint) -> Bool {
-        panel?.childWindows?.contains { $0.isVisible && $0.frame.contains(point) } == true
+    /// A menu or popover attached to an island belongs to that island's
+    /// interactive surface, even when AppKit hosts it in a separate child window.
+    /// The panel is supplied by the display whose island owns the open page;
+    /// using the primary panel for a mirror would test the wrong screen's frame.
+    private func pointerOverChildWindow(_ point: CGPoint, in panel: NotchPanel) -> Bool {
+        panel.childWindows?.contains { $0.isVisible && $0.frame.contains(point) } == true
     }
 
     private func syncGestures() {
