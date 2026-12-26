@@ -308,10 +308,13 @@ struct SuxClipboardHistoryPanelView: View {
         if let preview = model.preview {
             ZStack {
                 Color.black.opacity(0.34)
-                    .highPriorityGesture(TapGesture(count: 2).onEnded { model.dismissPreview() })
+                    .highPriorityGesture(TapGesture(count: 2).onEnded { })
                     .onTapGesture { model.dismissPreview() }
                     .accessibilityLabel("Close preview")
                 previewCard(preview, size: size)
+            }
+            .overlay {
+                SuxClipboardPreviewRightClick(onClose: { model.dismissPreview() })
             }
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .transition(.opacity)
@@ -319,15 +322,16 @@ struct SuxClipboardHistoryPanelView: View {
     }
 
     /// The preview card. It closes on its backdrop, on its own close button,
-    /// and on the previewed content itself: a click on what is being previewed
-    /// is the shortest way back to the grid, for a text preview exactly as for
-    /// an image preview — and a double click closes too, spelled as its own
-    /// gesture so the second click is consumed by the preview instead of
-    /// falling through to the card underneath and pasting it. The taps are
-    /// high-priority because selectable text's own selection machinery consumes
-    /// a plain click, and a double click selects a word, before an ancestor's
-    /// tap gesture ever sees them; dragging to select text is a drag, not a
-    /// tap, so the text preview stays selectable.
+    /// on a right click anywhere over the preview, and on a single click on the
+    /// previewed content itself: a click on what is being previewed is the
+    /// shortest way back to the grid, for a text preview exactly as for an
+    /// image preview. A double click closes nothing: the preview answers it with
+    /// an explicit no-op so the gesture is consumed by the preview, closing on
+    /// neither of its two clicks and letting neither fall through to the card
+    /// underneath and paste it. The taps are high-priority because selectable
+    /// text's own selection machinery consumes a plain click, and a double click
+    /// selects a word, before an ancestor's tap gesture ever sees them; dragging
+    /// to select text is a drag, not a tap, so the text preview stays selectable.
     @ViewBuilder
     private func previewCard(_ preview: SuxClipboardHistoryPreview, size: CGSize) -> some View {
         Group {
@@ -339,7 +343,7 @@ struct SuxClipboardHistoryPanelView: View {
             }
         }
         .contentShape(Rectangle())
-        .highPriorityGesture(TapGesture(count: 2).onEnded { model.dismissPreview() })
+        .highPriorityGesture(TapGesture(count: 2).onEnded { })
         .highPriorityGesture(TapGesture().onEnded { model.dismissPreview() })
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Close preview") { model.dismissPreview() }
@@ -401,6 +405,39 @@ struct SuxClipboardHistoryPanelView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Close preview")
         .padding(7)
+    }
+}
+
+/// The preview's right-click target, spelled the way the card's middle-click
+/// target is: the NSView claims only the right click, so every other pointer
+/// event - the closing single clicks, the close button, text selection - stays
+/// with the SwiftUI content underneath. Over the whole preview, it answers a
+/// right click by closing.
+private struct SuxClipboardPreviewRightClick: NSViewRepresentable {
+    let onClose: () -> Void
+
+    func makeNSView(context: Context) -> RightClickView { RightClickView() }
+
+    func updateNSView(_ view: RightClickView, context: Context) {
+        view.onClose = onClose
+    }
+
+    final class RightClickView: NSView {
+        var onClose: (() -> Void)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent, event.type == .rightMouseDown,
+                  !isHiddenOrHasHiddenAncestor, bounds.contains(point) else { return nil }
+            return self
+        }
+
+        // The panel is a non-activating panel: the right button works over it
+        // without the app being brought forward first.
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func rightMouseDown(with event: NSEvent) {
+            onClose?()
+        }
     }
 }
 
