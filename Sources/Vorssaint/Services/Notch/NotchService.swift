@@ -5853,12 +5853,21 @@ final class NotchService: ObservableObject {
             self.activityPickerMenuOpen = self.showsCompactActivityPicker
             self.trackingMenu = true
             self.hoverWork?.cancel()
+            // A menu opened by a mirrored page belongs to that display too.
+            if let owner = self.expansion.owner { self.mirrors[owner]?.cancelHoverWork() }
         }
         observe(.default, NSMenu.didEndTrackingNotification) { [weak self] in
             guard let self else { return }
             self.trackingMenu = false
             self.activityPickerMenuOpen = false
-            self.hover(self.windowHost?.contains(NSEvent.mouseLocation) == true)
+            // Re-evaluate the pointer on the window that owns the open page.
+            // The primary window is elsewhere when a Watch menu was opened on
+            // an external display, and asking it would report a false exit.
+            if let owner = self.expansion.owner, self.mirrors[owner] != nil {
+                self.mirrorHover(owner, entered: false)
+            } else {
+                self.hover(self.windowHost?.contains(NSEvent.mouseLocation) == true)
+            }
             self.refreshPresentation()
         }
         observe(.default, NSApplication.didChangeScreenParametersNotification) { [weak self] in
