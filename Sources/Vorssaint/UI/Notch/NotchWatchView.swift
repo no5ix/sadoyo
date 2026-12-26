@@ -29,6 +29,7 @@ struct NotchWatchSettingsControls: View {
 struct NotchWatchView: View {
     let size: CGSize
     @ObservedObject private var watch = NotchWatchService.shared
+    @Environment(\.notchPageDisplay) private var pageDisplay: CGDirectDisplayID?
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchWatchEnabled) private var enabled = true
@@ -38,7 +39,7 @@ struct NotchWatchView: View {
     var body: some View {
         Group {
             if !enabled || watch.target == nil || preview {
-                NotchWatchSetupView()
+                NotchWatchSetupView(display: pageDisplay)
             } else {
                 VStack(alignment: .leading, spacing: NotchLayout.rowSpacing) {
                     NotchWatchAreaCard()
@@ -50,7 +51,7 @@ struct NotchWatchView: View {
                 // row, beside the camera where they fit; setup leaves it empty.
                 .notchBand(leading: { watched }, trailing: {
                     NotchIconButton(symbol: "viewfinder", title: text.chooseAgain) {
-                        NotchService.shared.perform { NotchWatchService.shared.chooseArea() }
+                        NotchService.shared.perform { NotchWatchService.shared.chooseArea(on: pageDisplay) }
                     }
                     NotchIconButton(symbol: "xmark", title: text.stop) { watch.stop() }
                 })
@@ -97,7 +98,7 @@ struct NotchWatchView: View {
                     NotchPillButton(title: text.watchAgain, prominent: true) { watch.watchAgain() }
                 }
                 NotchPillButton(title: text.chooseAgain, prominent: !watch.canWatchAgain) {
-                    NotchService.shared.perform { NotchWatchService.shared.chooseArea() }
+                    NotchService.shared.perform { NotchWatchService.shared.chooseArea(on: display) }
                 }
                 Spacer(minLength: 0)
             }
@@ -269,6 +270,7 @@ private struct NotchWatchRuleRow: View {
 /// Before anything is watched: what the page does, and the one step that
 /// starts it, in the same voice as the island's other empty pages.
 private struct NotchWatchSetupView: View {
+    let display: CGDirectDisplayID?
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchWatchEnabled) private var enabled = true
