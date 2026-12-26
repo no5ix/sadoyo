@@ -248,8 +248,8 @@ public final class OpenClipEmbeddedEngine {
     }
 
     /// Restores only this build's catalog settings plus well-formed dynamic
-    /// extension-option and action-hotkey keys. Secret options remain in the
-    /// local Keychain and are deliberately neither exported nor overwritten.
+    /// extension-option and action-hotkey keys. Secret options remain in OpenClip's local secret store and are
+    /// deliberately neither exported nor overwritten.
     @discardableResult
     public func restoreSettingsBackupSnapshot(_ data: Data) -> Bool {
         guard let snapshot = try? SettingsSnapshot.decode(data),
