@@ -42,6 +42,7 @@ If documentation conflicts with executable code or build scripts, inspect the cu
 - Add regression tests for the behavior, not merely tests that mirror private implementation details.
 - Test both the intended case and nearby legitimate cases that could be broken by a new guard or filter.
 - Run the focused suite first, then relevant broader suites, then build and selftest whenever code or bundled resources change. Use the actual commands documented in [DEVELOPMENT.md](DEVELOPMENT.md).
+- **The build must be warning-free before committing and pushing.** Run `./build.sh` (and `./build.sh --dev` when the task touches the Developer variant) and fix every compiler warning the build reports — in `Sources/` and in vendored `ThirdParty/` code alike — following the compiler's own notes, in the same task. Do not commit or push a tree whose build emits warnings, and do not silence a warning by disabling a diagnostic, lowering the language mode, or adding an unexplained suppression; `@unchecked Sendable` and `nonisolated(unsafe)` are allowed only with a comment naming the invariant that makes the type safe. This implements the "Builds should finish without warnings" rule in [Contributing](CONTRIBUTING.md).
 - A passing test suite does not prove a real macOS interaction, hardware behavior, permission grant, or visual layout.
 - For UI, window, menu bar, media, permission, display, and hardware changes, use real Release-app verification with Peekaboo when the environment permits. Record the exact app bundle, macOS version, Mac model, display/Spaces conditions, and actions performed.
 - Separate verified results from inferred behavior and untested scenarios. Never claim a test, reproduction, screenshot, or manual check that did not happen.
@@ -107,7 +108,8 @@ The default expectation is:
    or `git stash`, and say so).
 4. Implement the requested work and run the appropriate tests: focused suite
    first, then the relevant broader suites, then build and selftest when code
-   or bundled resources changed.
+   or bundled resources changed. The build must report no warnings before the
+   commit and the push (see "Testing and evidence").
 5. Review the complete `git diff` and the staged file list before committing.
 - Commit the work. When implementation, testing and verification for the task
   are complete, commit the completed code and documentation changes with a
