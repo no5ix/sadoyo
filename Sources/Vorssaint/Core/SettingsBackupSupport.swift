@@ -536,6 +536,27 @@ enum SettingsBackupSupport {
     /// code that trusts its own settings.
     static func valueLooksRight(_ key: String, _ value: Any) -> Bool {
         switch key {
+        case "talkify.enabled", "talkify.readAloudTranslates", "talkify.promptShapingEnabled",
+             "talkify.saveDictationHistory", "talkify.dropTranscriptionEnabled",
+             "talkify.soundsEnabled", "talkify.duckOtherAudioWhileDictating",
+             "talkify.hudShowsTranscript", "talkify.hudClearsMenuBar",
+             "talkify.flyingGhostShowsDraft":
+            return isBoolean(value)
+        case "talkify.shapingPrompts":
+            return value is Data
+        case "talkify.soundVolume", "talkify.hudScale":
+            return isNumber(value)
+        case "talkify.languageIdentifier", "talkify.secondaryLanguageIdentifier",
+             "talkify.insertionDestination", "talkify.readAloudVoiceID",
+             "talkify.selectedShapingPromptID", "talkify.translationTargetLanguageIdentifier",
+             "talkify.liveTranscriptTranslationTargetLanguageIdentifier",
+             "talkify.transcriptDestination", "talkify.fileTranscriptionLanguageIdentifier",
+             "talkify.soundSet", "talkify.revealStyle", "talkify.hudPalette",
+             "talkify.voiceVisual", "talkify.waveformStyle", "talkify.longDraftStyle",
+             "talkify.triggerKey", "talkify.mouseTrigger", "talkify.secondaryTriggerKey",
+             "talkify.translateTriggerKey", "talkify.readAloudShortcutKey",
+             "talkify.translateShortcutKey":
+            return value is String
         case DefaultsKey.notchQuickAccessSide, DefaultsKey.notchQuickAccessSecond, DefaultsKey.notchQuickAccessThird:
             return value is String
         default: break
