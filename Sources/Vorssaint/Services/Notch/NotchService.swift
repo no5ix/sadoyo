@@ -6080,9 +6080,9 @@ final class NotchService: ObservableObject {
     private func clickedElsewhere() {
         let point = NSEvent.mouseLocation
         guard !keepsSurfaceOnClick,
-              !(windowHost.map { $0.containsHover(point) || pointerOverChildWindow(point, in: $0.panel) } == true),
+              !(windowHost.map { $0.contains(point) || pointerOverChildWindow(point, in: $0.panel) } == true),
               !mirrors.values.contains(where: {
-                  $0.model.shown && ($0.host.containsHover(point) || pointerOverChildWindow(point, in: $0.host.panel))
+                  $0.model.shown && ($0.host.contains(point) || pointerOverChildWindow(point, in: $0.host.panel))
               }),
               (NSApp.delegate as? AppDelegate)?.isOverStatusItem(point) != true,
               !AssistiveKeyboard.ownsCocoaPoint(point) else { return }
