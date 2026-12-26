@@ -327,6 +327,27 @@ struct SuxClipboardHistoryPanelTests {
                                                               point: CGPoint(x: 40, y: 40),
                                                               bounds: card, isHidden: true),
                      "a card in a hidden branch claims no middle click")
+
+        // The preview's own closing gestures, read from the panel's source:
+        // a single click closes, and a double click is spelled as its own
+        // gesture on the card and the backdrop, so the second click is
+        // consumed by the preview instead of falling through to the card
+        // underneath and pasting it.
+        let panelSource = (try? String(contentsOfFile:
+                "Sources/Vorssaint/UI/Clipboard/SuxClipboardHistoryPanelView.swift", encoding: .utf8)) ?? ""
+        let panelCode = panelSource.components(separatedBy: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+        suite.expect(!panelCode.isEmpty, "the clipboard panel source is readable from the repo root")
+        func occurrences(of needle: String) -> Int {
+            panelCode.components(separatedBy: needle).count - 1
+        }
+        suite.expect(occurrences(of: ".highPriorityGesture(TapGesture(count: 2).onEnded { model.dismissPreview() })") == 2,
+                     "the preview card and its backdrop each consume a double click as a close")
+        suite.expect(occurrences(of: ".highPriorityGesture(TapGesture().onEnded { model.dismissPreview() })") == 1,
+                     "the preview card closes on a single click")
+        suite.expect(occurrences(of: ".onTapGesture { model.dismissPreview() }") == 1,
+                     "the preview backdrop closes on a single click")
     }
 
     // MARK: - The keyboard walk
@@ -565,12 +586,20 @@ struct SuxClipboardHistoryPanelTests {
         model.handle(.activate)
         suite.expect(recorder.commands.count == 1 && model.cursorIndex == 0,
                      "Space on the card under the caret pastes it")
+        // The paste recorded above is the baseline: Return must not add one.
+        recorder.commands.removeAll()
         suite.expect(!model.handle(.searchReturn) && recorder.commands.isEmpty,
                      "Return on the caret's card pastes nothing: the panel leaves it to the search box")
+        // Enter the search box the way the keyboard does, then type and escape.
+        suite.expect(model.handle(.tab(forward: false)) && model.area == .filters,
+                     "Shift+Tab leaves the grid for the chips")
+        suite.expect(model.handle(.tab(forward: false)) && model.area == .search,
+                     "Shift+Tab leaves the chips for the search box")
         model.searchDraft = "note 3"
         model.handle(.escape)
         suite.expect(model.query.isEmpty && model.searchDraft.isEmpty,
                      "Escape in the search box clears what is typed there")
+        recorder.commands.removeAll()
         suite.expect(model.area == .search && !model.handle(.searchReturn) && recorder.commands.isEmpty,
                      "Return in the search box is left to the field")
         model.handle(.escape)

@@ -308,6 +308,7 @@ struct SuxClipboardHistoryPanelView: View {
         if let preview = model.preview {
             ZStack {
                 Color.black.opacity(0.34)
+                    .highPriorityGesture(TapGesture(count: 2).onEnded { model.dismissPreview() })
                     .onTapGesture { model.dismissPreview() }
                     .accessibilityLabel("Close preview")
                 previewCard(preview, size: size)
@@ -320,10 +321,13 @@ struct SuxClipboardHistoryPanelView: View {
     /// The preview card. It closes on its backdrop, on its own close button,
     /// and on the previewed content itself: a click on what is being previewed
     /// is the shortest way back to the grid, for a text preview exactly as for
-    /// an image preview. The tap is high-priority because selectable text's own
-    /// selection machinery consumes a plain click before an ancestor's tap
-    /// gesture ever sees it; dragging to select text is a drag, not a tap, so
-    /// the text preview stays selectable.
+    /// an image preview — and a double click closes too, spelled as its own
+    /// gesture so the second click is consumed by the preview instead of
+    /// falling through to the card underneath and pasting it. The taps are
+    /// high-priority because selectable text's own selection machinery consumes
+    /// a plain click, and a double click selects a word, before an ancestor's
+    /// tap gesture ever sees them; dragging to select text is a drag, not a
+    /// tap, so the text preview stays selectable.
     @ViewBuilder
     private func previewCard(_ preview: SuxClipboardHistoryPreview, size: CGSize) -> some View {
         Group {
@@ -335,6 +339,7 @@ struct SuxClipboardHistoryPanelView: View {
             }
         }
         .contentShape(Rectangle())
+        .highPriorityGesture(TapGesture(count: 2).onEnded { model.dismissPreview() })
         .highPriorityGesture(TapGesture().onEnded { model.dismissPreview() })
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Close preview") { model.dismissPreview() }
