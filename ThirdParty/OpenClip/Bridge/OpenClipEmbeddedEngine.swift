@@ -225,6 +225,55 @@ public final class OpenClipEmbeddedEngine {
         })
     }
 
+    /// A typed, versioned snapshot of OpenClip's settings for Sadoyo's
+    /// unified settings backup. Secret action options are stored separately
+    /// by SecretStore and never enter UserDefaults or this snapshot.
+    public func settingsBackupSnapshot() -> Data? {
+        let defaults = UserDefaults.standard
+        let dynamicKeys = defaults.dictionaryRepresentation().compactMap { name, value -> AnySettingKey? in
+            let isActionOption = Self.isDynamicActionOptionKey(name) && value is String
+            let isActionHotkey = name.hasPrefix("KeyboardShortcuts_actionHotkey.")
+                && (value is String || value is Bool)
+            guard isActionOption || isActionHotkey else { return nil }
+            return AnySettingKey.stringOrBoolKey(named: name)
+        }
+        let keys = Self.uniqueSettingsKeys(SettingsCatalog.all() + dynamicKeys)
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
+        let snapshot = SettingsSnapshotter.capture(
+            store: DefaultSettingsStore.shared,
+            keys: keys,
+            appVersion: version
+        )
+        return try? snapshot.encoded()
+    }
+
+    /// Restores only this build's catalog settings plus well-formed dynamic
+    /// extension-option and action-hotkey keys. Secret options remain in the
+    /// local Keychain and are deliberately neither exported nor overwritten.
+    @discardableResult
+    public func restoreSettingsBackupSnapshot(_ data: Data) -> Bool {
+        guard let snapshot = try? SettingsSnapshot.decode(data),
+              snapshot.schemaVersion == SettingsSnapshot.currentSchemaVersion else { return false }
+        let dynamicKeys = snapshot.values.keys.compactMap { name -> AnySettingKey? in
+            let isActionOption = Self.isDynamicActionOptionKey(name)
+            let isActionHotkey = name.hasPrefix("KeyboardShortcuts_actionHotkey.")
+            guard isActionOption || isActionHotkey else { return nil }
+            return AnySettingKey.stringOrBoolKey(named: name)
+        }
+        let keys = Self.uniqueSettingsKeys(SettingsCatalog.all() + dynamicKeys)
+        _ = SettingsSnapshotter.apply(snapshot, to: DefaultSettingsStore.shared, keys: keys)
+        return true
+    }
+
+    private static func isDynamicActionOptionKey(_ name: String) -> Bool {
+        name.range(of: "^action\\..+\\.option\\.[^.]+$", options: .regularExpression) != nil
+    }
+
+    private static func uniqueSettingsKeys(_ keys: [AnySettingKey]) -> [AnySettingKey] {
+        var seen = Set<String>()
+        return keys.filter { seen.insert($0.name).inserted }
+    }
+
     private func startExtensionWatcher() {
         let watcher = ExtensionsDirectoryWatcher {
             await ExtensionManager.shared.loadExtensions(from: Constants.extensionsDirectory)
