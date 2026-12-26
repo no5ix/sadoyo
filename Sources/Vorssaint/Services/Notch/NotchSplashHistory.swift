@@ -104,20 +104,33 @@ struct NotchSplashHistory: Equatable {
 
     /// Records one reading. `status` is what the server answered, `at` when
     /// it was answered, and the counters are added to the day `at` falls in.
+    ///
+    /// `measuredDecode` and `measuredPrefill` are the rates the session's
+    /// window of cumulative counters measured for this reading. A server that
+    /// answers no batch block - the schema it carries now - answers no current
+    /// figure for the charts to draw, and these stand in its place; a batch the
+    /// engine answered keeps its place, measured figures never written over it.
     mutating func record(status: NotchSplashStatus, instanceKey: String, at date: Date,
+                         measuredDecode: Double? = nil, measuredPrefill: Double? = nil,
                          calendar: Calendar = .autoupdatingCurrent) {
-        record(sample: Self.sample(from: status, at: date),
+        record(sample: Self.sample(from: status, at: date,
+                                   measuredDecode: measuredDecode, measuredPrefill: measuredPrefill),
                counters: Self.counters(from: status, instanceKey: instanceKey),
                at: date, calendar: calendar)
     }
 
     /// One reading's sample, rounded to what a chart can show.
-    static func sample(from status: NotchSplashStatus, at date: Date) -> NotchSplashSample {
+    static func sample(from status: NotchSplashStatus, at date: Date,
+                       measuredDecode: Double? = nil, measuredPrefill: Double? = nil) -> NotchSplashSample {
         NotchSplashSample(
             at: date,
-            decodeCurrent: status.metrics.currentDecodeBatchTokensPerSecond,
+            decodeCurrent: status.metrics.hasCurrentDecodeBatch
+                ? status.metrics.currentDecodeBatchTokensPerSecond
+                : NotchSplashLiveMetrics.stripDecodeSpeed(current: measuredDecode),
             decode: status.metrics.decodeTokensPerSecond,
-            prefillCurrent: status.metrics.currentPrefillBatchTokensPerSecond,
+            prefillCurrent: status.metrics.hasCurrentPrefillBatch
+                ? status.metrics.currentPrefillBatchTokensPerSecond
+                : NotchSplashLiveMetrics.stripDecodeSpeed(current: measuredPrefill),
             prefill: status.metrics.prefillTokensPerSecond,
             ttftSeconds: NotchSplashSupport.ttftSeconds(milliseconds: status.metrics.ttftMilliseconds),
             ttftP95Seconds: NotchSplashSupport.ttftSeconds(milliseconds: status.metrics.ttftP95Milliseconds),
@@ -406,10 +419,14 @@ final class NotchSplashHistoryStore {
     }
 
     /// Records one reading: its line goes on the end of the journal, and the
-    /// archive is rewritten only when the journal has grown to its limit.
+    /// archive is rewritten only when the journal has grown to its limit. The
+    /// measured rates stand in for a server that answers no batch block.
     func record(status: NotchSplashStatus, instanceKey: String, at date: Date,
+                measuredDecode: Double? = nil, measuredPrefill: Double? = nil,
                 calendar: Calendar = .autoupdatingCurrent) {
-        let sample = NotchSplashHistory.sample(from: status, at: date)
+        let sample = NotchSplashHistory.sample(from: status, at: date,
+                                               measuredDecode: measuredDecode,
+                                               measuredPrefill: measuredPrefill)
         let read = NotchSplashHistory.counters(from: status, instanceKey: instanceKey)
         let before = history.counters
         history.record(sample: sample, counters: read, at: date, calendar: calendar)

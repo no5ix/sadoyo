@@ -39,8 +39,29 @@
   What unit tests prove is the reading-to-figure rule against captured `/status` bodies;
   the real endpoint, and what the notch looks like while a prompt streams, need the
   Release app.
+- Amended 2026-12-26: the endpoint's schema no longer carries a batch block at
+  all. A real `/status` (schema v9) answers the lifetime averages, the percentiles,
+  and the cumulative counters - `decode_output_tokens` over `decode_wall_ms`,
+  `prefill_input_tokens` over `prefill_wall_ms` - and nothing named
+  `current_decode_batch`, so the current figure's place was empty and the strip, the
+  cards, and the charts' current lines went blank while the engine generated. The
+  session now measures the rate of a window of readings from those counters
+  (`NotchSplashRateTracker`: a 60 s window, a 2 s minimum span, a 250 ms minimum
+  wall-time difference, bounded marks, a counter begun again or an engine begun again
+  empties the window). The rule of this record stands, extended:
+  - `NotchSplashLiveMetrics.current(_:present:measuredDecode:measuredPrefill:)`
+    takes the measured rate only where the server carries no batch block at all,
+    and only while `present` says the engine has work in hand. A batch block the
+    server carries and marks not valid answers no current figure, and the measured
+    rate is never borrowed into its place.
+  - `NotchSplashHistory.record` draws the chart's current line from the same
+    figures, the batch first and the measured rate only where no batch was answered.
+  - `stripDecodeSpeed` needs no change: the measured rate passes its finite,
+    positive test, and `stripReadingIsLive` keeps the present-tense gate.
 - Related code: `Sources/Vorssaint/Services/Notch/NotchSplashMetrics.swift`
-  (`current(_:present:)`, `stripDecodeSpeed(current:)`),
+  (`current(_:present:measuredDecode:measuredPrefill:)`, `stripDecodeSpeed(current:)`,
+  `NotchSplashRateTracker`),
+  `Sources/Vorssaint/Services/Notch/NotchSplashHistory.swift` (`record`, `sample`),
   `Sources/Vorssaint/Services/Notch/NotchSplashSupport.swift` (`stripReadingIsLive`,
   `stripDecodeSpeed`, `stripShowsDecodeSpeed`, `showsIslandActivity`),
   `Sources/Vorssaint/Services/Notch/NotchService.swift` (`hasSplashActivity`),

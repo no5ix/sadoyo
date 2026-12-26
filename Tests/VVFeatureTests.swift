@@ -184,6 +184,7 @@ enum VVFeatureTests {
                 return VVHostBundle(coordinator: host, remote: remote, identityProblem: nil)
             }, initialConfig: .app)
         }
+        @Sendable
         func gates(_ host: VVLifecycleFakeHost, start: Bool = false, shutdown: Bool = false) {
             if start { host.startGate = DispatchSemaphore(value: 0) }
             if shutdown { host.shutdownGate = DispatchSemaphore(value: 0) }
@@ -525,6 +526,17 @@ private final class VVLifecycleFakeHost: VVHostControlling, @unchecked Sendable 
     let shutdownEntered = DispatchSemaphore(value: 0)
     var startError: Error?
 
+    /// Awaits a plain semaphore from an async context: the block runs on a
+    /// queue thread, which resumes the continuation when the gate opens.
+    private static func block(on gate: DispatchSemaphore) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                gate.wait()
+                continuation.resume()
+            }
+        }
+    }
+
     init(id: Int, journal: VVLifecycleJournal) {
         self.id = id
         self.journal = journal
@@ -540,7 +552,10 @@ private final class VVLifecycleFakeHost: VVHostControlling, @unchecked Sendable 
         journal.note("enter-start:\(id)")
         if let gate = startGate {
             startEntered.signal()
-            gate.wait()
+            // The gate is a plain semaphore, and its waits are barred from
+            // async contexts: the block is handed to a queue thread, and the
+            // async start awaits its resume, as the plain wait used to block.
+            await Self.block(on: gate)
         }
         if let error = startError {
             journal.note("start-fail:\(id)")
@@ -553,7 +568,10 @@ private final class VVLifecycleFakeHost: VVHostControlling, @unchecked Sendable 
         journal.note("enter-shutdown:\(id)")
         if let gate = shutdownGate {
             shutdownEntered.signal()
-            gate.wait()
+            // The gate is a plain semaphore, and its waits are barred from
+            // async contexts: the block is handed to a queue thread, and the
+            // async shutdown awaits its resume, as the plain wait used to block.
+            await Self.block(on: gate)
         }
         journal.note("shutdown-exit:\(id)")
     }

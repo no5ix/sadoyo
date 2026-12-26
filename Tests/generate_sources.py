@@ -415,10 +415,14 @@ def main():
           + "extension ScreenshotAttachedCaptureTests {\nenum Engine {\n"
           + declaration("Sources/Vorssaint/Services/QuickTools/ScreenshotCaptureEngine.swift",
                         "    private static func composeAttached(").replace("private static", "static", 1)
-          # The compose's ScreenCaptureKit retries are fixture answers: the test
-          # runs the composition plan (which layers, in what order), not the SDK.
-          + "static func shareableContent() async -> SCShareableContent? { nil }\n"
-          + "static func captureImage(filter: SCContentFilter, configuration: SCStreamConfiguration) async -> CGImage? { nil }\n"
+          # The compose's ScreenCaptureKit retries are the production wrappers
+          # over the test's doubles: the contract is the composition plan (which
+          # layers, in what order, recaptured how), and the SDK's answers are
+          # the fixtures the test file supplies.
+          + declaration("Sources/Vorssaint/Services/QuickTools/ScreenshotCaptureEngine.swift",
+                        "    static func shareableContent(")
+          + declaration("Sources/Vorssaint/Services/QuickTools/ScreenshotCaptureEngine.swift",
+                        "    static func captureImage(filter:")
           + "}\n}\n")
     write("ScratchpadExport.swift", "import AppKit\nimport Foundation\n"
           + "extension ScratchpadExportContract {\nfinal class Service: Fixture {\n"
@@ -774,7 +778,9 @@ def main():
           + declaration(uninstall, "    enum Phase:")
           + declaration(bar, "    enum Mode:")
           + "final class Uninstaller: UninstallerState {\nstatic let shared = Uninstaller()\n"
-          + "".join(declaration(uninstall, prefix) for prefix in [
+          + "".join(declaration(uninstall, prefix)
+                    .replace("    func select(appURL:", "@discardableResult\n    func select(appURL:")
+                    for prefix in [
               "    var isRemoving: Bool", "    var canRemoveSelected: Bool", "    func select(appURL:",
               "    func retryHomebrewCheck()",
               "    func reset()", "    func setInclude(", "    func setIncludeAll(", "    struct HomebrewRemovalConfirmation",
@@ -1665,6 +1671,7 @@ def main():
           + declaration(notch, "    func beginTalkifyDeparture(")
           + declaration(notch, "    private func finishTalkifyDeparture(").replace("private func", "func", 1)
           + declaration(notch, "    func retireTalkifyPresentation(")
+              .replace("    func retireTalkifyPresentation(", "@discardableResult\n    func retireTalkifyPresentation(")
           + declaration(notch, "    func releaseTalkifyPresentation(")
           + declaration(notch, "    private func finishTalkifyRelocationRevealIfNeeded(").replace("private func", "func", 1)
           + declaration(notch, "    var talkifySurfaceIsUp:")
@@ -1756,6 +1763,7 @@ def main():
           + declaration(notch, "    func setPageLayer(")
           + declaration(notch, "    func openAppPanel(")
           + declaration(notch, "    func showMetric(")
+              .replace("    func showMetric(", "@discardableResult\n    func showMetric(")
           + declaration(notch, "    func hasIslandWindow(")
           + declaration(notch, "    func pageDisplay(forMenuBar")
           + declaration(notch, "    func openingDestination(")

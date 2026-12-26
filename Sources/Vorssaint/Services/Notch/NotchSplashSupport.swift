@@ -289,12 +289,25 @@ struct NotchSplashStatus: Equatable {
         /// borrowing the lifetime average for it.
         let currentDecodeBatchTokensPerSecond: Double?
         let currentPrefillBatchTokensPerSecond: Double?
+        /// Whether the server carried each batch block at all. The block's
+        /// absence is what lets the window's measured rate stand in the
+        /// current figure's place; a block the server carries and marks not
+        /// valid answers no current figure, and nothing is borrowed into it.
+        let hasCurrentDecodeBatch: Bool
+        let hasCurrentPrefillBatch: Bool
         /// Time to first token, in milliseconds, at the p50 the server names.
         let ttftMilliseconds: Double?
         /// The same statistic at the p95, on a build that reports it.
         let ttftP95Milliseconds: Double?
         let prefillInputTokens: Int64?
         let decodeOutputTokens: Int64?
+        /// The wall time the engine has spent decoding and prefilling, over the
+        /// whole of its running. With the token counters beside them these are
+        /// what a current throughput is measured from when the server answers no
+        /// batch block: the engine says how long it worked, and the tokens
+        /// between two readings say how far it got in that time.
+        let decodeWallMilliseconds: Double?
+        let prefillWallMilliseconds: Double?
     }
 
     struct Cache: Equatable {
@@ -415,6 +428,8 @@ struct NotchSplashStatus: Equatable {
 
         let stats = root.field(["metrics", "stats", "statistics"]) ?? root
         let ttft = stats.field(["ttft_ms", "ttft", "time_to_first_token_ms", "time_to_first_token"])
+        let decodeBatch = stats.field(["current_decode_batch", "decode_batch", "live_decode_batch"])
+        let prefillBatch = stats.field(["current_prefill_batch", "prefill_batch", "live_prefill_batch"])
         self.metrics = Metrics(
             decodeTokensPerSecond: stats.readDouble(["decode_tokens_per_second", "decode_tps",
                                                      "decode_throughput"])
@@ -422,10 +437,10 @@ struct NotchSplashStatus: Equatable {
             prefillTokensPerSecond: stats.readDouble(["prefill_tokens_per_second", "prefill_tps",
                                                       "prefill_throughput"])
                 ?? root.readDouble(["prefill_tokens_per_second"]),
-            currentDecodeBatchTokensPerSecond: Self.batchRate(stats.field(["current_decode_batch",
-                                                                           "decode_batch", "live_decode_batch"])),
-            currentPrefillBatchTokensPerSecond: Self.batchRate(stats.field(["current_prefill_batch",
-                                                                            "prefill_batch", "live_prefill_batch"])),
+            currentDecodeBatchTokensPerSecond: Self.batchRate(decodeBatch),
+            currentPrefillBatchTokensPerSecond: Self.batchRate(prefillBatch),
+            hasCurrentDecodeBatch: decodeBatch != nil,
+            hasCurrentPrefillBatch: prefillBatch != nil,
             ttftMilliseconds: ttft.readDouble(["p50", "median", "p50_ms", "value"])
                 ?? stats.readDouble(["ttft_ms", "ttft_ms_p50", "ttft"]),
             ttftP95Milliseconds: ttft.readDouble(["p95", "p95_ms", "percentile_95", "p095"])
@@ -433,7 +448,11 @@ struct NotchSplashStatus: Equatable {
             prefillInputTokens: stats.readBytes(["prefill_input_tokens", "input_tokens", "prompt_tokens"])
                 ?? root.readBytes(["prefill_input_tokens"]),
             decodeOutputTokens: stats.readBytes(["decode_output_tokens", "output_tokens", "completion_tokens"])
-                ?? root.readBytes(["decode_output_tokens"])
+                ?? root.readBytes(["decode_output_tokens"]),
+            decodeWallMilliseconds: stats.readDouble(["decode_wall_ms", "decode_wall_milliseconds", "decode_wall"])
+                ?? root.readDouble(["decode_wall_ms"]),
+            prefillWallMilliseconds: stats.readDouble(["prefill_wall_ms", "prefill_wall_milliseconds", "prefill_wall"])
+                ?? root.readDouble(["prefill_wall_ms"])
         )
 
         let cache = root.field(["cache", "prefix_cache"])
@@ -1608,12 +1627,14 @@ final class NotchSplashService: ObservableObject {
     /// invented for the moment.
     @Published private(set) var history = NotchSplashHistory.empty
 
-    /// The engine's own figures for the reading last answered: the batches in
-    /// hand and the first token's percentiles.
+    /// The figures for the reading last answered: the batch in hand and the
+    /// first token's percentiles as the endpoint named them, and - for an
+    /// endpoint that answers no batch block - the throughput the session's
+    /// window of the engine's cumulative counters measured.
     ///
-    /// Nothing here is measured by the app. Each figure is one the endpoint
-    /// answered, and a session clears them when the reading it came from stops
-    /// being current, so a card never draws a figure from the past as the
+    /// Each figure is the engine's own number, read as it is or measured from
+    /// its counters, and a session clears them when the reading it came from
+    /// stops being current, so a card never draws a figure from the past as the
     /// machine's present.
     @Published private(set) var live = NotchSplashLiveMetrics.empty
 
@@ -1624,6 +1645,10 @@ final class NotchSplashService: ObservableObject {
 
     private var tracker = NotchSplashTaskTracker()
     private var announcements = NotchSplashAnnouncements()
+    /// The window of cumulative counters the current throughputs are measured
+    /// from, for a server that answers no batch block: the engine's own
+    /// counters, measured over a window of readings.
+    private var rates = NotchSplashRateTracker()
     /// The engine the figures last shown belong to, so an engine begun again
     /// starts from no measurements at all.
     private var liveInstanceKey: String?
@@ -1760,9 +1785,11 @@ final class NotchSplashService: ObservableObject {
         tracker.clearFinished()
         // A session begins with no measurements. The figures beside the chart
         // are the engine's, and the first reading of this session is the first
-        // one this session can show.
+        // one this session can show. A window carried over from a session taken
+        // down would measure the gap between the two as work.
         live = .empty
         liveInstanceKey = nil
+        rates.reset()
         phase = tracker.phase
         taskTokens = tracker.taskTokens
         lastOutcome = nil
@@ -1848,8 +1875,15 @@ final class NotchSplashService: ObservableObject {
 
     /// Records one reading, and prunes the file again when a session has run
     /// long enough that a month of readings has to be thinned on its way in.
+    ///
+    /// The charts draw the reading's current figures: the batch the engine
+    /// answered, and - where the engine answers none - the rate the window of
+    /// counters measured, so the line moves over a schema that carries no batch
+    /// block. The measured rate stands in the chart's place and never over a
+    /// batch the engine did answer.
     private func recordHistory(snapshot: NotchSplashSnapshot, at date: Date) {
-        historyStore.record(status: snapshot.status, instanceKey: snapshot.instanceKey, at: date)
+        historyStore.record(status: snapshot.status, instanceKey: snapshot.instanceKey, at: date,
+                            measuredDecode: rates.decode, measuredPrefill: rates.prefill)
         history = historyStore.history
         if let cleaned = historyCleaned,
            date.timeIntervalSince(cleaned) >= NotchSplashSupport.historyCleanupInterval {
@@ -1859,22 +1893,41 @@ final class NotchSplashService: ObservableObject {
         }
     }
 
+    /// Measures one reading: the window of cumulative counters that answers a
+    /// current throughput for a server that carries no batch block. The window
+    /// is the app's own, bounded, and kept on the main thread with the reading,
+    /// which is why a session measures nothing before its first reading and a
+    /// server read every second grows no array without end.
+    private func recordRates(snapshot: NotchSplashSnapshot, at date: Date) {
+        let metrics = snapshot.status.metrics
+        rates.observe(NotchSplashRateTracker.Reading(
+            at: date,
+            instanceKey: snapshot.instanceKey,
+            decodeTokens: metrics.decodeOutputTokens,
+            decodeWallMilliseconds: metrics.decodeWallMilliseconds,
+            prefillTokens: metrics.prefillInputTokens,
+            prefillWallMilliseconds: metrics.prefillWallMilliseconds))
+    }
+
     /// The engine's figures for one reading.
     ///
-    /// Nothing is measured here: each figure is one the endpoint answered for
-    /// the batch it has in hand, or the percentile of the requests it has
-    /// finished. A batch the server marks not valid, and a field the server
-    /// does not carry, answer nil, which is an empty line and an empty figure.
+    /// Each current figure is the batch the endpoint answered for the work in
+    /// hand, and where the endpoint answers no batch, the rate this session's
+    /// window of the engine's counters measured; the percentile of the requests
+    /// it has finished is its own. A batch the server marks not valid, a window
+    /// that measures nothing, and a field the server does not carry answer nil,
+    /// which is an empty line and an empty figure.
     ///
     /// An engine that is not the one the figures last shown came from -
     /// a restart, an address that moved - starts from no measurements, because
-    /// the batches of one engine say nothing about another.
+    /// the batches and the counters of one engine say nothing about another.
     private func recordLive(snapshot: NotchSplashSnapshot, at date: Date) {
         if liveInstanceKey != snapshot.instanceKey {
             liveInstanceKey = snapshot.instanceKey
             live = .empty
         }
-        live = NotchSplashLiveMetrics.current(snapshot.status.metrics, present: snapshot.status.hasWork)
+        live = NotchSplashLiveMetrics.current(snapshot.status.metrics, present: snapshot.status.hasWork,
+                                              measuredDecode: rates.decode, measuredPrefill: rates.prefill)
     }
 
     // MARK: The loop
@@ -1947,10 +2000,13 @@ final class NotchSplashService: ObservableObject {
         // read as finishing a request it never saw. Its figures of the batch
         // in hand go with it: a batch measured a minute ago is not the batch in
         // hand, and a card that has no current figure leaves that line empty.
+        // The window of counters goes with it for the same reason: a window
+        // whose last mark predates the stale reading measured the past.
         if let snapshot, isStale(snapshot) {
             self.failure = .stale
             live = .empty
             liveInstanceKey = nil
+            rates.reset()
         }
     }
 
@@ -1963,6 +2019,9 @@ final class NotchSplashService: ObservableObject {
     private func apply(_ snapshot: NotchSplashSnapshot, at date: Date) {
         self.snapshot = snapshot
         failure = nil
+        // The window is asked first: the rate it measures is this reading's,
+        // and the charts and the card draw it beside the batch the engine names.
+        recordRates(snapshot: snapshot, at: date)
         // The reading is history from this moment on: the four charts draw
         // what has been recorded, and the day's tokens are the difference this
         // reading's counters make against the last.

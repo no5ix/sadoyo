@@ -331,6 +331,47 @@ enum NotchSplashTests {
                          && NotchSplashLiveMetrics.stripDecodeSpeed(current: nil) == nil,
                      "an engine that has decoded nothing, and a server that answers no rate, leave the strip empty")
 
+        // The schema the server answers now carries no batch block at all; it
+        // reports the tokens moved and the wall time the engine spent moving
+        // them. The window's measured rate - the engine's own counters read
+        // over the engine's own clock - stands in the batch's place, and the
+        // batch keeps its place wherever the server carries one.
+        let schema = status("""
+        {"instance": {"id": "a"},
+         "metrics": {"decode_tokens_per_second": 88.04, "prefill_tokens_per_second": 393.8,
+                     "decode_output_tokens": 464776, "decode_wall_ms": 5280000,
+                     "prefill_input_tokens": 2011746, "prefill_wall_ms": 5108,
+                     "ttft_ms": {"p50": 400, "p95": 900}}}
+        """)
+        suite.expect(schema.metrics.currentDecodeBatchTokensPerSecond == nil
+                         && !schema.metrics.hasCurrentDecodeBatch
+                         && !schema.metrics.hasCurrentPrefillBatch,
+                     "the schema of cumulative counters answers no batch block")
+        suite.expect(schema.metrics.decodeWallMilliseconds == 5_280_000
+                         && schema.metrics.prefillWallMilliseconds == 5_108,
+                     "the wall times the engine spent moving tokens are read at the engine's names")
+        suite.expect(NotchSplashLiveMetrics.current(schema.metrics, present: true,
+                                                    measuredDecode: 91.5, measuredPrefill: 601.25)
+                         == NotchSplashLiveMetrics(decode: 91.5, prefill: 601.25, ttftP50: 0.4, ttftP95: 0.9),
+                     "over a reading at work with no batch block, the window's measured rate is the figure of the present")
+        let atRest = NotchSplashLiveMetrics.current(schema.metrics, present: false,
+                                                    measuredDecode: 91.5, measuredPrefill: 601.25)
+        suite.expect(atRest.decode == nil && atRest.prefill == nil && atRest.ttftP50 == 0.4,
+                     "a measured rate over a reading at rest is a figure of what the engine has done, and not of "
+                     + "the present, while the percentiles of finished requests stay as they always did")
+        suite.expect(NotchSplashLiveMetrics.current(running.metrics, present: true,
+                                                    measuredDecode: 10, measuredPrefill: 20).decode == 85.32
+                         && NotchSplashLiveMetrics.current(running.metrics, present: true,
+                                                            measuredDecode: 10, measuredPrefill: 20).prefill == 600.5,
+                     "the batch the engine answered keeps its place: the window's rate never writes over it")
+        suite.expect(NotchSplashLiveMetrics.current(invalid.metrics, present: true,
+                                                    measuredDecode: 40).decode == nil,
+                     "a batch the engine carries and marks not valid answers no figure of the present, and the window is not borrowed into its place")
+        suite.expect(NotchSplashLiveMetrics.current(schema.metrics, present: true).decode == nil
+                         && NotchSplashLiveMetrics.current(schema.metrics, present: true,
+                                                            measuredDecode: 0, measuredPrefill: nil).decode == nil,
+                     "a session that has measured nothing, and a measured rate of nothing, leave the current figure empty")
+
         // The pair of a card, in the order the card writes it: the batch in hand
         // first and the average second for the two throughputs, the p50 first and
         // the p95 second for the first token's time.
@@ -360,6 +401,123 @@ enum NotchSplashTests {
                          && NotchSplashSupport.stripSpeedText(.nan) == nil,
                      "the strip writes a whole number against the page's unit with no space, in the reader's "
                      + "language, and nothing for what is not a rate")
+    }
+
+    /// The window of cumulative counters a current throughput is measured
+    /// from, for a server that answers no batch block. What is tested is the
+    /// honesty of the measure: a window of one, a window that did not move, a
+    /// counter begun again, an engine begun again, and a window too thin to
+    /// divide all answer nothing - never a zero, never the last figure, never
+    /// the lifetime average.
+    static func rateTrackerChecks(_ suite: TestSuite) {
+        func reading(_ at: TimeInterval, _ instance: String,
+                     decodeTokens: Int64?, decodeWall: Double?,
+                     prefillTokens: Int64?, prefillWall: Double?) -> NotchSplashRateTracker.Reading {
+            NotchSplashRateTracker.Reading(at: start.addingTimeInterval(at), instanceKey: instance,
+                                           decodeTokens: decodeTokens, decodeWallMilliseconds: decodeWall,
+                                           prefillTokens: prefillTokens, prefillWallMilliseconds: prefillWall)
+        }
+        func measured(_ readings: [NotchSplashRateTracker.Reading]) -> NotchSplashRateTracker {
+            var rates = NotchSplashRateTracker()
+            for one in readings { rates.observe(one) }
+            return rates
+        }
+
+        // One reading opens the window and measures nothing: a difference
+        // needs a first and a last, and a session before its first reading
+        // and a session at its first one show the same empty line.
+        let one = measured([reading(0, "a", decodeTokens: 100, decodeWall: 1000,
+                                    prefillTokens: 500, prefillWall: 900)])
+        suite.expect(one.decode == nil && one.prefill == nil && one.markCount == 1,
+                     "a single reading opens the window and measures no rate")
+
+        // The rate of the window: three hundred tokens over the three thousand
+        // milliseconds of the engine's own decode wall - a hundred tokens a
+        // second - and prefill measured from its own pair of counters.
+        let two = measured([reading(0, "a", decodeTokens: 100, decodeWall: 1000,
+                                     prefillTokens: 0, prefillWall: 0),
+                            reading(3, "a", decodeTokens: 400, decodeWall: 4000,
+                                     prefillTokens: 600, prefillWall: 1200)])
+        suite.expectClose(two.decode ?? 0, 100,
+                          "the window measures the tokens moved over the engine's own wall time", tol: 0.0001)
+        suite.expectClose(two.prefill ?? 0, 500,
+                          "prefill is measured from its own pair of counters", tol: 0.0001)
+
+        // The same counters asked again: the window is asked and no mark added,
+        // so a server that does nothing is one measurement, not two, and a
+        // window whose engine clock stopped moving measures no rate - the
+        // figure is missing, and not zero.
+        let still = measured([reading(0, "a", decodeTokens: 100, decodeWall: 1000,
+                                       prefillTokens: 0, prefillWall: 0),
+                              reading(3, "a", decodeTokens: 100, decodeWall: 1000,
+                                       prefillTokens: 0, prefillWall: 0)])
+        suite.expect(still.decode == nil && still.prefill == nil && still.markCount == 1,
+                     "counters that did not move add no mark and measure no rate: an engine at rest answers nothing, not zero")
+
+        // A span of readings shorter than the minimum answers nothing: the
+        // figure it would give is one batch's spike, not a throughput.
+        let short = measured([reading(0, "a", decodeTokens: 100, decodeWall: 1000,
+                                       prefillTokens: 0, prefillWall: 0),
+                              reading(1, "a", decodeTokens: 200, decodeWall: 1500,
+                                       prefillTokens: 0, prefillWall: 0)])
+        suite.expect(short.decode == nil, "a window under its minimum span answers no rate")
+
+        // A wall-time difference under the division guard is a ratio of
+        // milliseconds, and one token turns it into a four-figure throughput.
+        let thin = measured([reading(0, "a", decodeTokens: 100, decodeWall: 1000,
+                                      prefillTokens: 0, prefillWall: 0),
+                             reading(3, "a", decodeTokens: 110, decodeWall: 1100,
+                                      prefillTokens: 0, prefillWall: 0)])
+        suite.expect(thin.decode == nil, "a wall-time difference under the division guard answers no rate")
+
+        // A counter that came in below the mark it stood at is a counter begun
+        // again: the window is emptied and the counter is never subtracted.
+        let back = measured([reading(0, "a", decodeTokens: 400, decodeWall: 4000,
+                                      prefillTokens: 0, prefillWall: 0),
+                             reading(3, "a", decodeTokens: 100, decodeWall: 1000,
+                                      prefillTokens: 0, prefillWall: 0)])
+        suite.expect(back.decode == nil && back.markCount == 1,
+                     "a counter begun again empties the window, and is never subtracted")
+
+        // An engine that is not the one the window began in - a restart, an
+        // address that moved - empties it: a difference across two engines is
+        // not a measurement of either.
+        let changed = measured([reading(0, "a", decodeTokens: 100, decodeWall: 1000,
+                                         prefillTokens: 0, prefillWall: 0),
+                                reading(3, "b", decodeTokens: 400, decodeWall: 4000,
+                                         prefillTokens: 0, prefillWall: 0)])
+        suite.expect(changed.decode == nil && changed.markCount == 1,
+                     "an engine that is not the one the window began in empties the window")
+
+        // A server that carries no counters measures nothing: a mark without a
+        // pair of counters is no measurement.
+        let missing = measured([reading(0, "a", decodeTokens: nil, decodeWall: nil,
+                                         prefillTokens: nil, prefillWall: nil),
+                                reading(3, "a", decodeTokens: nil, decodeWall: nil,
+                                         prefillTokens: nil, prefillWall: nil)])
+        suite.expect(missing.decode == nil && missing.prefill == nil,
+                     "a server that carries no counters answers no rate")
+
+        // The work, the rest beside it, and the rate's end: a working window
+        // measures, the idle readings ask the window again while its marks are
+        // inside, and once the marks have aged out the figure is over - the
+        // line stops, and does not live on the last figure it had.
+        var rates = NotchSplashRateTracker()
+        rates.observe(reading(0, "a", decodeTokens: 0, decodeWall: 0, prefillTokens: 0, prefillWall: 0))
+        rates.observe(reading(3, "a", decodeTokens: 300, decodeWall: 3000, prefillTokens: 0, prefillWall: 0))
+        let working = rates.decode
+        rates.observe(reading(6, "a", decodeTokens: 300, decodeWall: 3000, prefillTokens: 0, prefillWall: 0))
+        let resting = rates.decode
+        rates.observe(reading(70, "a", decodeTokens: 300, decodeWall: 3000, prefillTokens: 0, prefillWall: 0))
+        let aged = rates.decode
+        suite.expectClose(working ?? 0, 100, "the work in hand is measured as it runs", tol: 0.0001)
+        suite.expectClose(resting ?? 0, 100,
+                          "an idle reading asks the window again, and the figure stands while its marks are inside it",
+                          tol: 0.0001)
+        suite.expect(aged == nil, "a rate whose marks have aged out of the window is over, and the line stops")
+        rates.reset()
+        suite.expect(rates.isEmpty && rates.decode == nil && rates.prefill == nil,
+                     "a session begun again measures nothing")
     }
 
     /// The three cards that measure, and the fourth that does not.
@@ -598,6 +756,32 @@ enum NotchSplashTests {
             suite.expect(stopped.values({ $0.decodeCurrent }, endingAt: base.addingTimeInterval(2)) == [85.32]
                              && stopped.values({ $0.decode }, endingAt: base.addingTimeInterval(2)).count == 2,
                          "an invalidated batch draws no current point, and the average's line goes on")
+            // The schema of cumulative counters answers no batch at all: the
+            // window's measured rate draws the chart's current line, and the
+            // batch the engine did answer keeps its place, the measured rate
+            // never written over it.
+            func batchless(decodeAverage: Double, prefillAverage: Double) -> NotchSplashStatus {
+                let document = "{\"instance\": {\"id\": \"a\"}, "
+                    + "\"requests\": {\"completed\": 1, \"failed\": 0, \"cancelled\": 0}, \"active_requests\": [], "
+                    + "\"metrics\": {\"decode_tokens_per_second\": \(decodeAverage), "
+                    + "\"prefill_tokens_per_second\": \(prefillAverage), \"ttft_ms\": {\"p50\": 700, \"p95\": 1900}}}"
+                return NotchSplashStatus(document: SplashJSON.document(Data(document.utf8))!)
+            }
+            var measured = NotchSplashHistory()
+            measured.record(status: batchless(decodeAverage: 88.04, prefillAverage: 393.8),
+                            instanceKey: "id:a", at: base,
+                            measuredDecode: 91.5, measuredPrefill: 601, calendar: calendar)
+            suite.expect(measured.samples.last?.decodeCurrent == 91.5
+                             && measured.samples.last?.prefillCurrent == 601
+                             && measured.samples.last?.decode == 88.04,
+                         "the window's measured rate draws the current line where the server answers no batch")
+            measured.record(status: dual(current: 85.32, average: 50.97, currentPrefill: 600, averagePrefill: 480,
+                                         p50: 700, p95: 1900),
+                            instanceKey: "id:a", at: base.addingTimeInterval(2),
+                            measuredDecode: 10, measuredPrefill: 20, calendar: calendar)
+            suite.expect(measured.values({ $0.decodeCurrent }, endingAt: base.addingTimeInterval(2)) == [91.5, 85.32],
+                         "the batch the engine answered keeps its place in the chart, and the measured rate "
+                         + "is never written over it")
             // A reading with no figures at all - no batch, no average, no
             // percentile, no counter - is no point on any line.
             var silent = NotchSplashHistory()
@@ -2518,6 +2702,67 @@ enum NotchSplashTests {
             suite.expect(service.stripDecodeSpeed == 88 && islandActivity(),
                          "and the strip returns with the next reading that measures a batch")
 
+            // The schema of cumulative counters, an engine at work: it answers
+            // no batch block, and the window's measured rate - the engine's
+            // counters over the engine's own wall time - is the card's current
+            // figure, the strip's number, and the chart's current line.
+            func atWorkMeasured(_ id: String, output: Int64, decodeWall: Double,
+                                input: Int64, prefillWall: Double) -> String {
+                "{\"instance\": {\"id\": \"a\"}, "
+                    + "\"requests\": {\"completed\": 3, \"failed\": 0, \"cancelled\": 0}, "
+                    + "\"active_requests\": [{\"id\": \"\(id)\"}], \"scheduler\": {\"decoding\": 1}, "
+                    + "\"metrics\": {\"decode_tokens_per_second\": 92.3, \"prefill_tokens_per_second\": 481.2, "
+                    + "\"ttft_ms\": {\"p50\": 2068, \"p95\": 7985}, "
+                    + "\"prefill_input_tokens\": \(input), \"decode_output_tokens\": \(output), "
+                    + "\"decode_wall_ms\": \(decodeWall), \"prefill_wall_ms\": \(prefillWall)}}"
+            }
+            func measuredRest() -> String {
+                "{\"instance\": {\"id\": \"a\"}, "
+                    + "\"requests\": {\"completed\": 4, \"failed\": 0, \"cancelled\": 0}, "
+                    + "\"active_requests\": [], \"scheduler\": {\"decoding\": 0}, "
+                    + "\"metrics\": {\"decode_tokens_per_second\": 92.3, \"prefill_tokens_per_second\": 481.2, "
+                    + "\"prefill_input_tokens\": 16000, \"decode_output_tokens\": 1300, "
+                    + "\"decode_wall_ms\": 13000, \"prefill_wall_ms\": 1200}}"
+            }
+            world.documents = [atWorkMeasured("req-9", output: 1_000, decodeWall: 10_000,
+                                              input: 10_000, prefillWall: 20)]
+            world.now = world.now.addingTimeInterval(5)
+            spin(1.4)
+            suite.expect(service.stripReadingIsLive && service.live.decode == nil
+                             && service.stripDecodeSpeed == nil,
+                         "the first reading of the schema opens the window and answers no figure of the present")
+            world.documents = [atWorkMeasured("req-9", output: 1_300, decodeWall: 13_000,
+                                              input: 16_000, prefillWall: 1_200)]
+            world.now = world.now.addingTimeInterval(5)
+            spin(1.4)
+            suite.expect(service.stripReadingIsLive && service.stripShowsDecodeSpeed && islandActivity(),
+                         "an engine at work on the schema of counters gives the strip a number to show")
+            suite.expectClose(service.live.decode ?? 0, 100,
+                              "the card's current figure is the window's rate: 300 tokens over 3000 milliseconds "
+                              + "of the engine's decode wall", tol: 0.01)
+            suite.expectClose(service.live.prefill ?? 0, 6_000.0 / 1_180.0 * 1_000.0,
+                              "the prefill card measures its own pair of counters", tol: 0.01)
+            suite.expectClose(service.stripDecodeSpeed ?? 0, 100,
+                              "the strip writes the measured rate while the engine works", tol: 0.01)
+            suite.expectClose(service.history.samples.last?.decodeCurrent ?? 0, 100,
+                              "the chart's current line draws the measured rate", tol: 0.01)
+            suite.expect(service.snapshot?.status.metrics.decodeTokensPerSecond == 92.3
+                             && service.live.ttftP50 == 2.068,
+                         "the lifetime average and the percentiles are read as they always were")
+
+            // The work ends: an engine at rest answers no figure of the present
+            // from a window of counters, whatever it measured a moment ago.
+            world.documents = [measuredRest()]
+            world.now = world.now.addingTimeInterval(5)
+            spin(1.4)
+            suite.expect(service.live.decode == nil && service.live.prefill == nil
+                             && !service.stripReadingIsLive && service.stripDecodeSpeed == nil
+                             && !islandActivity(),
+                         "the schema's resting engine leaves the card's current figures and the strip empty, "
+                         + "and the chart's current line stops")
+            suite.expect(service.snapshot?.status.metrics.decodeTokensPerSecond == 92.3,
+                         "and the card is left with its averages to draw")
+
             // A reading that arrived already old, and an engine begun again,
             // answer nothing of the present either.
             service.stop()
@@ -2607,6 +2852,7 @@ enum NotchSplashTests {
         suite.run("splash reading") { readingChecks(suite) }
         suite.run("splash metrics") { metricChecks(suite) }
         suite.run("splash live metrics") { liveMetricChecks(suite) }
+        suite.run("splash rate tracker") { rateTrackerChecks(suite) }
         suite.run("splash pairs") { pairChecks(suite) }
         suite.run("splash strip priority") { priorityChecks(suite) }
         suite.run("splash text") { textChecks(suite) }

@@ -480,12 +480,17 @@ enum WindowEdgeSnapRuntimeTests {
         currentFrame = movedToEdge
         send(stageManager, .leftMouseDragged, edgePoint)
         let stageFrame = CGRect(x: 136, y: 0, width: 1304, height: 875)
+        // The preview and the placement are computed on the display's layout
+        // visible frame, which reserves Stage Manager's strip: a half of the
+        // space beside the strip, and the placement records the same frame the
+        // preview promised.
+        let reservedStage = NSScreen.primary.windowLayoutVisibleFrame
         let expectedPreview = WindowLayoutGeometry.rect(for: .rightHalf, current: stageFrame,
-                                                        visibleFrame: stageFrame)
+                                                        visibleFrame: reservedStage)
         suite.expect(stageManager.previewFrame == expectedPreview,
                      "edge snap previews a half of the available space beside Stage Manager")
         send(stageManager, .leftMouseUp, edgePoint)
-        suite.expect(stageManager.placementVisibleFrames == [stageFrame]
+        suite.expect(stageManager.placementVisibleFrames == [reservedStage]
                 && stageManager.placements == [WindowLayoutFrame(origin: initialFrame.origin, size: initialFrame.size)],
                      "edge snap places in the preview's Stage Manager frame while Restore keeps the original")
 

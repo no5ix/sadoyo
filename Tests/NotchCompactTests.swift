@@ -324,7 +324,6 @@ enum NotchCompactTests {
     /// months, whatever the words in either pane.
     private static func calendarGeometry(_ suite: TestSuite) {
         let cardWidth: CGFloat = 576
-        let columns = NotchDashboardLayout.calendarColumns(cardWidth: cardWidth)
         let months = ["February", "September", "November"]
         var dividers: [(String, CGFloat)] = []
         for (index, name) in months.enumerated() {

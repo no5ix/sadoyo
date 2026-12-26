@@ -360,7 +360,6 @@ enum NotchDashboardTests {
                          "each card is its own, so two players are not one card")
             // The cards are decided apart: one ending leaves the others as they
             // were, and the timer's ending leaves every player's card.
-            let many = NotchDashboardSupport.activities(players: [7, 9], timer: true)
             let oneStopped = NotchDashboardSupport.activities(players: [9], timer: true)
             let timerStopped = NotchDashboardSupport.activities(players: [7, 9], timer: false)
             suite.expect(oneStopped == [.player(id: 9), .timer],

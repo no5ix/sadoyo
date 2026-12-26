@@ -100,7 +100,13 @@ enum TalkifyNotchPresentationContract {
             transitions.append(transitionContent)
             sizes.append(size)
             glass.append(usesGlass)
-            departsContent = transitionContent == .depart
+            // The canvas keeps its departure blackout across every later
+            // transition - the dismiss that brings the resting strip's content,
+            // the spring's own frames - and only a finished departure lifts it.
+            // Mirrors NotchWindowHost: a departure, once begun, is a fact of the
+            // present until finishDeparture closes it; a later transition never
+            // clears the flag on its own.
+            if transitionContent == .depart { departsContent = true }
             let changesFrame = size != presentedSize
             presentedSize = size
             // The island's shape spring: an animated request that changes the

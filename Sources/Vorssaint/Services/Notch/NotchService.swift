@@ -895,8 +895,8 @@ final class NotchService: ObservableObject {
             // activity the song keeps its cover on the trailing side and the other
             // activity's mark takes the leading side, so the strip reads in the
             // order of their standing.
-            guard let companion else { return geometry.compactMusicGeometry }
-            return geometry.compactTimerGeometry(showsDownloads: false, wing: musicStripWing(for: companion, in: geometry))
+            guard let paired = companion else { return geometry.compactMusicGeometry }
+            return geometry.compactTimerGeometry(showsDownloads: false, wing: musicStripWing(for: paired, in: geometry))
         case .downloads:
             let name = NotchDownloadService.shared.items.first { $0.active && !$0.completed }?.name
             return geometry.compactDownloadGeometry(wing: NotchDownloadSupport.compactWing(for: name, in: geometry))

@@ -917,6 +917,7 @@ struct NotchDisplayExpansion: Equatable {
     /// Asking for the dashboard on `id`. The display that carried it is answered
     /// when that was another one, so the rule that closes the previous dashboard
     /// is stated once and no caller can open a second beside it.
+    @discardableResult
     mutating func asking(toOpen id: CGDirectDisplayID) -> CGDirectDisplayID? {
         let previous = owner
         owner = id

@@ -422,6 +422,9 @@ enum MixerTapConfigurationTests {
         let counter = Counter()
         var watch: MixerTapConfiguration? = makeWatch(format: format, counter: counter)
         weak var weakWatch = watch
+        // A weak binding must be a variable; the nil write at the scope's end
+        // is its mutation, after every expectation has asked it.
+        defer { weakWatch = nil }
         watch?.start()
         watch?.queue.run()
         let client = HAL.registrations.first?.client
@@ -469,6 +472,9 @@ enum MixerTapConfigurationTests {
             let counter = Counter()
             var watch: MixerTapConfiguration? = makeWatch(format: format, direct: false, counter: counter)
             weak var weakWatch = watch
+            // A weak binding must be a variable; the nil write at the scope's
+            // end is its mutation, after every expectation has asked it.
+            defer { weakWatch = nil }
             let started = watch?.start()
             let installed = HAL.registrations.count
             suite.expect(started == false && watch?.canRender == false && HAL.readCount == 0,

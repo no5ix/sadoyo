@@ -1981,7 +1981,7 @@ enum RepositoryFeatureTests {
         // in the app may name its value, and no test writes one: a key in a
         // test file is a key in the repository, in perpetuity.
         let keyShaped = repository.swiftPaths.filter { path in
-            let text = repository.source(at: path) ?? ""
+            let text = repository.source(at: path)
             return text.range(of: "\"sk-[A-Za-z0-9-]{12,}\"", options: .regularExpression) != nil
         }
         let splashTestText = (try? String(contentsOfFile: "Tests/NotchSplashTests.swift", encoding: .utf8)) ?? ""

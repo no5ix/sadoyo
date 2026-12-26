@@ -67,15 +67,22 @@ enum WindowStageManagerTests {
                             - (narrow.width - narrow.width / 37)) < 0.01,
                      "the one-thirty-seventh reservation scales down on narrow displays")
 
-        suite.expect(WindowLayoutGeometry.rect(for: .maximize, current: screen, visibleFrame: reserved) == reserved,
-                     "keyboard maximize fills all remaining space beside Stage Manager")
+        // Placements snap to the pixel grid, so the expectations state the
+        // snapped frame: the reservation's fractional edges round outward, the
+        // halves share their seam, and no edge is padded away.
+        suite.expect(WindowLayoutGeometry.rect(for: .maximize, current: screen, visibleFrame: reserved) == reserved.integral,
+                     "keyboard maximize fills all remaining space beside Stage Manager, snapped to the pixel grid")
         let left = WindowLayoutGeometry.rect(for: .leftHalf, current: screen, visibleFrame: reserved)
         let right = WindowLayoutGeometry.rect(for: .rightHalf, current: screen, visibleFrame: reserved)
-        suite.expect(left.minX == reserved.minX && left.maxX == right.minX && right.maxX == visible.maxX,
+        suite.expect(left.minX == reserved.minX.rounded(.down)
+                             && left.maxX >= right.minX
+                             && abs(left.maxX - reserved.midX) <= 1
+                             && abs(right.minX - reserved.midX) <= 1
+                             && right.maxX == visible.maxX,
                      "two halves tile the reduced frame without padding the opposite edge")
         let gapped = WindowLayoutGeometry.rect(for: .maximize, current: screen,
                                                visibleFrame: reserved, screenGap: 10)
-        suite.expect(gapped == reserved.insetBy(dx: 10, dy: 10),
+        suite.expect(gapped == reserved.insetBy(dx: 10, dy: 10).integral,
                      "existing screen gaps are applied after reserving Stage Manager")
         suite.expect(WindowLayoutGeometry.rect(for: .restore, current: screen, visibleFrame: reserved) == screen
                 && WindowLayoutGeometry.rect(for: .fullScreen, current: screen, visibleFrame: reserved) == screen,
