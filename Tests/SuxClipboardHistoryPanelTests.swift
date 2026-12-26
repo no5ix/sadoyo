@@ -328,11 +328,11 @@ struct SuxClipboardHistoryPanelTests {
                                                               bounds: card, isHidden: true),
                      "a card in a hidden branch claims no middle click")
 
-        // The preview's own closing gestures, read from the panel's source:
-        // a single click on the card or the backdrop closes, a right click over
-        // the preview closes, and a double click is answered by an explicit
-        // no-op so it closes nothing and its second click cannot fall through
-        // to the card underneath and paste it.
+        // The preview's closing gestures, read from the panel's source: a
+        // single click on the card or the backdrop closes, a right click over
+        // the preview closes, and no double-click gesture is registered - a
+        // registered one, even a no-op, makes every single click wait out the
+        // double-click window before it closes, which reads as lag.
         let panelSource = (try? String(contentsOfFile:
                 "Sources/Vorssaint/UI/Clipboard/SuxClipboardHistoryPanelView.swift", encoding: .utf8)) ?? ""
         let panelCode = panelSource.components(separatedBy: "\n")
@@ -342,10 +342,8 @@ struct SuxClipboardHistoryPanelTests {
         func occurrences(of needle: String) -> Int {
             panelCode.components(separatedBy: needle).count - 1
         }
-        suite.expect(occurrences(of: "TapGesture(count: 2).onEnded { model.dismissPreview() }") == 0,
-                     "a double click on the preview closes nothing")
-        suite.expect(occurrences(of: ".highPriorityGesture(TapGesture(count: 2).onEnded { })") == 2,
-                     "the preview card and its backdrop each consume a double click")
+        suite.expect(occurrences(of: "TapGesture(count: 2)") == 0,
+                     "no double-click gesture is registered, so the single click closes at once")
         suite.expect(occurrences(of: ".highPriorityGesture(TapGesture().onEnded { model.dismissPreview() })") == 1,
                      "the preview card closes on a single click")
         suite.expect(occurrences(of: ".onTapGesture { model.dismissPreview() }") == 1,
