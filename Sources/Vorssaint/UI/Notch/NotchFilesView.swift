@@ -100,7 +100,7 @@ struct NotchFilesView: View {
             service.refreshPresentation()
         }
         .onChange(of: archives.mediaPresented) { service.refreshPresentation() }
-        .onChange(of: showingActions || outputPanel != nil) { _, active in service.keepFileInteractionOpen(active) }
+        .onChange(of: showingActions || outputPanel != nil) { _, active in service.keepFileInteractionOpen(active, on: pageDisplay) }
         .onDisappear {
             outputPanel?.cancel(nil)
             outputPanel = nil
