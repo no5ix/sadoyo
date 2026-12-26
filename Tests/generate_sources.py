@@ -501,6 +501,12 @@ def main():
                     .replace("private func", "func", 1) for prefix in [
                         "    private func choose(applications:", "    private func applyChosen("])
           + "}\n}\n")
+    radial_menu = "Sources/Vorssaint/Services/RadialMenu/RadialMenuService.swift"
+    write("RadialMenuDismissalMotion.swift", "import AppKit\n"
+          + "extension RadialMenuDismissalTests {\n"
+          + declaration(radial_menu, "private enum WheelMotion {")
+          + declaration(radial_menu, "final class PanelDismissal {")
+          + "}\n")
     fan_control = "Sources/Vorssaint/Services/FanControl/FanControlService.swift"
     write("FanControlResume.swift", "import Foundation\n"
           + "extension FanControlResumeContract {\nfinal class Service: Fixture {\n"
