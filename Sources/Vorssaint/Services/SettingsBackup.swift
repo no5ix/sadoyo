@@ -9,7 +9,6 @@ import OpenClip
 /// one back in. Importing replaces the current preferences and relaunches, so
 /// every service, panel and status item comes back from a clean state instead
 /// of chasing 25 live re-syncs.
-@MainActor
 enum SettingsBackup {
     /// Shows the save panel and writes the file. nil = user cancelled.
     @discardableResult
@@ -35,7 +34,7 @@ enum SettingsBackup {
         }
         // OpenClip owns a typed settings catalog and a separate secret store.
         // Embed its validated non-secret snapshot in this same Sadoyo file.
-        if let snapshot = OpenClipEmbeddedEngine.shared.settingsBackupSnapshot(),
+        if let snapshot = MainActor.assumeIsolated({ OpenClipEmbeddedEngine.shared.settingsBackupSnapshot() }),
            var settings = payload[SettingsBackupSupport.settingsKey] as? [String: Any] {
             settings[SettingsBackupSupport.openClipSettingsSnapshotKey] = snapshot
             payload[SettingsBackupSupport.settingsKey] = settings
@@ -123,7 +122,9 @@ enum SettingsBackup {
             defaults.set(value, forKey: key)
         }
         if let openClipSnapshot {
-            _ = OpenClipEmbeddedEngine.shared.restoreSettingsBackupSnapshot(openClipSnapshot)
+            _ = MainActor.assumeIsolated {
+                OpenClipEmbeddedEngine.shared.restoreSettingsBackupSnapshot(openClipSnapshot)
+            }
         }
         if let shared = SettingsBackupSupport.sharedSwitcherPauseList(in: appSettings) {
             defaults.set(shared, forKey: DefaultsKey.switcherPreviewExcludedApps)
