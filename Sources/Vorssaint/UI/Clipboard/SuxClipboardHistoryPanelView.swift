@@ -348,12 +348,15 @@ struct SuxClipboardHistoryPanelView: View {
     }
 
     private func imagePreview(path: String, size: CGSize) -> some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
             previewPlate
             ClipboardThumbnailImage(source: .file(path: path, maxPixelSize: 2000),
                                     failureText: "The image could not be read")
                 .contentShape(Rectangle())
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 .padding(14)
+        }
+        .overlay(alignment: .topTrailing) {
             previewClose
         }
         .frame(width: min(1120, size.width - 32), height: max(120, size.height - 64))
