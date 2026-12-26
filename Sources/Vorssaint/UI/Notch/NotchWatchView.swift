@@ -98,7 +98,7 @@ struct NotchWatchView: View {
                     NotchPillButton(title: text.watchAgain, prominent: true) { watch.watchAgain() }
                 }
                 NotchPillButton(title: text.chooseAgain, prominent: !watch.canWatchAgain) {
-                    NotchService.shared.perform { NotchWatchService.shared.chooseArea(on: display) }
+                    NotchService.shared.perform { NotchWatchService.shared.chooseArea(on: pageDisplay) }
                 }
                 Spacer(minLength: 0)
             }
@@ -330,7 +330,7 @@ private struct NotchWatchSetupView: View {
             }
         } else {
             NotchPillButton(title: text.choose, prominent: true) {
-                NotchService.shared.perform { NotchWatchService.shared.chooseArea() }
+                NotchService.shared.perform { NotchWatchService.shared.chooseArea(on: display) }
             }
         }
     }
