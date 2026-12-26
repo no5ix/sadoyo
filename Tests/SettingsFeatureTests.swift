@@ -106,6 +106,21 @@ enum SettingsFeatureTests {
             }, "backup dispatch precedes every startup handler with side effects")
 
         let backupKeys = SettingsBackupSupport.exportKeys()
+        let talkifyBackupKeys: Set<String> = [
+            "talkify.enabled", "talkify.languageIdentifier", "talkify.shapingPrompts",
+            "talkify.saveDictationHistory", "talkify.triggerKey", "talkify.translateShortcutKey"
+        ]
+        suite.expect(talkifyBackupKeys.isSubset(of: backupKeys)
+                && !backupKeys.contains("talkify.historyFolderPath")
+                && !backupKeys.contains("talkify.transcriptFolderPath"),
+               "Talkify preferences travel in the Sadoyo backup while local destination folders stay on this Mac")
+        let openClipSnapshot = Data("typed-openclip-snapshot".utf8)
+        let integrationBackup = SettingsBackupSupport.payload(appVersion: "test") { key in
+            key == SettingsBackupSupport.openClipSettingsSnapshotKey ? openClipSnapshot : nil
+        }
+        suite.expect(SettingsBackupSupport.sanitizedSettings(from: integrationBackup)?[
+            SettingsBackupSupport.openClipSettingsSnapshotKey] as? Data == openClipSnapshot,
+               "the unified backup envelope accepts the nested OpenClip settings snapshot")
         for reserved in [false, true] {
             let backup = SettingsBackupSupport.payload(appVersion: "test") { key in
                 key == DefaultsKey.windowReserveStageManagerSpace ? reserved : nil
