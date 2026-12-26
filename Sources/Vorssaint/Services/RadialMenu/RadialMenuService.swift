@@ -992,24 +992,52 @@ private enum WheelMotion {
     /// The keyboard is given back on the first frame, not the last. This panel
     /// takes key status without activating the app, and closing it is usually
     /// the prelude to typing into whatever is underneath; a window that is
-    /// only fading out must not eat that. Ordering out and straight back in is
-    /// what drops key status, and the pair lands in a single commit, so
-    /// nothing blinks.
+    /// only fading out must not eat that.
+    ///
+    /// The keyboard handback must not touch the panel's screen order. It used
+    /// to be an order-out and straight back in, and that pair was invisible
+    /// only while the windows trading key status shared one display: when the
+    /// summoned app's key window sits on an external display this panel holds
+    /// key, the pair runs, and WindowServer commits the hide and the re-show
+    /// in separate frames - a full-strength wheel for a frame in the middle
+    /// of its own fade-out, on that display alone. `resignKey()` drops key
+    /// status while the panel stays on screen, the call the notch island
+    /// already uses for this job, so the fade keeps its single visual act and
+    /// the panel's last order-out happens in the caller's completion, on a
+    /// panel that is already transparent.
     static func dismiss(_ panel: NSPanel, completion: @escaping () -> Void) {
         guard isEnabled, panel.isVisible else {
             completion()
             return
         }
-        if panel.isKeyWindow {
-            panel.orderOut(nil)
-            panel.orderFrontRegardless()
-        }
+        handKeyboardBack(from: panel)
         panel.ignoresMouseEvents = true
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.13
             context.timingFunction = CAMediaTimingFunction(name: .easeIn)
             panel.animator().alphaValue = 0
         } completionHandler: { completion() }
+    }
+
+    /// Gives the keyboard back the way closing a window would: the panel
+    /// resigns key while it stays on screen, mirroring
+    /// `NotchService.resignPanelKey`. While Vorssaint is the frontmost app -
+    /// the wheel summoned over its own Settings - AppKit can leave the
+    /// resigned panel key, so the keyboard moves to the app's next regular
+    /// window explicitly. While it is not frontmost the wheel was summoned
+    /// over someone else's app, resigning hands key back to that app, and
+    /// Sadoyo must not claim a key window for itself.
+    private static func handKeyboardBack(from panel: NSPanel) {
+        guard panel.isKeyWindow else { return }
+        panel.resignKey()
+        guard NSApp.keyWindow === panel,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier
+                  == ProcessInfo.processInfo.processIdentifier,
+              let next = NSApp.orderedWindows.first(where: {
+                  $0 !== panel && $0.isVisible && $0.isOnActiveSpace && $0.canBecomeMain
+              })
+        else { return }
+        next.makeKey()
     }
 }
 
