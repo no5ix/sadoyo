@@ -237,7 +237,7 @@ public final class OpenClipEmbeddedEngine {
             guard isActionOption || isActionHotkey else { return nil }
             return AnySettingKey.stringOrBoolKey(named: name)
         }
-        let keys = Self.uniqueSettingsKeys(SettingsCatalog.all() + dynamicKeys)
+        let keys = Self.portableSettingsKeys(dynamicKeys)
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
         let snapshot = SettingsSnapshotter.capture(
             store: DefaultSettingsStore.shared,
@@ -260,13 +260,42 @@ public final class OpenClipEmbeddedEngine {
             guard isActionOption || isActionHotkey else { return nil }
             return AnySettingKey.stringOrBoolKey(named: name)
         }
-        let keys = Self.uniqueSettingsKeys(SettingsCatalog.all() + dynamicKeys)
+        let keys = Self.portableSettingsKeys(dynamicKeys)
         _ = SettingsSnapshotter.apply(snapshot, to: DefaultSettingsStore.shared, keys: keys)
         return true
     }
 
     private static func isDynamicActionOptionKey(_ name: String) -> Bool {
         name.range(of: "^action\\..+\\.option\\.[^.]+$", options: .regularExpression) != nil
+    }
+
+    /// OpenClip's catalog also contains machine state, security trust
+    /// decisions, onboarding history and local filesystem destinations. Those
+    /// must not move to another Mac as part of a preferences backup.
+    private static let nonPortableSettingNames: Set<String> = [
+        "extension.trust",
+        "extension.trustHashes",
+        "extension.trustMigrated",
+        "extension.trustHashSchemes",
+        "pauseUntilTimestamp",
+        "onboardingCompletedAt",
+        "lastRunVersion",
+        "lastRunBuild",
+        "hasCompletedOnboarding",
+        "hasDismissedPostOnboardingCoachMark",
+        "hasDismissedStarPrompt",
+        "startAtLogin",
+        "fileSaveLocation",
+        "actionUsageRecency",
+        "lastAppUpdateNotificationIdentifier",
+        "lastAnnouncedAppUpdateVersion"
+    ]
+
+    private static func portableSettingsKeys(_ dynamicKeys: [AnySettingKey]) -> [AnySettingKey] {
+        let catalog = SettingsCatalog.all().filter {
+            !nonPortableSettingNames.contains($0.name)
+        }
+        return uniqueSettingsKeys(catalog + dynamicKeys)
     }
 
     private static func uniqueSettingsKeys(_ keys: [AnySettingKey]) -> [AnySettingKey] {
