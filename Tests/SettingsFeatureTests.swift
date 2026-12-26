@@ -114,6 +114,17 @@ enum SettingsFeatureTests {
                 && !backupKeys.contains("talkify.historyFolderPath")
                 && !backupKeys.contains("talkify.transcriptFolderPath"),
                "Talkify preferences travel in the Sadoyo backup while local destination folders stay on this Mac")
+        let talkifyTypeBackup = SettingsBackupSupport.payload(appVersion: "test") { key in
+            switch key {
+            case "talkify.enabled": return true
+            case "talkify.soundVolume": return "not-a-number"
+            default: return nil
+            }
+        }
+        let sanitizedTalkify = SettingsBackupSupport.sanitizedSettings(from: talkifyTypeBackup) ?? [:]
+        suite.expect(sanitizedTalkify["talkify.enabled"] as? Bool == true
+                && sanitizedTalkify["talkify.soundVolume"] == nil,
+               "Talkify backup import validates stored preference types before applying them")
         let openClipSnapshot = Data("typed-openclip-snapshot".utf8)
         let integrationBackup = SettingsBackupSupport.payload(appVersion: "test") { key in
             key == SettingsBackupSupport.openClipSettingsSnapshotKey ? openClipSnapshot : nil
