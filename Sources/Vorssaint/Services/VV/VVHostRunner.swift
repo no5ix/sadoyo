@@ -8,7 +8,13 @@ import StreamProtocol
 /// The host side of one VV run, as the lifecycle runner drives it. The
 /// real implementation is `StreamCoordinator`; tests substitute fakes.
 protocol VVHostControlling: AnyObject {
-    var status: HostStatus { get }
+    /// The live status, read where the UI reads it: the main actor. Spelled
+    /// as a main-actor requirement so `StreamCoordinator`'s main-actor
+    /// `status` satisfies it in its own isolation domain instead of crossing
+    /// a nonisolated protocol boundary (the Swift 6 `ConformanceIsolation`
+    /// warning). The runner's drain loop never reads it; `VVService`
+    /// (`@MainActor`) is the only reader.
+    @MainActor var status: HostStatus { get }
     func start() async throws
     func shutdown() async
     func setTarget(_ config: HostConfig) async -> Bool
@@ -32,11 +38,9 @@ struct VVHostBundle {
 }
 
 extension StreamCoordinator: VVHostControlling {
-    // The async members hop to the main actor properly. status is a
-    // main-actor property serving a nonisolated requirement: the
-    // runner's drain loop never reads it, and VVService.applySnapshot
-    // reads it only on the main actor, so the crossing is disciplined
-    // (Swift 5 mode warns for the crossing, it does not error).
+    // The async members hop to the main actor properly. `status` needs no
+    // witness here: the protocol requirement is @MainActor, so the class's
+    // own main-actor property satisfies it without an isolation crossing.
     nonisolated func start() async throws {
         await start(preselect: nil, promptForPermissions: false)
     }
@@ -180,9 +184,11 @@ actor VVHostRunner {
         }
     }
 
-    /// Live settings application on the running host, if any.
+    /// Live settings application on the running host, if any. The
+    /// coordinator's verdict (the target was applied to a live host) is not
+    /// acted on here; the change reaches the UI through the status mirror.
     func setTarget(_ config: HostConfig) async {
-        await active?.coordinator.setTarget(config)
+        _ = await active?.coordinator.setTarget(config)
     }
 
     /// Opens the pairing window on the running host, if any.

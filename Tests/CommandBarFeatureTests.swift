@@ -3005,7 +3005,10 @@ enum CommandBarInputSourceContract {
 /// The delegate's real termination callback runs in real default and modal
 /// run-loop modes, with inert replies and input sources. No app quits or layout changes.
 enum CommandBarTerminationContract {
-    final class Application {
+    // The termination host's `RunLoop.main.perform` block captures this
+    // stand-in for NSApplication; the fixture lives entirely on the main
+    // thread, which is the AppKit contract the real NSApplication follows.
+    final class Application: @unchecked Sendable {
         enum TerminateReply { case terminateNow, terminateLater }
         var replies: [Bool] = []
         var sourceAtReply: [String] = []

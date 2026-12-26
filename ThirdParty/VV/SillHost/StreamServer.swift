@@ -55,7 +55,12 @@ import StreamProtocol
 /// drain backstop) and pacing, by the bytes their connection has not taken (`paceRemote`), because
 /// a slow uplink is normal there. A session at a TLS home door is a home client in all of this: the
 /// home rule of `broadcast` and the home eviction, as on the plain door.
-final class StreamServer {
+///
+/// Queue affinity: all mutable state is owned by `queue` (`portLock` guards
+/// only `readyPort`), so the instance is safe to hand across threads as long
+/// as every access runs on `queue`. The `@unchecked Sendable` spells that
+/// discipline for the `@Sendable` dispatch and network callbacks.
+final class StreamServer: @unchecked Sendable {
     private final class Client {
         let connection: NWConnection
         var inflight = 0          // every message still unacknowledged (backpressure for delta drops)

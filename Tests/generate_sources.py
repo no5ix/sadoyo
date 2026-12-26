@@ -588,7 +588,7 @@ def main():
                         "    var sortedEntries:")
           + "}\n")
     write("CommandBarTermination.swift", "import AppKit\nimport Foundation\n"
-          + "extension CommandBarTerminationContract {\nfinal class Host: Fixture {\n"
+          + "extension CommandBarTerminationContract {\nfinal class Host: Fixture, @unchecked Sendable {\n"
           + declaration("Sources/Vorssaint/App/AppDelegate.swift", "    func applicationShouldTerminate(")
           + "}\n}\n")
     ports = "Sources/Vorssaint/Services/PortManager/PortManagerService.swift"

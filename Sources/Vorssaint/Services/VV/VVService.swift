@@ -65,7 +65,10 @@ final class VVService: ObservableObject {
         runner = VVHostRunner(factory: { config in
             try await VVService.shared.makeBundle(config: config)
         }, initialConfig: VVService.makeConfig())
-        Task { await runner.setOnChange { [weak self] in
+        // `[weak self = self]` spells the weak capture explicitly: the
+        // outer scope's implicit strong `self` is only used to hand the
+        // handler off, the handler itself holds weakly.
+        Task { await runner.setOnChange { [weak self = self] in
             Task { @MainActor in
                 guard let self else { return }
                 self.applySnapshot(await self.runner.snapshot())

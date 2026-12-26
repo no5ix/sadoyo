@@ -8,7 +8,12 @@ import Combine
 import SwiftUI
 import UserNotifications
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
+/// AppKit calls the delegate and every AppKit object it owns on the main
+/// thread, and all of this class's state stays on the main thread; the
+/// explicit `@unchecked Sendable` spells that affinity so main-thread hops
+/// (run-loop blocks, service callbacks) can hold the delegate. Never touch
+/// this class's state off the main thread.
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate, @unchecked Sendable {
     private var statusController: StatusItemController!
     private let popover = NSPopover()
     private var popoverDismissMonitor: Any?
