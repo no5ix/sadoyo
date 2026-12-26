@@ -3550,9 +3550,17 @@ final class NotchService: ObservableObject {
         if changed, acceptsUserInteraction { refreshPresentation() }
     }
 
-    func keepFileInteractionOpen(_ active: Bool) {
+    func keepFileInteractionOpen(_ active: Bool, on display: CGDirectDisplayID? = nil) {
         fileInteractionActive = active
-        hover(false)
+        // The Files page can be drawn by an external display's mirror. Recheck
+        // that display's pointer instead of asking the primary island's hover
+        // handler, which would mistake a stationary pointer on the mirror for
+        // a pointer that has left the island.
+        if let display, display != displayID, mirrors[display] != nil {
+            mirrorHover(display, entered: false)
+        } else {
+            hover(false)
+        }
     }
 
     func accept(_ pasteboard: NSPasteboard) -> Bool {
