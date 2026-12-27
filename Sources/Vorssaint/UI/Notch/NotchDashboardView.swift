@@ -187,13 +187,12 @@ struct NotchDashboardView: View {
     @ViewBuilder private func activityCard(_ activity: NotchDashboardActivity) -> some View {
         switch activity {
         case .player(let id):
-            // The dashboard can retain its first card while automatic playback
-            // follows another player. The richer Now Playing card is valid only
-            // when its playback belongs to this exact process; otherwise this
-            // card must use the player's own source reading and controls.
-            if id == primaryPlayerID, let playback = music.playback,
-               Int(playback.track.appPID ?? -1) == id {
-                nowPlayingCard(playback)
+            if id == primaryPlayerID, let source = playerSource(id),
+               let playback = music.sourcePlayback(source) {
+                // Keep the same primary-card view when automatic playback
+                // moves to another app. Its content and controls come from
+                // this card's player, never from the newly active player.
+                nowPlayingCard(playback, source: source)
             } else if let source = playerSource(id) {
                 playerCard(source)
             }
@@ -212,7 +211,7 @@ struct NotchDashboardView: View {
     /// and the timeline are the card's own work and keep every click they are
     /// given, because they sit in front of the card's action and not under it:
     /// a press on play is a press on play, and a drag on the bar is a seek.
-    private func nowPlayingCard(_ playback: NotchPlayback) -> some View {
+    private func nowPlayingCard(_ playback: NotchPlayback, source: NotchPlaybackSource) -> some View {
         NotchDashboardCard(open: { NotchDashboardSupport.openApplication(
                                     pid: Int(playback.track.appPID ?? -1),
                                     bundleIdentifier: playback.track.appBundleIdentifier ?? "") },
@@ -223,7 +222,7 @@ struct NotchDashboardView: View {
                 openAppButton(pid: Int(playback.track.appPID ?? -1),
                               bundleIdentifier: playback.track.appBundleIdentifier ?? "",
                               identifier: "notch.dashboard.nowPlaying.open",
-                              label: NotchArtwork(image: music.artwork, size: NotchDashboardLayout.activityArtwork,
+                              label: NotchArtwork(image: music.sourceArtwork(source), size: NotchDashboardLayout.activityArtwork,
                                                   source: playback.track))
                 VStack(alignment: .leading, spacing: 0) {
                     // The words are the way to the app as the cover is: a
@@ -244,13 +243,13 @@ struct NotchDashboardView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
                     })
-                    NotchMusicTimeline(playback: playback, service: music, timesBeside: true)
+                    NotchMusicTimeline(playback: playback, service: music, timesBeside: true, interactive: false)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(NotchModule.music.title(l10n.language))
                 .accessibilityValue([playback.track.title, playback.track.artist].compactMap { $0 }
                     .joined(separator: ", "))
-                NotchMusicTransport(playback: playback, compact: true)
+                playerTransport(source)
             }
         }
         .accessibilityElement(children: .contain)
