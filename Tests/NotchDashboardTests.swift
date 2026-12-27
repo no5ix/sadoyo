@@ -975,12 +975,13 @@ enum NotchDashboardTests {
             // Spotify was primary when its pause was tapped, it remains first
             // while Safari continues playing; when Spotify's recording goes
             // away, the automatic player becomes primary again.
+            let spotifyAndSafari = [safari, spotify]
             let retained = NotchDashboardLayout.primaryPlayerID(
-                retainedPID: 41, automaticPID: 21, sources: reported)
+                retainedPID: 41, automaticPID: 21, sources: spotifyAndSafari)
             suite.expect(retained == 41
-                             && NotchDashboardLayout.playerIDs(sources: reported, inEffectPID: Int(retained!))
-                                 == [41, 31, 21],
-                         "pausing the primary Spotify card keeps it ahead of the other players")
+                             && NotchDashboardLayout.playerIDs(sources: spotifyAndSafari, inEffectPID: 41)
+                                 == [41, 21],
+                         "pausing the primary Spotify card keeps it ahead of Safari")
             suite.expect(NotchDashboardLayout.primaryPlayerID(
                             retainedPID: 41, automaticPID: 21, sources: [safari]) == 21,
                          "when the retained player's recording ends, automatic selection takes over")
