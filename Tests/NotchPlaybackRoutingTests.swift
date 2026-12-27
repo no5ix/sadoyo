@@ -277,7 +277,12 @@ enum NotchPlaybackRoutingTests {
         suite.expect(NotchPlaybackCommand(message: "player 202 not-base64!! \(item) \(title) \(artist) toggle") == nil,
                      "a player command with no readable bundle is refused")
         suite.expect(NotchPlaybackCommand(message: "player 202 \(bundle) not-base64!! \(title) \(artist) toggle") == nil,
-                     "a player command with no readable item identity is refused")
+                     "a player command with an invalid item encoding is refused")
+        let unidentified = NotchPlaybackCommand.player(pid: 202, bundleIdentifier: "test.video",
+                                                        itemIdentifier: "", title: "Selected track",
+                                                        artist: "", action: .toggle)
+        suite.expect(unidentified.message.flatMap(NotchPlaybackCommand.init(message:)) == unidentified,
+                     "a card without a captured item ID can still carry its verified track metadata")
         suite.expect(NotchPlaybackCommand(message: "player 202 \(bundle) \(item) \(title) \(artist) seek") == nil,
                      "a card's command has three actions and no others")
         suite.expect(NotchPlaybackCommand(message: "player 202 \(bundle) \(item) \(title) \(artist) toggle extra") == nil,
@@ -298,6 +303,18 @@ enum NotchPlaybackRoutingTests {
         suite.expect(!NotchPlaybackRoutingContract.sendCard(.next, to: 202, bundleIdentifier: "test.video",
                                                              itemIdentifier: "item-202", title: "A different track", artist: ""),
                      "a stale card cannot control a different track when the fresh read omits its item ID")
+        NotchPlaybackRoutingContract.systemPID = 202
+        suite.expect(NotchPlaybackRoutingContract.sendCard(.toggle, to: 202, bundleIdentifier: "test.video",
+                                                             itemIdentifier: "", title: "Selected track", artist: ""),
+                     "a first card without a captured item ID can control its matching current player")
+        suite.expect(NotchPlaybackRoutingContract.options == nil,
+                     "an unidentified current-player command is sent without a fabricated content-item scope")
+        NotchPlaybackRoutingContract.systemPID = 10
+        NotchPlaybackRoutingContract.command = nil
+        suite.expect(!NotchPlaybackRoutingContract.sendCard(.next, to: 202, bundleIdentifier: "test.video",
+                                                             itemIdentifier: "", title: "Selected track", artist: "")
+                     && NotchPlaybackRoutingContract.command == nil,
+                     "a card without an item ID cannot send an unscoped command after its player loses the system session")
         suite.expect(!NotchPlaybackRoutingContract.sendCard(.next, to: 303, bundleIdentifier: "test.gone",
                                                              itemIdentifier: "item-303", title: "Selected track", artist: ""),
                      "a card whose process is not running is sent nothing")
