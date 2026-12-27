@@ -75,7 +75,8 @@ enum NotchPlaybackCommand: Equatable {
                let bundleData = Data(base64Encoded: String(parts[2])),
                let bundle = String(data: bundleData, encoding: .utf8),
                let itemData = Data(base64Encoded: String(parts[3])),
-               let item = String(data: itemData, encoding: .utf8), Self.validIdentifier(item),
+               let item = String(data: itemData, encoding: .utf8),
+               (item.isEmpty || Self.validIdentifier(item)), 
                let titleData = Data(base64Encoded: String(parts[4])),
                let title = String(data: titleData, encoding: .utf8), Self.validIdentifier(title),
                let artistData = Data(base64Encoded: String(parts[5])),
@@ -155,7 +156,7 @@ enum NotchPlaybackCommand: Equatable {
             return "source \(selection.pid) \(Data(selection.bundleIdentifier.utf8).base64EncodedString())"
         case .player(let pid, let bundle, let item, let title, let artist, let action):
             guard pid > 0, NotchPlaybackCommand.validIdentifier(bundle),
-                  NotchPlaybackCommand.validIdentifier(item), NotchPlaybackCommand.validIdentifier(title),
+                  (item.isEmpty || NotchPlaybackCommand.validIdentifier(item)), NotchPlaybackCommand.validIdentifier(title),
                   artist.isEmpty || NotchPlaybackCommand.validIdentifier(artist) else { return nil }
             return "player \(pid) \(Data(bundle.utf8).base64EncodedString()) \(Data(item.utf8).base64EncodedString()) \(Data(title.utf8).base64EncodedString()) \(Data(artist.utf8).base64EncodedString()) \(action.rawValue)"
         case .validate(let id, let context):
