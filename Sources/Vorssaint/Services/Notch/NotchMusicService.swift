@@ -21,8 +21,7 @@ final class NotchMusicService: ObservableObject {
             primaryIsRunning: dashboardPrimarySourceOverride.map(isRunning(_:)) ?? false)
     }
     var dashboardPrimaryPID: Int32? {
-        if let retained = dashboardPrimarySourceOverride,
-           dashboardSources.contains(where: { $0.pid == retained.pid }) {
+        if let retained = dashboardPrimarySourceOverride, isRunning(retained) {
             return retained.pid
         }
         return playback?.track.appPID
