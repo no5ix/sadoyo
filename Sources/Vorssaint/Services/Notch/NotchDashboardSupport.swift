@@ -119,6 +119,27 @@ enum NotchDashboardLayout {
         return retainedPID
     }
 
+    /// A paused primary can briefly disappear from MediaRemote's source list.
+    /// Keep its last known card while its process is still alive, and mark that
+    /// snapshot paused. A fresh track reading always replaces the snapshot.
+    static func dashboardSources(current: [NotchPlaybackSource],
+                                 retainedPrimary: NotchPlaybackSource?,
+                                 primaryIsRunning: Bool) -> [NotchPlaybackSource] {
+        guard primaryIsRunning, let retainedPrimary else { return current }
+        var result = current
+        if let index = result.firstIndex(where: { $0.pid == retainedPrimary.pid }) {
+            if result[index].hasTrack { return result.sorted { $0.pid < $1.pid } }
+            var retained = retainedPrimary
+            retained.isPlaying = false
+            result[index] = retained
+        } else {
+            var retained = retainedPrimary
+            retained.isPlaying = false
+            result.append(retained)
+        }
+        return result.sorted { $0.pid < $1.pid }
+    }
+
     // MARK: Quick Controls
 
     /// The levels sit in the island's top row, beside the camera where the
