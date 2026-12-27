@@ -479,8 +479,12 @@ enum NotchNativePlayback {
     /// reports. The system's current player is not asked, and which player the
     /// page follows is not changed: a card's transport drives that card's
     /// player, and the cards keep their places.
-    static func sendCard(_ action: NotchPlayerAction, to pid: Int32, bundleIdentifier: String) -> Bool {
-        guard pid > 0, let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
+    static func sendCard(_ action: NotchPlayerAction, to pid: Int32, bundleIdentifier: String,
+                          itemIdentifier: String, title: String, artist: String) -> Bool {
+        guard pid > 0, NotchPlaybackCommand.validIdentifier(itemIdentifier),
+              NotchPlaybackCommand.validIdentifier(title),
+              artist.isEmpty || NotchPlaybackCommand.validIdentifier(artist),
+              let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
               resolvedBundleIdentifier(for: app) == bundleIdentifier,
               var target = makeTarget(app) else { return false }
         let group = DispatchGroup()
@@ -491,14 +495,23 @@ enum NotchNativePlayback {
             read.lock(); info = reply as? [String: Any]; read.unlock()
             group.leave()
         }
-        guard group.wait(timeout: .now() + 1) == .success else { return false }
-        let readings = read.withLock { info }
-        // The recording scopes the command, so it cannot land on a song the
-        // player has moved on to. Without one, the player is not sent anything.
-        target.itemIdentifier = readings?["itemIdentifier"] as? String
-            ?? (readings?["kMRMediaRemoteNowPlayingInfoContentItemIdentifier"] as? String)
-        guard target.itemIdentifier != nil else { return false }
-        target.playPauseCommand = playPauseCommand(for: readings ?? [:])
+        guard group.wait(timeout: .now() + 1) == .success,
+              let readings = read.withLock({ info }) else { return false }
+        let freshItem = readings["itemIdentifier"] as? String
+            ?? (readings["kMRMediaRemoteNowPlayingInfoContentItemIdentifier"] as? String)
+        if let freshItem {
+            // A new recording invalidates the button's captured card identity.
+            guard freshItem == itemIdentifier else { return false }
+            target.itemIdentifier = freshItem
+        } else {
+            // Some players omit the item ID on a paused/cached read. The card
+            // may still be controlled only if its visible track identity agrees.
+            let freshTitle = NotchPlaybackSource.text(readings["kMRMediaRemoteNowPlayingInfoTitle"])
+            let freshArtist = NotchPlaybackSource.text(readings["kMRMediaRemoteNowPlayingInfoArtist"]) ?? ""
+            guard freshTitle == title, freshArtist == artist else { return false }
+            target.itemIdentifier = itemIdentifier
+        }
+        target.playPauseCommand = playPauseCommand(for: readings)
         target.requiresCurrentPlayer = false
         target.allowsDirectCommands = true
         let identifier: Int32
