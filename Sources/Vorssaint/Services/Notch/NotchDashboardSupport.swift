@@ -106,6 +106,19 @@ enum NotchDashboardLayout {
     /// The players one page carries, the one in effect among them.
     static let maxPlayers: Int = 4
 
+    /// A card command must not make its own player disappear merely because
+    /// automatic playback selection moves to another player. Keep the page's
+    /// current primary while that process still reports a recording; once it
+    /// no longer does, automatic selection takes over again.
+    static func primaryPlayerID(retainedPID: Int32?, automaticPID: Int32?,
+                                sources: [NotchPlaybackSource]) -> Int32? {
+        guard let retainedPID, retainedPID > 0,
+              sources.contains(where: { $0.pid == retainedPID && $0.hasTrack }) else {
+            return automaticPID
+        }
+        return retainedPID
+    }
+
     // MARK: Quick Controls
 
     /// The levels sit in the island's top row, beside the camera where the
