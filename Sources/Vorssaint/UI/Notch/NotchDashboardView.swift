@@ -38,8 +38,7 @@ struct NotchDashboardView: View {
     /// The system's own session, the one with the cover, the queue and the
     /// lyrics. Its process is the id its card is known by.
     private var primaryPlayerID: Int? {
-        guard NotchSupport.watchesMusicActivity(), music.playback != nil else { return nil }
-        return Int(music.playback?.track.appPID ?? -1)
+        service.dashboardPrimaryPlayerID
     }
 
 
@@ -188,7 +187,12 @@ struct NotchDashboardView: View {
     @ViewBuilder private func activityCard(_ activity: NotchDashboardActivity) -> some View {
         switch activity {
         case .player(let id):
-            if id == primaryPlayerID, let playback = music.playback {
+            // The dashboard can retain its first card while automatic playback
+            // follows another player. The richer Now Playing card is valid only
+            // when its playback belongs to this exact process; otherwise this
+            // card must use the player's own source reading and controls.
+            if id == primaryPlayerID, let playback = music.playback,
+               Int(playback.track.appPID ?? -1) == id {
                 nowPlayingCard(playback)
             } else if let source = playerSource(id) {
                 playerCard(source)
