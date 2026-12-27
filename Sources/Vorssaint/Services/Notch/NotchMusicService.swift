@@ -663,7 +663,9 @@ final class NotchMusicService: ObservableObject {
     func requestCommand(_ command: Command, for source: NotchPlaybackSource) -> Bool {
         guard let action = command.playerAction else { return false }
         let currentPrimaryPID = dashboardPrimaryPID ?? playback?.track.appPID
-        guard send(.player(pid: source.pid, bundleIdentifier: source.bundleIdentifier, action: action)) else {
+        guard send(.player(pid: source.pid, bundleIdentifier: source.bundleIdentifier,
+                             itemIdentifier: source.itemIdentifier ?? "", title: source.title ?? "",
+                             artist: source.artist ?? "", action: action)) else {
             return false
         }
         retainDashboardPrimaryPID(currentPrimaryPID)
