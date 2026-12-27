@@ -206,11 +206,10 @@ struct NotchDashboardView: View {
     /// The system's player as a card: its cover, the song beside it with its
     /// position and the two times, and the transport at the card's end.
     ///
-    /// The card is the way to the app that plays: a click on its cover, its
-    /// words, its edges or its empty end brings that app forward. The transport
-    /// and the timeline are the card's own work and keep every click they are
-    /// given, because they sit in front of the card's action and not under it:
-    /// a press on play is a press on play, and a drag on the bar is a seek.
+    /// The card is the way to the app that owns this recording: a click on
+    /// its cover, words or edges brings that app forward. Its transport is
+    /// scoped to this player; its timeline is read-only, so a primary-card
+    /// handoff can never send a seek to the newly automatic player.
     private func nowPlayingCard(_ playback: NotchPlayback, source: NotchPlaybackSource) -> some View {
         NotchDashboardCard(open: { NotchDashboardSupport.openApplication(
                                     pid: Int(playback.track.appPID ?? -1),
@@ -228,9 +227,8 @@ struct NotchDashboardView: View {
                     // The words are the way to the app as the cover is: a
                     // control, so the click that arrives with a pointer new to
                     // the island is given to it, and no highlight of its own,
-                    // because the card is the thing that lights. The bar under
-                    // them is not: it is the card's own work, and a drag on it
-                    // is a seek.
+                    // because the card is the thing that lights. The timeline
+                    // below is read-only and belongs to this player's reading.
                     openAppButton(pid: Int(playback.track.appPID ?? -1),
                                   bundleIdentifier: playback.track.appBundleIdentifier ?? "",
                                   identifier: "notch.dashboard.nowPlaying.words",
