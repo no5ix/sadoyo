@@ -448,6 +448,16 @@ enum NotchDashboardLayout {
         player.hasTrack && player.itemIdentifier != nil
     }
 
+    /// The first card is the adapter's selected player, so use the validated
+    /// playback context for its transport. A retained paused card can outlive
+    /// that context; in that case its controls use the per-player route instead.
+    static func primaryCommandContext(playerPID: Int32, activePlayback: NotchPlayback?) -> NotchPlaybackContext? {
+        guard playerPID > 0, let activePlayback,
+              activePlayback.track.appPID == playerPID,
+              let context = activePlayback.commandContext, context.pid == playerPID else { return nil }
+        return context
+    }
+
     /// The page a reading's detail opens over, which is the reading's own page
     /// whatever surface it was opened from. A reading's menu bar indicator and
     /// the same reading's card on the System page are one route, and the panel
