@@ -339,11 +339,11 @@ private func sendPlaybackCommand(_ request: NotchPlaybackRequest) {
     case .queue(let request): NotchNativeQueue.configure(request); return
     case .queueStop: NotchNativeQueue.configure(nil); return
     case .queuePlay(let selected): NotchNativeQueue.play(selected); return
-    case .player(let pid, let bundle, let action):
-        // A card's control for one player: reach that player's own recording.
-        // The system's current player is left where it is, so the page's cards
-        // keep their places when a card below the first is used.
-        emit(["sent": NotchNativePlayback.sendCard(action, to: pid, bundleIdentifier: bundle)])
+    case .player(let pid, let bundle, let item, let title, let artist, let action):
+        // A card carries the recording identity it displays. The adapter checks
+        // that identity against a fresh read before sending the player command.
+        emit(["sent": NotchNativePlayback.sendCard(action, to: pid, bundleIdentifier: bundle,
+                                                    itemIdentifier: item, title: title, artist: artist)])
         return
     default: break
     }
