@@ -250,7 +250,7 @@ struct NotchDashboardView: View {
                 .accessibilityLabel(NotchModule.music.title(l10n.language))
                 .accessibilityValue([playback.track.title, playback.track.artist].compactMap { $0 }
                     .joined(separator: ", "))
-                playerTransport(source)
+                playerTransport(source, activePlayback: music.playback)
             }
         }
         .accessibilityElement(children: .contain)
@@ -331,25 +331,29 @@ struct NotchDashboardView: View {
     /// each aimed at this player and at no other. The middle mark shows what that
     /// player reports of itself; the two skips are drawn only for a player that
     /// reports a track to skip, so a control that could do nothing is not shown.
-    @ViewBuilder private func playerTransport(_ source: NotchPlaybackSource) -> some View {
+    @ViewBuilder private func playerTransport(_ source: NotchPlaybackSource,
+                                               activePlayback: NotchPlayback? = nil) -> some View {
         // A player that reports no recording of its own cannot be sent a command
         // of its own: the command would reach the player the system is playing.
         // Such a card shows its cover, its words and its position, and no marks.
         if NotchDashboardLayout.commandsReach(player: source) {
-            playerMarks(source)
+            let context = NotchDashboardLayout.primaryCommandContext(playerPID: source.pid,
+                                                                       activePlayback: activePlayback)
+            playerMarks(source, primaryContext: context)
         }
     }
 
-    @ViewBuilder private func playerMarks(_ source: NotchPlaybackSource) -> some View {
+    @ViewBuilder private func playerMarks(_ source: NotchPlaybackSource,
+                                          primaryContext: NotchPlaybackContext? = nil) -> some View {
         HStack(spacing: NotchDashboardLayout.transportSpacing) {
             let transport = FeatureStrings.radialMenu(l10n.language)
             if source.hasTrack {
-                playerMark("backward.fill", NotchPlaybackCommand.previous.dashboardTitle(transport), .previous, source)
+                playerMark("backward.fill", NotchPlaybackCommand.previous.dashboardTitle(transport), .previous, source, primaryContext)
             }
             playerMark(source.isPlaying ? "pause.fill" : "play.fill",
-                       NotchPlaybackCommand.toggle.dashboardTitle(transport), .toggle, source)
+                       NotchPlaybackCommand.toggle.dashboardTitle(transport), .toggle, source, primaryContext)
             if source.hasTrack {
-                playerMark("forward.fill", NotchPlaybackCommand.next.dashboardTitle(transport), .next, source)
+                playerMark("forward.fill", NotchPlaybackCommand.next.dashboardTitle(transport), .next, source, primaryContext)
             }
         }
         .accessibilityElement(children: .contain)
@@ -357,9 +361,16 @@ struct NotchDashboardView: View {
     }
 
     private func playerMark(_ symbol: String, _ title: String, _ command: NotchPlaybackCommand,
-                            _ source: NotchPlaybackSource) -> some View {
+                            _ source: NotchPlaybackSource,
+                            _ primaryContext: NotchPlaybackContext?) -> some View {
         NotchCircularIconButton(symbol: symbol, title: title, side: NotchDashboardLayout.transportMarkSide,
-                                action: { music.requestCommand(command, for: source) })
+                                action: {
+                                    if let primaryContext {
+                                        _ = music.send(command, context: primaryContext)
+                                    } else {
+                                        _ = music.requestCommand(command, for: source)
+                                    }
+                                })
             .accessibilityIdentifier("notch.dashboard.player.\(Int(source.pid)).\(command.dashboardName)")
     }
 
