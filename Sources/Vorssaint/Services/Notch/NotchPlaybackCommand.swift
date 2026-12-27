@@ -58,7 +58,7 @@ enum NotchPlaybackCommand: Equatable {
     /// One player's own control, named by process and bundle. It does not
     /// change which player is in effect: the adapter reaches that player's own
     /// path, so a card's transport drives that card's player and no other.
-    case player(pid: Int32, bundleIdentifier: String, action: NotchPlayerAction)
+    case player(pid: Int32, bundleIdentifier: String, itemIdentifier: String, title: String, artist: String, action: NotchPlayerAction)
     static let maximumMessageBytes = 2048
 
     init?(message: String) {
@@ -71,12 +71,21 @@ enum NotchPlaybackCommand: Equatable {
         case "source-auto": self = .source(nil)
         default:
             let parts = message.split(separator: " ", omittingEmptySubsequences: false)
-            if parts.count == 4, parts[0] == "player", let pid = Int32(parts[1]), pid > 0,
-               let data = Data(base64Encoded: String(parts[2])), let bundle = String(data: data, encoding: .utf8),
-               let action = NotchPlayerAction(rawValue: String(parts[3])) {
+            if parts.count == 7, parts[0] == "player", let pid = Int32(parts[1]), pid > 0,
+               let bundleData = Data(base64Encoded: String(parts[2])),
+               let bundle = String(data: bundleData, encoding: .utf8),
+               let itemData = Data(base64Encoded: String(parts[3])),
+               let item = String(data: itemData, encoding: .utf8), Self.validIdentifier(item),
+               let titleData = Data(base64Encoded: String(parts[4])),
+               let title = String(data: titleData, encoding: .utf8), Self.validIdentifier(title),
+               let artistData = Data(base64Encoded: String(parts[5])),
+               let artist = String(data: artistData, encoding: .utf8),
+               (artist.isEmpty || Self.validIdentifier(artist)),
+               let action = NotchPlayerAction(rawValue: String(parts[6])) {
                 let player = NotchPlaybackSource.Selection(pid: pid, bundleIdentifier: bundle)
                 guard player.isValid else { return nil }
-                self = .player(pid: pid, bundleIdentifier: bundle, action: action); return
+                self = .player(pid: pid, bundleIdentifier: bundle, itemIdentifier: item,
+                               title: title, artist: artist, action: action); return
             }
             if parts.count == 3, parts[0] == "source", let pid = Int32(parts[1]),
                let data = Data(base64Encoded: String(parts[2])), let bundle = String(data: data, encoding: .utf8) {
@@ -144,9 +153,11 @@ enum NotchPlaybackCommand: Equatable {
         case .source(let selection?):
             guard selection.isValid else { return nil }
             return "source \(selection.pid) \(Data(selection.bundleIdentifier.utf8).base64EncodedString())"
-        case .player(let pid, let bundle, let action):
-            guard pid > 0, NotchPlaybackCommand.validIdentifier(bundle) else { return nil }
-            return "player \(pid) \(Data(bundle.utf8).base64EncodedString()) \(action.rawValue)"
+        case .player(let pid, let bundle, let item, let title, let artist, let action):
+            guard pid > 0, NotchPlaybackCommand.validIdentifier(bundle),
+                  NotchPlaybackCommand.validIdentifier(item), NotchPlaybackCommand.validIdentifier(title),
+                  artist.isEmpty || NotchPlaybackCommand.validIdentifier(artist) else { return nil }
+            return "player \(pid) \(Data(bundle.utf8).base64EncodedString()) \(Data(item.utf8).base64EncodedString()) \(Data(title.utf8).base64EncodedString()) \(Data(artist.utf8).base64EncodedString()) \(action.rawValue)"
         case .validate(let id, let context):
             guard context.pid > 0 else { return nil }
             return "validate \(id.uuidString) \(context.pid) \(context.revision.uuidString)"
