@@ -208,8 +208,8 @@ struct NotchDashboardView: View {
     ///
     /// The card is the way to the app that owns this recording: a click on
     /// its cover, words or edges brings that app forward. Its transport is
-    /// scoped to this player; its timeline is read-only, so a primary-card
-    /// handoff can never send a seek to the newly automatic player.
+    /// scoped to this player; its timeline is interactive only while this
+    /// player is also the source of the seek context.
     private func nowPlayingCard(_ playback: NotchPlayback, source: NotchPlaybackSource) -> some View {
         NotchDashboardCard(open: { NotchDashboardSupport.openApplication(
                                     pid: Int(playback.track.appPID ?? -1),
@@ -228,7 +228,8 @@ struct NotchDashboardView: View {
                     // control, so the click that arrives with a pointer new to
                     // the island is given to it, and no highlight of its own,
                     // because the card is the thing that lights. The timeline
-                    // below is read-only and belongs to this player's reading.
+                    // belongs to this player's reading and is seekable only when
+                    // that player is also the active command target.
                     openAppButton(pid: Int(playback.track.appPID ?? -1),
                                   bundleIdentifier: playback.track.appBundleIdentifier ?? "",
                                   identifier: "notch.dashboard.nowPlaying.words",
@@ -241,7 +242,9 @@ struct NotchDashboardView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
                     })
-                    NotchMusicTimeline(playback: playback, service: music, timesBeside: true, interactive: false)
+                    NotchMusicTimeline(
+                        playback: playback, service: music, timesBeside: true,
+                        interactive: Int(music.playback?.track.appPID ?? -1) == Int(source.pid))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(NotchModule.music.title(l10n.language))
