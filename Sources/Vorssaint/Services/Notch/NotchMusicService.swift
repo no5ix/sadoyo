@@ -18,7 +18,7 @@ final class NotchMusicService: ObservableObject {
         NotchDashboardLayout.dashboardSources(
             current: sources,
             retainedPrimary: dashboardPrimarySourceOverride,
-            primaryIsRunning: dashboardPrimarySourceOverride.map(isRunning(_:)) ?? false)
+            primaryIsRunning: dashboardPrimarySourceOverride.map { isRunning($0) } ?? false)
     }
     var dashboardPrimaryPID: Int32? {
         if let retained = dashboardPrimarySourceOverride, isRunning(retained) {
