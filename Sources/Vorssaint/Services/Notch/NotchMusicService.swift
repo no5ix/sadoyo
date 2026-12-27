@@ -9,9 +9,9 @@ final class NotchMusicService: ObservableObject {
     @Published private(set) var playback: NotchPlayback?
     @Published private(set) var sources: [NotchPlaybackSource] = []
     /// The dashboard keeps its current primary card in place while a card
-    /// command changes automatic playback selection. The override is released
-    /// when that player no longer reports a recording or the user selects a
-    /// different source.
+    /// command changes automatic playback selection. Its last source snapshot
+    /// survives missing paused-player metadata while the app remains running;
+    /// explicit source selection or app termination releases it.
     @Published private(set) var dashboardPrimaryPIDOverride: Int32?
     private var dashboardPrimarySourceOverride: NotchPlaybackSource?
     var dashboardSources: [NotchPlaybackSource] {
