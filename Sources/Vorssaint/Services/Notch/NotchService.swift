@@ -1114,7 +1114,7 @@ final class NotchService: ObservableObject {
     /// adapter does not report, the page does not draw.
     var dashboardPlayerIDs: [Int] {
         NotchDashboardLayout.playerIDs(
-            sources: NotchMusicService.shared.sources,
+            sources: NotchMusicService.shared.dashboardSources,
             inEffectPID: showsDashboardNowPlaying
                 ? Int(NotchMusicService.shared.dashboardPrimaryPID ?? -1) : nil)
     }
