@@ -1116,12 +1116,12 @@ final class NotchService: ObservableObject {
         NotchDashboardLayout.playerIDs(
             sources: NotchMusicService.shared.sources,
             inEffectPID: showsDashboardNowPlaying
-                ? Int(NotchMusicService.shared.playback?.track.appPID ?? -1) : nil)
+                ? Int(NotchMusicService.shared.dashboardPrimaryPID ?? -1) : nil)
     }
 
     /// The player whose card carries the cover, the title and the transport.
     var dashboardPrimaryPlayerID: Int? {
-        guard NotchSupport.watchesMusicActivity(), let pid = NotchMusicService.shared.playback?.track.appPID,
+        guard NotchSupport.watchesMusicActivity(), let pid = NotchMusicService.shared.dashboardPrimaryPID,
               pid > 0 else { return nil }
         return Int(pid)
     }
@@ -6281,6 +6281,12 @@ final class NotchService: ObservableObject {
                     self?.syncMenuSpaceMonitoring()
                     self?.objectWillChange.send()
                     self?.refreshPresentation()
+                }.store(in: &subscriptions)
+            music.$dashboardPrimaryPIDOverride.removeDuplicates()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    self?.syncActivityTimeline()
+                    self?.objectWillChange.send()
                 }.store(in: &subscriptions)
             // A player beginning, and a player falling silent, are the page's
             // cards appearing and going: the record of activation is kept here
