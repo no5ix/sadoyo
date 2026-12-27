@@ -379,7 +379,7 @@ struct NotchDashboardView: View {
     }
 
     private func playerSource(_ id: Int) -> NotchPlaybackSource? {
-        music.sources.first { Int($0.pid) == id }
+        music.dashboardSources.first { Int($0.pid) == id }
     }
 
     private func playerName(_ source: NotchPlaybackSource) -> String {
