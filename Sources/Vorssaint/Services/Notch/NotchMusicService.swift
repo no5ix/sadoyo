@@ -13,11 +13,26 @@ final class NotchMusicService: ObservableObject {
     /// when that player no longer reports a recording or the user selects a
     /// different source.
     @Published private(set) var dashboardPrimaryPIDOverride: Int32?
+    private var dashboardPrimarySourceOverride: NotchPlaybackSource?
+    var dashboardSources: [NotchPlaybackSource] {
+        NotchDashboardLayout.dashboardSources(
+            current: sources,
+            retainedPrimary: dashboardPrimarySourceOverride,
+            primaryIsRunning: dashboardPrimarySourceOverride.map(isRunning(_:)) ?? false)
+    }
     var dashboardPrimaryPID: Int32? {
-        NotchDashboardLayout.primaryPlayerID(
-            retainedPID: dashboardPrimaryPIDOverride,
-            automaticPID: playback?.track.appPID,
-            sources: sources)
+        if let retained = dashboardPrimarySourceOverride,
+           dashboardSources.contains(where: { $0.pid == retained.pid }) {
+            return retained.pid
+        }
+        return playback?.track.appPID
+    }
+
+    private func isRunning(_ source: NotchPlaybackSource) -> Bool {
+        guard let app = NSRunningApplication(processIdentifier: source.pid), !app.isTerminated else {
+            return false
+        }
+        return app.bundleIdentifier == source.bundleIdentifier
     }
     @Published private(set) var sourceIsAutomatic = true
     /// The chosen source, which the automatic player can stand in for while
@@ -297,8 +312,19 @@ final class NotchMusicService: ObservableObject {
             trackEnds.send()
         }
         updateArtwork(reading.artwork, tint: reading.tint, playback: reading.playback)
-        dashboardPrimaryPIDOverride = NotchDashboardLayout.primaryPlayerID(
-            retainedPID: dashboardPrimaryPIDOverride, automaticPID: nil, sources: reading.sources)
+        if let retained = dashboardPrimarySourceOverride {
+            if let fresh = reading.sources.first(where: { $0.pid == retained.pid && $0.hasTrack }) {
+                dashboardPrimarySourceOverride = fresh
+                dashboardPrimaryPIDOverride = fresh.pid
+            } else if isRunning(retained) {
+                var paused = retained
+                paused.isPlaying = false
+                dashboardPrimarySourceOverride = paused
+            } else {
+                dashboardPrimarySourceOverride = nil
+                dashboardPrimaryPIDOverride = nil
+            }
+        }
         playback = reading.playback
         sources = reading.sources
         NotchPreferredPlayer.remember(reading.playback, in: reading.sources)
@@ -350,14 +376,24 @@ final class NotchMusicService: ObservableObject {
 
     /// The card's reading of one player: its own title, artist and position.
     func sourcePlayback(_ source: NotchPlaybackSource) -> NotchPlayback? {
-        sourceReadings[source.pid]
+        if let reading = sourceReadings[source.pid] { return reading }
+        guard dashboardPrimarySourceOverride?.pid == source.pid,
+              let title = source.title else { return nil }
+        let track = RadialNowPlayingSnapshot(title: title, artist: source.artist, album: nil,
+                                             artworkData: source.artworkData,
+                                             appBundleIdentifier: source.bundleIdentifier, appPID: source.pid)
+        return NotchPlayback(track: track, isPlaying: false,
+                             elapsed: source.elapsed ?? 0, duration: source.duration ?? 0,
+                             rate: 0, sampledAt: Date(), canSeek: false,
+                             hasPosition: source.elapsed != nil, itemIdentifier: source.itemIdentifier)
     }
 
     /// The cover the player reports for the recording it shows. Where it reports
     /// none, nil, and the card shows the app's icon.
     func sourceArtwork(_ source: NotchPlaybackSource) -> NSImage? {
         let cover = sourceCovers[source.pid]
-        return cover?.item == source.itemIdentifier ? cover?.image : nil
+        if cover?.item == source.itemIdentifier, let image = cover?.image { return image }
+        return source.artworkData.flatMap(NSImage.init(data:))
     }
 
     private func connectionEnded() {
@@ -448,6 +484,8 @@ final class NotchMusicService: ObservableObject {
     func stop() {
         wantsPlayback = false
         awaitingPlayback = false
+        dashboardPrimarySourceOverride = nil
+        dashboardPrimaryPIDOverride = nil
         restartWork?.cancel()
         restartWork = nil
         restartCount = 0
@@ -509,6 +547,7 @@ final class NotchMusicService: ObservableObject {
         guard selection == nil || sources.contains(where: { $0.selection == selection }),
               send(.source(selection)) else { return }
         chosenSource = selection
+        dashboardPrimarySourceOverride = nil
         dashboardPrimaryPIDOverride = nil
         cancelAutomationAction()
         setQueueVisible(false)
@@ -638,7 +677,8 @@ final class NotchMusicService: ObservableObject {
     /// otherwise the next accepted reading releases the override.
     private func retainDashboardPrimaryPID(_ pid: Int32?) {
         guard let pid, pid > 0,
-              sources.contains(where: { $0.pid == pid && $0.hasTrack }) else { return }
+              let source = sources.first(where: { $0.pid == pid && $0.hasTrack }) else { return }
+        dashboardPrimarySourceOverride = source
         dashboardPrimaryPIDOverride = pid
     }
 
