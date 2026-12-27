@@ -625,18 +625,21 @@ final class NotchMusicService: ObservableObject {
     @discardableResult
     func requestCommand(_ command: Command, for source: NotchPlaybackSource) -> Bool {
         guard let action = command.playerAction else { return false }
-        let currentPrimaryPID = playback?.track.appPID
+        let currentPrimaryPID = dashboardPrimaryPID ?? playback?.track.appPID
         guard send(.player(pid: source.pid, bundleIdentifier: source.bundleIdentifier, action: action)) else {
             return false
         }
-        // A card's transport is not a request to follow a different player.
-        // Remember the page's current primary before the resulting playback
-        // reading can make automatic selection prefer another process.
-        if let currentPrimaryPID, currentPrimaryPID > 0,
-           sources.contains(where: { $0.pid == currentPrimaryPID && $0.hasTrack }) {
-            dashboardPrimaryPIDOverride = currentPrimaryPID
-        }
+        retainDashboardPrimaryPID(currentPrimaryPID)
         return true
+    }
+
+    /// Keep the dashboard's current first card when a transport action changes
+    /// automatic playback selection. The player must still report its recording;
+    /// otherwise the next accepted reading releases the override.
+    private func retainDashboardPrimaryPID(_ pid: Int32?) {
+        guard let pid, pid > 0,
+              sources.contains(where: { $0.pid == pid && $0.hasTrack }) else { return }
+        dashboardPrimaryPIDOverride = pid
     }
 
     func skipFromGesture(forward: Bool) {
@@ -666,8 +669,13 @@ final class NotchMusicService: ObservableObject {
         }
         let requested = generation
         let requestedQueue = command.queueRequest
+        // The primary card uses the ordinary playback command path, not the
+        // per-player path used by secondary cards. Retain its dashboard identity
+        // here too, before a pause can make another player become automatic.
+        let primaryPIDToRetain = command.playerAction == nil
+            ? nil : (dashboardPrimaryPID ?? playback?.track.appPID)
         commandFailed = false
-        return commandWriter.submit(command, context: context, write: { data in
+        let submitted = commandWriter.submit(command, context: context, write: { data in
             try input.fileHandleForWriting.write(contentsOf: data)
         }, failed: { [weak self] in
             DispatchQueue.main.async {
@@ -680,6 +688,8 @@ final class NotchMusicService: ObservableObject {
                 self.queueActionFailed = self.queueRequest != nil
             }
         })
+        if submitted { retainDashboardPrimaryPID(primaryPIDToRetain) }
+        return submitted
     }
 
     var canSeek: Bool {
