@@ -627,6 +627,29 @@ enum NotchDashboardTests {
                          "only the three marks of a card's transport have a per-player form")
         }
 
+        suite.run("the primary card uses its validated playback command context") {
+            let context = NotchPlaybackContext(pid: 7, revision: UUID())
+            let track = RadialNowPlayingSnapshot(title: "Selected track", artist: "Selected artist",
+                                                 album: nil, artworkData: nil,
+                                                 appBundleIdentifier: "test.primary", appPID: 7)
+            let active = NotchPlayback(track: track, isPlaying: true, elapsed: 12, duration: 180,
+                                       rate: 1, sampledAt: Date(), canSeek: false,
+                                       commandContext: context)
+            suite.expect(NotchDashboardLayout.primaryCommandContext(playerPID: 7,
+                                                                      activePlayback: active) == context,
+                         "the first card uses the validated active-player context when its PID matches")
+            suite.expect(NotchDashboardLayout.primaryCommandContext(playerPID: 9,
+                                                                      activePlayback: active) == nil,
+                         "a retained primary card does not borrow another player's command context")
+            let mismatched = NotchPlaybackContext(pid: 9, revision: UUID())
+            let stale = NotchPlayback(track: track, isPlaying: true, elapsed: 12, duration: 180,
+                                      rate: 1, sampledAt: Date(), canSeek: false,
+                                      commandContext: mismatched)
+            suite.expect(NotchDashboardLayout.primaryCommandContext(playerPID: 7,
+                                                                      activePlayback: stale) == nil,
+                         "a context for a different process is never used for the primary card")
+        }
+
         suite.run("using a player's control leaves the cards where they were") {
             let safari = NotchPlaybackSource(pid: 21, bundleIdentifier: "com.apple.Safari", isMusicApp: false,
                                              isPlaying: true, hasTrack: true, displayName: "Safari")
