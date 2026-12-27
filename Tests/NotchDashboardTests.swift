@@ -971,6 +971,19 @@ enum NotchDashboardTests {
             let silent = NotchPlaybackSource(pid: 51, bundleIdentifier: "com.apple.Music", isMusicApp: true,
                                              isPlaying: false, hasTrack: false)
             let reported = [netease, safari, spotify, silent]
+            // A card command is not a request to follow another player. If
+            // Spotify was primary when its pause was tapped, it remains first
+            // while Safari continues playing; when Spotify's recording goes
+            // away, the automatic player becomes primary again.
+            let retained = NotchDashboardLayout.primaryPlayerID(
+                retainedPID: 41, automaticPID: 21, sources: reported)
+            suite.expect(retained == 41
+                             && NotchDashboardLayout.playerIDs(sources: reported, inEffectPID: Int(retained!))
+                                 == [41, 31, 21],
+                         "pausing the primary Spotify card keeps it ahead of the other players")
+            suite.expect(NotchDashboardLayout.primaryPlayerID(
+                            retainedPID: 41, automaticPID: 21, sources: [safari]) == 21,
+                         "when the retained player's recording ends, automatic selection takes over")
             // A card is media being heard, and the player in effect keeps its
             // card while it is paused. The player in effect leads, and a
             // browser that is playing is a player like any other; a player
