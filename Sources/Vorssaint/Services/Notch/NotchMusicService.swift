@@ -8,6 +8,17 @@ final class NotchMusicService: ObservableObject {
     static let shared = NotchMusicService()
     @Published private(set) var playback: NotchPlayback?
     @Published private(set) var sources: [NotchPlaybackSource] = []
+    /// The dashboard keeps its current primary card in place while a card
+    /// command changes automatic playback selection. The override is released
+    /// when that player no longer reports a recording or the user selects a
+    /// different source.
+    @Published private(set) var dashboardPrimaryPIDOverride: Int32?
+    var dashboardPrimaryPID: Int32? {
+        NotchDashboardLayout.primaryPlayerID(
+            retainedPID: dashboardPrimaryPIDOverride,
+            automaticPID: playback?.track.appPID,
+            sources: sources)
+    }
     @Published private(set) var sourceIsAutomatic = true
     /// The chosen source, which the automatic player can stand in for while
     /// it waits for its next track.
@@ -286,6 +297,8 @@ final class NotchMusicService: ObservableObject {
             trackEnds.send()
         }
         updateArtwork(reading.artwork, tint: reading.tint, playback: reading.playback)
+        dashboardPrimaryPIDOverride = NotchDashboardLayout.primaryPlayerID(
+            retainedPID: dashboardPrimaryPIDOverride, automaticPID: nil, sources: reading.sources)
         playback = reading.playback
         sources = reading.sources
         NotchPreferredPlayer.remember(reading.playback, in: reading.sources)
@@ -477,6 +490,7 @@ final class NotchMusicService: ObservableObject {
         output = nil
         playback = nil
         sources = []
+        dashboardPrimaryPIDOverride = nil
         sourceIsAutomatic = true
         selectedSourcePID = nil
         artwork = nil
@@ -495,6 +509,7 @@ final class NotchMusicService: ObservableObject {
         guard selection == nil || sources.contains(where: { $0.selection == selection }),
               send(.source(selection)) else { return }
         chosenSource = selection
+        dashboardPrimaryPIDOverride = nil
         cancelAutomationAction()
         setQueueVisible(false)
         // Remove the old controls while the adapter validates and reads the
@@ -610,7 +625,18 @@ final class NotchMusicService: ObservableObject {
     @discardableResult
     func requestCommand(_ command: Command, for source: NotchPlaybackSource) -> Bool {
         guard let action = command.playerAction else { return false }
-        return send(.player(pid: source.pid, bundleIdentifier: source.bundleIdentifier, action: action))
+        let currentPrimaryPID = playback?.track.appPID
+        guard send(.player(pid: source.pid, bundleIdentifier: source.bundleIdentifier, action: action)) else {
+            return false
+        }
+        // A card's transport is not a request to follow a different player.
+        // Remember the page's current primary before the resulting playback
+        // reading can make automatic selection prefer another process.
+        if let currentPrimaryPID, currentPrimaryPID > 0,
+           sources.contains(where: { $0.pid == currentPrimaryPID && $0.hasTrack }) {
+            dashboardPrimaryPIDOverride = currentPrimaryPID
+        }
+        return true
     }
 
     func skipFromGesture(forward: Bool) {
