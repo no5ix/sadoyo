@@ -376,14 +376,13 @@ final class NotchMusicService: ObservableObject {
     /// The card's reading of one player: its own title, artist and position.
     func sourcePlayback(_ source: NotchPlaybackSource) -> NotchPlayback? {
         if let reading = sourceReadings[source.pid] { return reading }
-        guard dashboardPrimarySourceOverride?.pid == source.pid,
-              let title = source.title else { return nil }
+        guard let title = source.title else { return nil }
         let track = RadialNowPlayingSnapshot(title: title, artist: source.artist, album: nil,
                                              artworkData: source.artworkData,
                                              appBundleIdentifier: source.bundleIdentifier, appPID: source.pid)
-        return NotchPlayback(track: track, isPlaying: false,
+        return NotchPlayback(track: track, isPlaying: source.isPlaying,
                              elapsed: source.elapsed ?? 0, duration: source.duration ?? 0,
-                             rate: 0, sampledAt: Date(), canSeek: false,
+                             rate: source.isPlaying ? 1 : 0, sampledAt: Date(), canSeek: false,
                              hasPosition: source.elapsed != nil, itemIdentifier: source.itemIdentifier)
     }
 
