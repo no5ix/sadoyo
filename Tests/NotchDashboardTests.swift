@@ -985,6 +985,18 @@ enum NotchDashboardTests {
             suite.expect(NotchDashboardLayout.primaryPlayerID(
                             retainedPID: 41, automaticPID: 21, sources: [safari]) == 21,
                          "when the retained player's recording ends, automatic selection takes over")
+            // MediaRemote can temporarily omit a paused player's source
+            // altogether. The dashboard retains the last card snapshot while
+            // that process remains alive, and releases it when the app exits.
+            let retainedSources = NotchDashboardLayout.dashboardSources(
+                current: [safari], retainedPrimary: spotify, primaryIsRunning: true)
+            suite.expect(retainedSources.map { Int($0.pid) } == [21, 41].sorted()
+                             && retainedSources.first(where: { $0.pid == 41 })?.isPlaying == false
+                             && NotchDashboardLayout.playerIDs(sources: retainedSources, inEffectPID: 41) == [41, 21],
+                         "a temporarily missing paused Spotify source keeps its cached card ahead of Safari")
+            suite.expect(NotchDashboardLayout.dashboardSources(
+                            current: [safari], retainedPrimary: spotify, primaryIsRunning: false) == [safari],
+                         "a retained primary card is released when its process exits")
             // A card is media being heard, and the player in effect keeps its
             // card while it is paused. The player in effect leads, and a
             // browser that is playing is a player like any other; a player
