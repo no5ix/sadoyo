@@ -47,7 +47,11 @@ final class TalkifyDirectDictationController {
     /// Translation settings are immutable for the lifetime of a dictation session.
     private var sessionTranslationTargetLanguageIdentifier: String?
     private var sessionLiveTranslationPair: TalkifyTranslationPair?
-    private var pendingLiveTranslationText = ""
+    /// The source text the translated row already covers. The finalized
+    /// transcript only appends, so this is a prefix of it and every successful
+    /// chunk extends it. A prefix mismatch (a session's text restarting)
+    /// starts the row over.
+    private var liveTranslationSource = ""
     private var liveTranslatedText = ""
     private var liveTranslationGeneration = 0
     private var liveTranslationTask: Task<Void, Never>?
@@ -281,7 +285,7 @@ final class TalkifyDirectDictationController {
         sessionLiveTranslationPair = settings.liveTranscriptTranslationTargetLanguageIdentifier.map {
             TalkifyTranslationPair(source: (sessionLocale ?? locale).language, target: Locale.Language(identifier: $0))
         }
-        pendingLiveTranslationText = ""
+        liveTranslationSource = ""
         liveTranslatedText = ""
         liveTranslationGeneration += 1
         if sessionShapingEnabled, settings.shapingPrompts.count > 1 {
@@ -375,45 +379,74 @@ final class TalkifyDirectDictationController {
         committedText = update.finalizedText
         volatileText = update.volatileText
         if sessionLiveTranslationPair != nil {
-            scheduleLiveTranslation(update.displayText, for: sessionID)
+            // The translated row follows the stable finalized text. The volatile
+            // tail lives in the English row until the recognizer finalizes it,
+            // so a word that changes form is never translated twice.
+            scheduleLiveTranslation(update.finalizedText, for: sessionID)
         }
         send(.updateReceived)
     }
 
-    private func scheduleLiveTranslation(_ text: String, for sessionID: UUID) {
-        pendingLiveTranslationText = text
-        liveTranslationGeneration += 1
-        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+    /// Schedules the live translated row. The translation target is the
+    /// finalized transcript, which only appends; a run translates only the
+    /// tail the row has not covered yet, in word-bounded chunks, appending
+    /// each result. A burst of new words is coalesced by the 450 ms start
+    /// delay; once translating, the run keeps going chunk by chunk until it
+    /// has caught up. A chunk that fails to translate keeps the last good
+    /// translation and ends the run; the next update re-arms it. The row
+    /// never blanks, and the English row is untouched.
+    private func scheduleLiveTranslation(_ finalized: String, for sessionID: UUID) {
+        guard sessionLiveTranslationPair != nil else { return }
+        // The finalized transcript only appends. If it no longer starts with
+        // the source the row has translated, the session's text restarted;
+        // the row starts over with it.
+        if !liveTranslationSource.isEmpty, !finalized.hasPrefix(liveTranslationSource) {
+            liveTranslationSource = ""
             liveTranslatedText = ""
             updatePresentation(phase: NotchService.shared.talkifyPresentation?.phase ?? .listening)
-            return
         }
-        guard liveTranslationTask == nil else { return }
+        liveTranslationGeneration += 1
+        guard liveTranslationTask == nil else { return }  // a running run reads the growing text
         liveTranslationTask = Task { [weak self, translationCoordinator = self.translationCoordinator] in
+            var debounced = false
             while !Task.isCancelled {
                 guard let self, self.activeSessionID == sessionID,
                       let pair = self.sessionLiveTranslationPair else { break }
-                let generation = self.liveTranslationGeneration
-                let text = self.pendingLiveTranslationText
-                do {
-                    try await Task.sleep(for: .milliseconds(450))
-                } catch {
-                    break
-                }
-                guard !Task.isCancelled else { break }
-                guard generation == self.liveTranslationGeneration else { continue }
-                do {
-                    let translated = try await translationCoordinator.translateLive(text, with: pair)
-                    guard !Task.isCancelled, self.activeSessionID == sessionID else { break }
-                    if generation == self.liveTranslationGeneration {
-                        self.liveTranslatedText = translated
-                        self.updatePresentation(phase: NotchService.shared.talkifyPresentation?.phase ?? .listening)
+                let prefix = self.liveTranslationSource
+                guard self.committedText.hasPrefix(prefix) else { break }
+                var (chunk, _) = TalkifyLiveTranslationChunk.next(
+                    from: String(self.committedText.dropFirst(prefix.count))
+                )
+                guard !chunk.isEmpty else { break }  // the row is caught up
+                if !debounced {
+                    // Start on a 450 ms pause in the words; while words keep
+                    // arriving the row waits. The English row never does.
+                    let generation = self.liveTranslationGeneration
+                    do {
+                        try await Task.sleep(for: .milliseconds(450))
+                    } catch {
+                        break
                     }
+                    guard !Task.isCancelled, self.activeSessionID == sessionID else { break }
+                    if self.liveTranslationGeneration != generation { continue }
+                    debounced = true
+                    (chunk, _) = TalkifyLiveTranslationChunk.next(
+                        from: String(self.committedText.dropFirst(prefix.count))
+                    )
+                    guard !chunk.isEmpty else { continue }
+                }
+                do {
+                    let translated = try await translationCoordinator.translateLive(chunk, with: pair)
+                    guard !Task.isCancelled, self.activeSessionID == sessionID,
+                          self.liveTranslationSource == prefix else { break }
+                    self.liveTranslationSource = prefix + chunk
+                    self.liveTranslatedText = TalkifyLiveTranslationChunk.join(self.liveTranslatedText, translated)
+                    self.updatePresentation(phase: NotchService.shared.talkifyPresentation?.phase ?? .listening)
                 } catch {
                     // Keep the last successful translation visible. A later
                     // transcript update can retry without interrupting speech.
+                    break
                 }
-                if generation == self.liveTranslationGeneration { break }
             }
             if let self, self.activeSessionID == sessionID {
                 self.liveTranslationTask = nil
@@ -609,7 +642,7 @@ final class TalkifyDirectDictationController {
         liveTranslationTask = nil
         liveTranslationGeneration += 1
         sessionLiveTranslationPair = nil
-        pendingLiveTranslationText = ""
+        liveTranslationSource = ""
         liveTranslatedText = ""
         startTask = nil
         finishTask = nil
@@ -685,7 +718,7 @@ final class TalkifyDirectDictationController {
         liveTranslationTask?.cancel()
         liveTranslationTask = nil
         liveTranslationGeneration += 1
-        pendingLiveTranslationText = ""
+        liveTranslationSource = ""
         // AVAudioEngine's stop is off the main actor: the collapse animation
         // gets the main thread and the render server to itself.
         Task { [speechService] in
