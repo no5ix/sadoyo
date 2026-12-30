@@ -98,10 +98,7 @@ struct TalkifyTranslationService: Sendable {
     guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       return text
     }
-    guard await client.availability(pair) == .installed else {
-      throw TalkifyTranslationFailure.unsupported
-    }
-    return try await withTimeout(text, pair, checkAvailability: false)
+    return try await withTimeout(text, pair, requireInstalled: true)
   }
 
   /// Every target worth offering for this source, named and sorted, with what
@@ -167,7 +164,7 @@ struct TalkifyTranslationService: Sendable {
   private func withTimeout(
     _ text: String,
     _ pair: TalkifyTranslationPair,
-    checkAvailability: Bool = true
+    requireInstalled: Bool = false
   ) async throws -> String {
     try await withThrowingTaskGroup(of: String.self) { group in
       let client = client
@@ -176,8 +173,13 @@ struct TalkifyTranslationService: Sendable {
         // Inside the race, not before it. Asking whether the pair is supported
         // is a call that can stall too, and a stall there left the whole
         // finish unbounded: the budget only covered the translation itself.
-        if checkAvailability {
-          guard await client.availability(pair) != .unsupported else {
+        let availability = await client.availability(pair)
+        if requireInstalled {
+          guard availability == .installed else {
+            throw TalkifyTranslationFailure.unsupported
+          }
+        } else {
+          guard availability != .unsupported else {
             throw TalkifyTranslationFailure.unsupported
           }
         }
