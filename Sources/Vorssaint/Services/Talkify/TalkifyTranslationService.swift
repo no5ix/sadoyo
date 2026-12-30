@@ -106,8 +106,10 @@ struct TalkifyTranslationService: Sendable {
     /// Loads the pair's model, downloading it if this Mac does not have it.
     var prepare: @Sendable (TalkifyTranslationPair) async throws -> Void
     var translate: @Sendable (TalkifyTranslationPair, String) async throws -> String
-    /// Releases held sessions outside this set; in-flight translations keep
-    /// their own reference until they finish. Every language this Mac can translate into, before availability is
+    /// Releases held sessions outside this set. In-flight translations keep
+    /// their own references until they finish.
+    var retain: @Sendable (Set<TalkifyTranslationPair>) async -> Void
+    /// Every language this Mac can translate into, before availability is
     /// known for any particular pair.
     var candidateTargets: @Sendable () async -> [Locale.Language]
     var retain: @Sendable (Set<TalkifyTranslationPair>) async -> Void
@@ -266,7 +268,9 @@ struct TalkifyTranslationService: Sendable {
     return try await TalkifyTranslationTimeoutRace<String>().run(timeout: timeout) {
       // Availability is part of the same budget as translation because this
       // framework query can stall before a session is even requested.
+      try Task.checkCancellation()
       let availability = await client.availability(pair)
+      try Task.checkCancellation()
       if requireInstalled {
         guard availability == .installed else {
           throw TalkifyTranslationFailure.unsupported
@@ -276,6 +280,7 @@ struct TalkifyTranslationService: Sendable {
           throw TalkifyTranslationFailure.unsupported
         }
       }
+      try Task.checkCancellation()
       return try await client.translate(pair, text)
     }
   }
