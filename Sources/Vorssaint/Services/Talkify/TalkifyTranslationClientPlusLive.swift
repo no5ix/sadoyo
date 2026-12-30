@@ -74,6 +74,7 @@ private actor TalkifyLiveTranslator {
   func translate(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
     guard !isShuttingDown else { throw CancellationError() }
     let held = try await held(for: pair)
+    try Task.checkCancellation()
     return try await withTaskCancellationHandler {
       try await held.session.translate(text).targetText
     } onCancel: {
@@ -124,18 +125,13 @@ private actor TalkifyLiveTranslator {
     sessions[pair] = nil
   }
 
-  /// Waits for a build while staying cancellable.
-  ///
-  /// `await task.value` ignores the cancellation of whoever is awaiting it, so
-  /// a translation that hit its timeout went on waiting here for the
-  /// preparation, and its task group could not return until the preparation
-  /// finished. The six-second budget bounded nothing.
+  /// Waits for the shared build without letting one caller cancel it for
+  /// every other caller. The caller checks its own cancellation after the
+  /// shared result arrives; shutdown remains the owner that cancels the build.
   private func value(of task: Task<Held, any Error>) async throws -> Held {
-    try await withTaskCancellationHandler {
-      try await task.value
-    } onCancel: {
-      task.cancel()
-    }
+    let held = try await task.value
+    try Task.checkCancellation()
+    return held
   }
 
   /// One build per pair, however many callers arrive. `prepareTranslation()`
@@ -143,6 +139,7 @@ private actor TalkifyLiveTranslator {
   /// suspension, so without the task table two presses start two installs.
   private func held(for pair: TalkifyTranslationPair) async throws -> Held {
     guard !isShuttingDown else { throw CancellationError() }
+    try Task.checkCancellation()
     if let existing = sessions[pair] { return existing }
     if let building = buildTasks[pair] { return try await value(of: building) }
 
@@ -166,7 +163,7 @@ private actor TalkifyLiveTranslator {
       }
       return built
     } catch {
-      if buildTasks[pair] == task { buildTasks[pair] = nil }
+      if buildTasks[pair] == task, !Task.isCancelled { buildTasks[pair] = nil }
       throw error
     }
   }
