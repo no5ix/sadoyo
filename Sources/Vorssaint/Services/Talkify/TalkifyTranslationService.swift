@@ -92,8 +92,9 @@ struct TalkifyTranslationService: Sendable {
     return try await withTimeout(text, pair)
   }
 
-  /// Live dictation requires an already-installed model. Check that once here,
-  /// then avoid repeating the same availability query inside the timeout race.
+  /// Live dictation requires an already-installed model. Keep this check inside
+  /// the timeout race so a stalled availability query is budgeted too, without
+  /// doing a duplicate query before entering the race.
   func translateLive(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
     guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       return text

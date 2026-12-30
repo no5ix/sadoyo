@@ -518,7 +518,7 @@ final class TalkifyDirectDictationController {
         // spaces. Adding one at every chunk boundary makes a long live
         // translation visibly and linguistically fragmented.
         let code = language.languageCode?.identifier.lowercased() ?? ""
-        return ["zh", "ja", "ko", "th", "lo", "km", "my"].contains(code) ? "" : " "
+        return ["zh", "yue", "ja", "ko", "th", "lo", "km", "my"].contains(code) ? "" : " "
     }
 
     private func receiveAudioLevel(_ level: Float, for sessionID: UUID) {
