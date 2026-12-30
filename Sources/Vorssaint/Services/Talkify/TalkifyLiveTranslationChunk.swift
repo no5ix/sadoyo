@@ -65,11 +65,11 @@ enum TalkifyLiveTranslationChunk {
         )
     }
 
-    static func join(_ existing: String, _ added: String) -> String {
+    static func join(_ existing: String, _ added: String, separator: String = " ") -> String {
         let head = existing.trimmingCharacters(in: .whitespacesAndNewlines)
         let tail = added.trimmingCharacters(in: .whitespacesAndNewlines)
         if head.isEmpty { return tail }
         if tail.isEmpty { return head }
-        return head + " " + tail
+        return head + separator + tail
     }
 }

@@ -14,6 +14,7 @@ enum TalkifyLiveTranslationChunkTests {
         testEmptyTailIsNoWork(suite)
         testJoiningBuildsTheRow(suite)
         testJoinTrimsAndSkipsEmptySides(suite)
+        testJoinSupportsLanguagesWithoutWordSpaces(suite)
         testCatchUpCoversTheWholeOriginalTailExactly(suite)
     }
 
@@ -85,6 +86,13 @@ enum TalkifyLiveTranslationChunkTests {
     private static func testJoinTrimsAndSkipsEmptySides(_ suite: TestSuite) {
         suite.expect(TalkifyLiveTranslationChunk.join("  ", " 结果 ") == "结果", "empty head trims")
         suite.expect(TalkifyLiveTranslationChunk.join("结果", "   ") == "结果", "empty tail trims")
+    }
+
+    private static func testJoinSupportsLanguagesWithoutWordSpaces(_ suite: TestSuite) {
+        suite.expect(
+            TalkifyLiveTranslationChunk.join("你好", "世界", separator: "") == "你好世界",
+            "CJK chunks join without artificial spaces"
+        )
     }
 
     private static func testCatchUpCoversTheWholeOriginalTailExactly(_ suite: TestSuite) {

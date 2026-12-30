@@ -290,6 +290,7 @@ final class TalkifyDirectDictationController {
         }
         liveTranslationSource = ""
         liveTranslatedText = ""
+        liveTranslationFailedTranscript = nil
         if sessionShapingEnabled, settings.shapingPrompts.count > 1 {
             promptArrowHotkeys.onPrevious = { [weak self] in self?.cycleShapingPrompt(direction: -1) }
             promptArrowHotkeys.onNext = { [weak self] in self?.cycleShapingPrompt(direction: 1) }
@@ -445,6 +446,14 @@ final class TalkifyDirectDictationController {
                         break
                     } catch is CancellationError {
                         break
+                    } catch let failure as TalkifyTranslationFailure {
+                        // Timeouts and unavailable models are not transient
+                        // chunk errors. Repeating a six-second timeout three
+                        // times blocks every newer finalized word behind it.
+                        TalkifyLog.session.error(
+                            "live transcript translation stopped: \(String(describing: failure), privacy: .public)"
+                        )
+                        break
                     } catch {
                         TalkifyLog.session.error(
                             "live transcript translation failed (attempt \(attempt + 1)): \(String(describing: error), privacy: .public)"
@@ -476,9 +485,11 @@ final class TalkifyDirectDictationController {
 
                 // Advance by the exact original substring consumed, including whitespace.
                 self.liveTranslationSource = sourcePrefix + piece.consumedSource
+                let separator = Self.liveTranslationSeparator(for: pair.target)
                 self.liveTranslatedText = TalkifyLiveTranslationChunk.join(
                     self.liveTranslatedText,
-                    translated
+                    translated,
+                    separator: separator
                 )
                 self.updatePresentation(
                     phase: NotchService.shared.talkifyPresentation?.phase ?? .listening
@@ -496,6 +507,14 @@ final class TalkifyDirectDictationController {
                 }
             }
         }
+    }
+
+    private static func liveTranslationSeparator(for language: Locale.Language) -> String {
+        // These writing systems conventionally do not separate words with
+        // spaces. Adding one at every chunk boundary makes a long live
+        // translation visibly and linguistically fragmented.
+        let code = language.languageCode?.identifier.lowercased() ?? ""
+        return ["zh", "ja", "ko", "th", "lo", "km", "my"].contains(code) ? "" : " "
     }
 
     private func receiveAudioLevel(_ level: Float, for sessionID: UUID) {
