@@ -173,6 +173,10 @@ final class TalkifyDirectDictationController {
         startTask?.cancel()
         finishTask?.cancel()
         cancellationTask?.cancel()
+        liveTranslationTask?.cancel()
+        liveTranslationTask = nil
+        sessionLiveTranslationPair = nil
+        liveTranslationFailedTranscript = nil
         if let activeSessionID {
             NotchService.shared.releaseTalkifyPresentation(sessionID: activeSessionID)
         }
