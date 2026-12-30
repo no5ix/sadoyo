@@ -51,6 +51,15 @@ enum NotchNowPlayingCardTests {
             return true
         }
         func canPerform(_ command: Command) -> Bool { canPerformAll }
+        /// The card's own way, as the transport's marks use it: the context's
+        /// way first, and the player named by the card when that way is shut.
+        var cardContext: NotchPlaybackContext?
+        @discardableResult
+        func sendFromCard(_ command: Command) -> Bool {
+            received.append((command, cardContext))
+            return true
+        }
+        func canDriveFromCard(_ command: Command) -> Bool { true }
         func lacksTrackSkipping(_ command: Command) -> Bool { false }
         func seek(to position: Double, in track: RadialNowPlayingSnapshot, context: NotchPlaybackContext?) {
             seeks.append(position)
@@ -59,6 +68,7 @@ enum NotchNowPlayingCardTests {
         func refreshAutomation() {}
         func reset() {
             received = []
+            cardContext = nil
             seeks = []
             consentRequests = 0
             canPerformAll = true
@@ -211,7 +221,55 @@ enum NotchNowPlayingCardTests {
         (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 
+    /// The route a card's mark takes, kept honest apart from any window: the
+    /// context's way while it is open, and the player-scoped way of the
+    /// secondary cards' marks the moment it is not - so a player the island
+    /// cannot write to, with automation not allowed, leaves the first card's
+    /// marks driving it by name instead of standing dead.
+    private static func cardRoutes(_ suite: TestSuite) {
+        suite.run("a card's mark keeps its way to its player when the context's way is shut") {
+            func playback(pid: Int32?, bundle: String? = "test.player") -> NotchPlayback {
+                NotchPlayback(track: RadialNowPlayingSnapshot(title: "A song", artist: "A", album: nil,
+                                                              artworkData: nil, appBundleIdentifier: bundle,
+                                                              appPID: pid),
+                              isPlaying: true, elapsed: 10, duration: 180, rate: 1, sampledAt: Date(),
+                              canSeek: true, itemIdentifier: "item", commandContext: nil,
+                              canSendCommandsDirectly: false)
+            }
+            let source = NotchPlaybackSource(pid: 71, bundleIdentifier: "test.player", isMusicApp: true,
+                                             isPlaying: true, hasTrack: true)
+            let playing = playback(pid: 71)
+            for command: NotchPlaybackCommand in [.toggle, .previous, .next] {
+                suite.expect(NotchCardCommands.route(command, playback: playing, sources: [source],
+                                                     contextOpen: true) == .context,
+                             "\(command) keeps the context's way while it is open")
+                suite.expect(NotchCardCommands.route(command, playback: playing, sources: [source],
+                                                     contextOpen: false) == .player(source),
+                             "\(command) of a player the island cannot reach takes the player-scoped way")
+            }
+            suite.expect(NotchCardCommands.route(.seek(10), playback: playing, sources: [source],
+                                                 contextOpen: false) == .none,
+                         "a seek belongs to the one player in effect and asks nothing of the card's way")
+            suite.expect(NotchCardCommands.route(.toggle, playback: playing, sources: [],
+                                                 contextOpen: false) == .none,
+                         "a player not listed has no named way; the mark stays as it was")
+            suite.expect(NotchCardCommands.route(.toggle, playback: playing,
+                                                 sources: [NotchPlaybackSource(pid: 71, bundleIdentifier: "test.player",
+                                                                               isMusicApp: true, isPlaying: false,
+                                                                               hasTrack: false)],
+                                                 contextOpen: false) == .none,
+                         "a listed player holding no recording is not a way a mark drives")
+            suite.expect(NotchCardCommands.route(.toggle, playback: playback(pid: 71, bundle: "other.player"),
+                                                 sources: [source], contextOpen: false) == .none,
+                         "the mark's player is named by pid and bundle together, never by pid alone")
+            suite.expect(NotchCardCommands.route(.toggle, playback: playback(pid: nil),
+                                                 sources: [source], contextOpen: false) == .none,
+                         "a recording without a player has no named way")
+        }
+    }
+
     static func run(_ suite: TestSuite) {
+        cardRoutes(suite)
         suite.run("a pointer's press drives the first card, the secondary card, and the card body apart") {
             guard !screenIsLocked else {
                 suite.expect(true, "skipped: the screen is locked, so a window cannot order front for presses")
@@ -220,6 +278,7 @@ enum NotchNowPlayingCardTests {
             NotchMusicService.shared.reset()
             RadialNowPlayingApplication.opens = 0
             let model = Model()
+            NotchMusicService.shared.cardContext = model.primaryContext
             var selfWindow: NSWindow? = nil
 
             // The presses, in order, routed through the window exactly as a

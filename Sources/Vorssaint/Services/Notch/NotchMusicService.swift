@@ -613,6 +613,34 @@ final class NotchMusicService: ObservableObject {
         return send(.player(pid: source.pid, bundleIdentifier: source.bundleIdentifier, action: action))
     }
 
+    /// The card's own way to its player: the player in effect through its
+    /// context while that way is open, and the player-scoped way of the
+    /// secondary cards' marks when it is not. A player the island cannot
+    /// write to directly, with automation not (yet) allowed, leaves the
+    /// context's way shut; the card's marks then drive that player by name
+    /// rather than standing dead, as a secondary card's marks always do.
+    @discardableResult
+    func sendFromCard(_ command: Command) -> Bool {
+        switch cardRoute(command) {
+        case .context:
+            return send(command, context: playback?.commandContext)
+        case .player(let source):
+            return requestCommand(command, for: source)
+        case .none:
+            return false
+        }
+    }
+
+    /// Whether the card's mark has a way to run: the context's, or the
+    /// player-scoped one. A mark with neither stays as it was.
+    func canDriveFromCard(_ command: Command) -> Bool {
+        cardRoute(command) != .none
+    }
+
+    private func cardRoute(_ command: Command) -> NotchCardCommandRoute {
+        NotchCardCommands.route(command, playback: playback, sources: sources, contextOpen: canPerform(command))
+    }
+
     func skipFromGesture(forward: Bool) {
         let command: Command = forward ? .next : .previous
         guard canPerform(command), send(command) else { return }

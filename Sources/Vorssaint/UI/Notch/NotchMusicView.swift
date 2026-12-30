@@ -582,6 +582,8 @@ struct NotchMusicTransport: View {
                 // to show its word early; a slower path waits for the player.
                 let direct = playback.canSendCommandsDirectly
                 if service.send(.toggle, context: playback.commandContext), direct { requestedPlaying = !showsPlaying }
+            } else if service.sendFromCard(.toggle) {
+                // The player named by the card, answered through its own reading.
             } else { service.requestAutomationAccess() }
         } label: {
             Image(systemName: showsPlaying ? "pause.fill" : "play.fill")
@@ -603,7 +605,7 @@ struct NotchMusicTransport: View {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             if !Task.isCancelled { requestedPlaying = nil }
         }
-        .disabled(!service.canPerform(.toggle)
+        .disabled(!(service.canPerform(.toggle) || service.canDriveFromCard(.toggle))
                   && (service.automationAvailability?.access != .consent || service.requestingAutomation))
         // A preview in Settings must not take Space from the window it sits in.
         .keyboardShortcut(preview ? nil : KeyboardShortcut(.space, modifiers: []))
@@ -613,7 +615,7 @@ struct NotchMusicTransport: View {
     }
 
     private func playbackButton(_ symbol: String, title: String, command: NotchMusicService.Command) -> some View {
-        Button { service.send(command, context: playback.commandContext) } label: {
+        Button { service.sendFromCard(command) } label: {
             Image(systemName: symbol)
                 .font(.system(size: compact ? 16 : 19, weight: .semibold))
                 .foregroundStyle(.white)
@@ -621,7 +623,7 @@ struct NotchMusicTransport: View {
                 .contentShape(Circle())
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: height / 2))
-        .disabled(!service.canPerform(command))
+        .disabled(!service.canDriveFromCard(command))
         .accessibilityLabel(title)
         .help(title)
     }

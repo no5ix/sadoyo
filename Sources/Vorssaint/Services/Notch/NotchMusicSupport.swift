@@ -222,3 +222,30 @@ struct NotchTrackChange {
         return text
     }
 }
+
+/// A card's mark's way to its player. The player in effect answers the
+/// island's transport through its context; a player the island cannot
+/// reach that way - no direct line, and automation not (yet) allowed -
+/// is answered by the same player-scoped command a secondary card's mark
+/// sends, which names one player and asks nothing of the context.
+enum NotchCardCommandRoute: Equatable {
+    case context
+    case player(NotchPlaybackSource)
+    case none
+}
+
+enum NotchCardCommands {
+    /// The way a card's mark takes for its command. The context's way is
+    /// first while it is open; a mark's command of a named player is the
+    /// fallback, so a card of a player in effect is never left with marks
+    /// that answer nothing.
+    static func route(_ command: NotchPlaybackCommand, playback: NotchPlayback?,
+                      sources: [NotchPlaybackSource], contextOpen: Bool) -> NotchCardCommandRoute {
+        if contextOpen { return .context }
+        guard command.playerAction != nil, let playback,
+              let pid = playback.track.appPID, let bundle = playback.track.appBundleIdentifier,
+              let source = sources.first(where: { $0.pid == pid && $0.bundleIdentifier == bundle && $0.hasTrack })
+        else { return .none }
+        return .player(source)
+    }
+}
