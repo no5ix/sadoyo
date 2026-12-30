@@ -723,7 +723,13 @@ struct NotchMusicTimeline: View {
                     }
                 })
                 .frame(height: 10)
-                .disabled(service.commandPending)
+                // The bar stays as it is while a command runs. A command sent
+                // the slow way holds the service pending for its whole trip,
+                // and a bar that dims and lights for every press of play, of a
+                // skip, of a seek - and for the bar's own released thumb - reads
+                // as the bar flickering. A command the service refuses is
+                // already answered: the released thumb returns to the observed
+                // song on its own, in a second, as it always has.
         } else {
             NotchMeter(value: position / playback.duration, height: 6, tint: Self.progressTint)
         }

@@ -268,9 +268,74 @@ enum NotchNowPlayingCardTests {
         }
     }
 
+    /// The progress bar of a card stays lit and live while the service is
+    /// busy with a command. A command sent the slow way holds the service
+    /// pending for its whole trip; a bar that dims for that trip reads as
+    /// the bar flickering on every press of play, of a skip, and of the
+    /// bar's own released thumb, which is the report this answers.
+    private static func barStaysLive(_ suite: TestSuite) {
+        suite.run("a card's progress bar keeps its look while a command is pending") {
+            guard ProcessInfo.processInfo.environment["PI_LIVE_CARD_TESTS"] == "1" else {
+                suite.expect(true, "skipped: the windowed presses run on a live desktop (PI_LIVE_CARD_TESTS=1)")
+                return
+            }
+            guard !screenIsLocked else {
+                suite.expect(true, "skipped: the screen is locked, so a window cannot order front")
+                return
+            }
+            NotchMusicService.shared.reset()
+            NotchMusicService.shared.canSeek = true
+            let model = Model()
+            var window: NSWindow? = nil
+            var slider: NSSlider? = nil
+            func findSlider(_ view: NSView) -> NSSlider? {
+                if let slider = view as? NSSlider { return slider }
+                for child in view.subviews {
+                    if let slider = findSlider(child) { return slider }
+                }
+                return nil
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                let host = NSHostingView(rootView: AnyView(Page(model: model)))
+                host.sizingOptions = []
+                let page = NSWindow(contentRect: NSRect(x: -10000, y: -10000,
+                                                     width: Page.pageWidth, height: Page.pageHeight),
+                                    styleMask: [.borderless], backing: .buffered, defer: false)
+                page.isReleasedWhenClosed = false
+                page.contentView = host
+                page.orderFront(nil)
+                window = page
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    slider = findSlider(host)
+                    suite.expect(slider != nil, "the first card's bar is a real slider")
+                    NotchMusicService.shared.commandPending = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        suite.expect(slider?.isEnabled ?? false,
+                                     "the bar stays live while the service is busy with a command")
+                        NotchMusicService.shared.commandPending = false
+                        NSApp.stop(nil)
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { NSApp.stop(nil) }
+            // The island panel is an accessory surface; the presses run
+            // under the same application policy the probe proved.
+            let previousPolicy = NSApp.activationPolicy()
+            NSApp.setActivationPolicy(.accessory)
+            NSApp.run()
+            NSApp.setActivationPolicy(previousPolicy)
+            window?.contentView = nil
+        }
+    }
+
     static func run(_ suite: TestSuite) {
+        barStaysLive(suite)
         cardRoutes(suite)
         suite.run("a pointer's press drives the first card, the secondary card, and the card body apart") {
+            guard ProcessInfo.processInfo.environment["PI_LIVE_CARD_TESTS"] == "1" else {
+                suite.expect(true, "skipped: the windowed presses run on a live desktop (PI_LIVE_CARD_TESTS=1)")
+                return
+            }
             guard !screenIsLocked else {
                 suite.expect(true, "skipped: the screen is locked, so a window cannot order front for presses")
                 return
@@ -338,7 +403,12 @@ enum NotchNowPlayingCardTests {
             // A watchdog, so a window that cannot show ends the loop rather
             // than outliving the run.
             DispatchQueue.main.asyncAfter(deadline: .now() + 12) { NSApp.stop(nil) }
+            // The island panel is an accessory surface; the presses run
+            // under the same application policy the probe proved.
+            let previousPolicy = NSApp.activationPolicy()
+            NSApp.setActivationPolicy(.accessory)
             NSApp.run()
+            NSApp.setActivationPolicy(previousPolicy)
             selfWindow?.contentView = nil
 
             let service = NotchMusicService.shared
