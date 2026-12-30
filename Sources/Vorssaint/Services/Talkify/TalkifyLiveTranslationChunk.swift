@@ -32,7 +32,6 @@ enum TalkifyLiveTranslationChunk {
         }
 
         var words: [Substring] = []
-        var translationCharacterCount = 0
         var lastConsumedEnd = cursor
         while cursor < source.endIndex {
             let wordStart = cursor
@@ -40,10 +39,9 @@ enum TalkifyLiveTranslationChunk {
                 cursor = source.index(after: cursor)
             }
             let word = source[wordStart..<cursor]
-            let candidateCount = translationCharacterCount + word.count + (words.isEmpty ? 0 : 1)
+            let candidateCount = words.reduce(0) { $0 + $1.count } + word.count + words.count
             if !words.isEmpty, candidateCount > max(1, limit) { break }
             words.append(word)
-            translationCharacterCount = candidateCount
             lastConsumedEnd = cursor
 
             if cursor == source.endIndex { break }

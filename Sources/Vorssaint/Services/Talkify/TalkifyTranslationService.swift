@@ -92,6 +92,18 @@ struct TalkifyTranslationService: Sendable {
     return try await withTimeout(text, pair)
   }
 
+  /// Live dictation requires an already-installed model. Check that once here,
+  /// then avoid repeating the same availability query inside the timeout race.
+  func translateLive(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
+    guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      return text
+    }
+    guard await client.availability(pair) == .installed else {
+      throw TalkifyTranslationFailure.unsupported
+    }
+    return try await withTimeout(text, pair, checkAvailability: false)
+  }
+
   /// Every target worth offering for this source, named and sorted, with what
   /// this Mac can do about each. Unsupported pairs are dropped rather than
   /// listed and refused, and the source is never offered as its own target.
@@ -152,7 +164,11 @@ struct TalkifyTranslationService: Sendable {
   /// Races the translation against the budget. The loser is cancelled, which
   /// matters: a translator left running holds a session that can never be
   /// reused, so the live client discards it on cancellation.
-  private func withTimeout(_ text: String, _ pair: TalkifyTranslationPair) async throws -> String {
+  private func withTimeout(
+    _ text: String,
+    _ pair: TalkifyTranslationPair,
+    checkAvailability: Bool = true
+  ) async throws -> String {
     try await withThrowingTaskGroup(of: String.self) { group in
       let client = client
       let timeout = timeout
@@ -160,8 +176,10 @@ struct TalkifyTranslationService: Sendable {
         // Inside the race, not before it. Asking whether the pair is supported
         // is a call that can stall too, and a stall there left the whole
         // finish unbounded: the budget only covered the translation itself.
-        guard await client.availability(pair) != .unsupported else {
-          throw TalkifyTranslationFailure.unsupported
+        if checkAvailability {
+          guard await client.availability(pair) != .unsupported else {
+            throw TalkifyTranslationFailure.unsupported
+          }
         }
         return try await client.translate(pair, text)
       }
