@@ -1335,6 +1335,29 @@ def main():
               .replace("private var", "var", 1).replace("NotchSupport.controls()", "controls")
               .replace("BrightnessService.shared.islandSliderShowsFocusedDisplay", "brightnessSlider")
           + "}\n")
+    music_view = "Sources/Vorssaint/UI/Notch/NotchMusicView.swift"
+    dashboard_view = "Sources/Vorssaint/UI/Notch/NotchDashboardView.swift"
+    card = declaration(dashboard_view, "private struct NotchDashboardCard<")
+    card = card.replace("private struct NotchDashboardCard", "struct NotchDashboardCard", 1)
+    write("NotchNowPlayingCardViews.swift", "import AppKit\nimport SwiftUI\nimport Foundation\nimport Combine\n"
+          + "private struct NotchCardGlassSurfaceKey: EnvironmentKey { static let defaultValue = false }\n"
+          + "private struct NotchCardSettingsPreviewKey: EnvironmentKey { static let defaultValue = false }\n"
+          + "extension EnvironmentValues {\n"
+          + "var notchGlassSurface: Bool { get { self[NotchCardGlassSurfaceKey.self] } set { self[NotchCardGlassSurfaceKey.self] = newValue } }\n"
+          + "var notchSettingsPreview: Bool { get { self[NotchCardSettingsPreviewKey.self] } set { self[NotchCardSettingsPreviewKey.self] = newValue } }\n"
+          + "}\n"
+          + "extension NotchNowPlayingCardTests {\n"
+          + declaration("Sources/Vorssaint/UI/Notch/NotchComponents.swift", "struct NotchButtonStyle:")
+          + declaration("Sources/Vorssaint/UI/Notch/NotchComponents.swift", "struct NotchCircularIconButton:")
+          + declaration("Sources/Vorssaint/UI/Notch/NotchComponents.swift", "struct NotchMeter:")
+          + declaration("Sources/Vorssaint/UI/Notch/NotchComponents.swift", "struct NotchControlSurface:")
+          + declaration(music_view, "struct NotchMusicTransport:")
+          + declaration(music_view, "struct NotchMusicTimeline:")
+          + declaration("Sources/Vorssaint/UI/Notch/NotchLevelSlider.swift", "struct NotchLevelSlider:")
+          + declaration("Sources/Vorssaint/UI/Notch/NotchLevelSlider.swift", "private final class NotchLevelControl:")
+          + declaration("Sources/Vorssaint/UI/Notch/NotchLevelSlider.swift", "private final class NotchLevelCell:")
+          + card
+          + "}\n")
     update = "Sources/Vorssaint/Services/Update/UpdateService.swift"
     update_view = "Sources/Vorssaint/UI/Notch/NotchUpdateControl.swift"
     write("NotchUpdate.swift", "import AppKit\nimport SwiftUI\nimport Combine\nextension NotchUpdateTests {\n"

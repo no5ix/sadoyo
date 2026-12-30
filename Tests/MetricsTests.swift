@@ -134,6 +134,7 @@ struct MetricsTests {
                 NotchContentHeightTests.run(suite)
                 NotchClipboardPageTests.run(suite)
                 NotchDashboardTests.run(suite)
+                NotchNowPlayingCardTests.run(suite)
                 NotchSystemCardsTests.run(suite)
                 NotchActivityOrderTests.run(suite)
                 NotchMetricHealthTests.run(suite)
