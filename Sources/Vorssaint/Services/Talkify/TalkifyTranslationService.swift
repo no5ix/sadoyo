@@ -112,7 +112,6 @@ struct TalkifyTranslationService: Sendable {
     /// Every language this Mac can translate into, before availability is
     /// known for any particular pair.
     var candidateTargets: @Sendable () async -> [Locale.Language]
-    var retain: @Sendable (Set<TalkifyTranslationPair>) async -> Void
     var shutDown: @Sendable () async -> Void
   }
 
