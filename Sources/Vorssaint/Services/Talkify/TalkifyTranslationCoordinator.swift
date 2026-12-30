@@ -35,6 +35,8 @@ final class TalkifyTranslationCoordinator {
   private(set) var isReady = false
   private(set) var liveTranslationState: TalkifyTranslationModelState = .none
   private var livePair: TalkifyTranslationPair?
+  /// Invalidates availability lookups that resume after a newer live-pair selection.
+  private var livePairGeneration = 0
   private var liveInstallTask: Task<Bool, Never>?
   var translationDownloadPair: TalkifyTranslationPair? { installing }
   var liveTranslationDownloadPair: TalkifyTranslationPair? {
@@ -249,15 +251,22 @@ final class TalkifyTranslationCoordinator {
   }
 
   func updateLivePair(_ pair: TalkifyTranslationPair?) async {
+    livePairGeneration += 1
+    let generation = livePairGeneration
     liveInstallTask?.cancel()
     liveInstallTask = nil
     livePair = pair
     await service.retain(Set([self.pair, pair].compactMap { $0 }))
+    // retain() suspends. A later selection may have replaced this pair while
+    // the old request was waiting, so it must not publish stale readiness.
+    guard generation == livePairGeneration, livePair == pair else { return }
     guard let pair else {
       liveTranslationState = .none
       return
     }
-    switch await service.availability(of: pair) {
+    let availability = await service.availability(of: pair)
+    guard generation == livePairGeneration, livePair == pair else { return }
+    switch availability {
     case .installed: liveTranslationState = .ready
     case .downloadable: liveTranslationState = .needsDownload
     case .unsupported: liveTranslationState = .failed
@@ -277,10 +286,7 @@ final class TalkifyTranslationCoordinator {
   }
 
   func translateLive(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
-    guard await service.availability(of: pair) == .installed else {
-      throw TalkifyTranslationFailure.unsupported
-    }
-    return try await service.translate(text, with: pair)
+    try await service.translateLive(text, with: pair)
   }
 
   func translate(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
@@ -291,6 +297,7 @@ final class TalkifyTranslationCoordinator {
     request += 1
     pair = nil
     isReady = false
+    livePairGeneration += 1
     livePair = nil
     liveTranslationState = .none
     liveInstallTask?.cancel()

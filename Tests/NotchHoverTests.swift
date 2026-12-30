@@ -49,9 +49,19 @@ enum NotchHoverTests {
     struct ChildWindowStub { var isVisible = true; var frame = CGRect.zero }
     struct PanelStub { var childWindows: [ChildWindowStub]? }
     final class Host {
-        var childWindowFrames: [CGRect] = []
+        var childWindows: [Child]?
+        var childWindowFrames: [CGRect] {
+            get { childWindows?.map(\.frame) ?? [] }
+            set {
+                childWindows = newValue.map { frame in
+                    let child = Child()
+                    child.frame = frame
+                    return child
+                }
+            }
+        }
         var panel: PanelStub {
-            PanelStub(childWindows: childWindowFrames.map { ChildWindowStub(frame: $0) })
+            PanelStub(childWindows: childWindows?.map { ChildWindowStub(isVisible: $0.isVisible, frame: $0.frame) })
         }
         var visible = true
         var rect = CGRect.zero
@@ -79,6 +89,12 @@ enum NotchHoverTests {
         var departsContent = true
         func finishDeparture() { departsContent = false }
         var isConcealedForMissionControl = false
+        /// The island's open menu/popover, hosted by AppKit in a child window of
+        /// the panel; the panel stub mirrors those children for production's checks.
+        final class Child {
+            var isVisible = true
+            var frame = CGRect.zero
+        }
         var revealChecks = 0
         func blocksHoverReveal() -> Bool {
             revealChecks += 1
@@ -209,6 +225,9 @@ enum NotchHoverTests {
         var mirrorSyncs = 0
         func syncMirrors() { mirrorSyncs += 1 }
         func updateCaptureControlsClickThrough() {}
+        /// Popover/menu windows AppKit hosts in child windows of the panel. The
+        /// frames flow into the host window's stub, which is what production's
+        /// hover and shelf-drag checks read.
         var childWindowFrames: [CGRect] {
             get { windowHost?.childWindowFrames ?? [] }
             set { windowHost?.childWindowFrames = newValue }
@@ -404,6 +423,22 @@ enum NotchHoverTests {
         service.syncExpansion()
         suite.expect(service.expansion.owner == nil && !service.expanded && pages(service) == 0,
                      "no display draws a page at rest")
+
+        // A menu/popover opened from the island lives in a child window: the
+        // pointer over it is the pointer over the island, hidden or not.
+        let withChild = fresh()
+        let child = Host.Child()
+        child.frame = CGRect(x: -12_000, y: -12_000, width: 1, height: 1)
+        withChild.windowHost?.childWindows = [child]
+        away()
+        withChild.hover(true)
+        suite.expect(withChild.inside,
+                     "a pointer over the island's child window keeps the pointer on the island")
+        child.isVisible = false
+        away()
+        withChild.hover(true)
+        suite.expect(!withChild.inside,
+                     "a pointer at a hidden child window's frame is not over the island")
 
         overIsland(service)
         service.hover(true)

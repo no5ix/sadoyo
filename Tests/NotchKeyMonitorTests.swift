@@ -48,8 +48,16 @@ enum NotchKeyMonitorTests {
     struct ChildWindowStub { var isVisible = true; var frame = CGRect.zero }
     struct PanelStub { var childWindows: [ChildWindowStub]? }
     final class Host {
+        /// The island's open menu/popover, hosted by AppKit in a child window.
+        final class Child {
+            var isVisible = true
+            var frame = CGRect.zero
+        }
         var underPointer = false
-        var panel = PanelStub()
+        var childWindows: [Child]?
+        var panel: PanelStub {
+            PanelStub(childWindows: childWindows?.map { ChildWindowStub(isVisible: $0.isVisible, frame: $0.frame) })
+        }
         func contains(_ point: CGPoint) -> Bool { underPointer }
     }
     final class Mirror {

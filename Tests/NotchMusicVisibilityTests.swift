@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import CoreGraphics
 import Foundation
 
@@ -93,6 +94,18 @@ enum NotchMusicVisibilityTests {
             var showsDraftWhileListening: Bool { true }
         }
         struct TalkifyHUDSnapshot {
+            /// Mirrors the production snapshot's live-draft stage model: the
+            /// two-row translation stage ends in a bottom inset equal to the
+            /// draft's side inset.
+            static let draftSideInset: CGFloat = 24
+            static func translatedRowHeight(scale: CGFloat) -> CGFloat {
+                let font = NSFont.systemFont(ofSize: 24 * scale, weight: .medium)
+                return ceil(font.ascender - font.descender + font.leading)
+            }
+            static func draftStageHeight(scale: CGFloat, showsTranslation: Bool) -> CGFloat {
+                guard showsTranslation else { return 40 * scale }
+                return 40 * scale + 2 + translatedRowHeight(scale: scale) + draftSideInset * scale
+            }
             /// The presentation's identity: the island closes with a departing
             /// session's HUD mounted, and the strip's measure follows that.
             var sessionID: UUID?

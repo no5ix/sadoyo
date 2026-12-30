@@ -1659,7 +1659,10 @@ final class NotchService: ObservableObject {
             return CGSize(
                 width: normalWidth * (isLivePhase ? 2 : 1) * (talkifyPresentation.liveTranslationEnabled ? 2 : 1),
                 height: keepsDraftStage
-                    ? (housingHeight + 40 * scale) * (talkifyPresentation.liveTranslationEnabled ? 2 : 1)
+                    ? housingHeight + TalkifyHUDSnapshot.draftStageHeight(
+                        scale: scale,
+                        showsTranslation: talkifyPresentation.liveTranslationEnabled
+                    )
                     : max(geometry.stripHeight, talkifyPresentation.phase == .transcriptReady ? 60 : 52)
             )
         }

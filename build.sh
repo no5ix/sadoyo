@@ -789,6 +789,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Talkify/TalkifyInputMonitor.swift
         Sources/Vorssaint/Services/Talkify/TalkifyLiveDraftFitting.swift
         Sources/Vorssaint/Services/Talkify/TalkifyLiveDraftWindow.swift
+        Sources/Vorssaint/Services/Talkify/TalkifyLiveTranslationChunk.swift
         Sources/Vorssaint/Services/Talkify/TalkifyLog.swift
         Sources/Vorssaint/Services/Talkify/TalkifyDeadlineClock.swift
         Sources/Vorssaint/Services/Talkify/TalkifyShapingPrompt.swift

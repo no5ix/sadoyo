@@ -16,8 +16,8 @@ extension TalkifyTranslationService.Client {
       availability: { await translator.availability(of: $0) },
       prepare: { try await translator.prepare($0) },
       translate: { try await translator.translate($1, with: $0) },
-      candidateTargets: { await supportedTargetLanguages() },
       retain: { await translator.retain($0) },
+      candidateTargets: { await supportedTargetLanguages() },
       shutDown: { await translator.shutDown() }
     )
   }
@@ -74,6 +74,7 @@ private actor TalkifyLiveTranslator {
   func translate(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
     guard !isShuttingDown else { throw CancellationError() }
     let held = try await held(for: pair)
+    try Task.checkCancellation()
     return try await withTaskCancellationHandler {
       try await held.session.translate(text).targetText
     } onCancel: {
@@ -124,18 +125,13 @@ private actor TalkifyLiveTranslator {
     sessions[pair] = nil
   }
 
-  /// Waits for a build while staying cancellable.
-  ///
-  /// `await task.value` ignores the cancellation of whoever is awaiting it, so
-  /// a translation that hit its timeout went on waiting here for the
-  /// preparation, and its task group could not return until the preparation
-  /// finished. The six-second budget bounded nothing.
+  /// Waits for the shared build without letting one caller cancel it for
+  /// every other caller. The caller checks its own cancellation after the
+  /// shared result arrives; shutdown remains the owner that cancels the build.
   private func value(of task: Task<Held, any Error>) async throws -> Held {
-    try await withTaskCancellationHandler {
-      try await task.value
-    } onCancel: {
-      task.cancel()
-    }
+    let held = try await task.value
+    try Task.checkCancellation()
+    return held
   }
 
   /// One build per pair, however many callers arrive. `prepareTranslation()`
@@ -143,8 +139,11 @@ private actor TalkifyLiveTranslator {
   /// suspension, so without the task table two presses start two installs.
   private func held(for pair: TalkifyTranslationPair) async throws -> Held {
     guard !isShuttingDown else { throw CancellationError() }
+    try Task.checkCancellation()
     if let existing = sessions[pair] { return existing }
-    if let building = buildTasks[pair] { return try await value(of: building) }
+    if let building = buildTasks[pair] {
+      return try await resolve(building, for: pair)
+    }
 
     let task = Task<Held, any Error> {
       let session = TranslationSession(installedSource: pair.source, target: pair.target)
@@ -152,7 +151,13 @@ private actor TalkifyLiveTranslator {
       return Held(session: session)
     }
     buildTasks[pair] = task
+    return try await resolve(task, for: pair)
+  }
 
+  /// Every waiter follows the same completion path. In particular, a caller
+  /// that joined an existing build must also publish the prepared session and
+  /// clear the build slot; otherwise the completed task remains cached forever.
+  private func resolve(_ task: Task<Held, any Error>, for pair: TalkifyTranslationPair) async throws -> Held {
     do {
       let built = try await value(of: task)
       // Only the build that still owns the slot may claim it: a retain that
@@ -166,7 +171,9 @@ private actor TalkifyLiveTranslator {
       }
       return built
     } catch {
-      if buildTasks[pair] == task { buildTasks[pair] = nil }
+      // A cancelled waiter must not remove a shared build that another waiter
+      // still needs. A later waiter will clear a completed failed task.
+      if buildTasks[pair] == task, !Task.isCancelled { buildTasks[pair] = nil }
       throw error
     }
   }

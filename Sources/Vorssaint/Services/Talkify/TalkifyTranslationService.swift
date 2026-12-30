@@ -4,6 +4,94 @@
 
 import Foundation
 
+/// A cancellation-aware, one-shot timeout race. The operation runs in an
+/// unstructured task so a non-cooperative framework child cannot keep the
+/// caller suspended after the deadline. The lock protects the continuation
+/// and result because completion may race continuation installation.
+private final class TalkifyTranslationTimeoutRace<Value: Sendable>: @unchecked Sendable {
+  private let lock = NSLock()
+  private var continuation: CheckedContinuation<Value, any Error>?
+  private var pendingResult: Result<Value, any Error>?
+  private var operationTask: Task<Void, Never>?
+  private var timeoutTask: Task<Void, Never>?
+  private var isFinished = false
+
+  func run(
+    timeout: Duration,
+    operation: @escaping @Sendable () async throws -> Value
+  ) async throws -> Value {
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { continuation in
+        let operationTask = Task {
+          do {
+            self.finish(.success(try await operation()))
+          } catch {
+            self.finish(.failure(error))
+          }
+        }
+        let timeoutTask = Task {
+          do {
+            try await Task.sleep(for: timeout)
+          } catch {
+            return
+          }
+          self.finish(.failure(TalkifyTranslationFailure.timedOut))
+        }
+        install(
+          continuation,
+          operationTask: operationTask,
+          timeoutTask: timeoutTask
+        )
+      }
+    } onCancel: {
+      self.finish(.failure(CancellationError()))
+    }
+  }
+
+  private func install(
+    _ continuation: CheckedContinuation<Value, any Error>,
+    operationTask: Task<Void, Never>,
+    timeoutTask: Task<Void, Never>
+  ) {
+    lock.lock()
+    if isFinished {
+      let result = pendingResult
+      pendingResult = nil
+      lock.unlock()
+      operationTask.cancel()
+      timeoutTask.cancel()
+      if let result { continuation.resume(with: result) }
+      return
+    }
+    self.continuation = continuation
+    self.operationTask = operationTask
+    self.timeoutTask = timeoutTask
+    lock.unlock()
+  }
+
+  private func finish(_ result: Result<Value, any Error>) {
+    lock.lock()
+    guard !isFinished else {
+      lock.unlock()
+      return
+    }
+    isFinished = true
+    let continuation = self.continuation
+    self.continuation = nil
+    if continuation == nil { pendingResult = result }
+    let operationTask = self.operationTask
+    self.operationTask = nil
+    let timeoutTask = self.timeoutTask
+    self.timeoutTask = nil
+    lock.unlock()
+
+    operationTask?.cancel()
+    timeoutTask?.cancel()
+    continuation?.resume(with: result)
+  }
+}
+
+
 /// The policy half of Dictate and Translate: when a pair may be used, how long
 /// a translation is allowed to take, and what an empty draft means.
 ///
@@ -18,11 +106,12 @@ struct TalkifyTranslationService: Sendable {
     /// Loads the pair's model, downloading it if this Mac does not have it.
     var prepare: @Sendable (TalkifyTranslationPair) async throws -> Void
     var translate: @Sendable (TalkifyTranslationPair, String) async throws -> String
-    /// Drops every held session except this pair, cancelling what it drops.
+    /// Releases held sessions outside this set. In-flight translations keep
+    /// their own references until they finish.
+    var retain: @Sendable (Set<TalkifyTranslationPair>) async -> Void
     /// Every language this Mac can translate into, before availability is
     /// known for any particular pair.
     var candidateTargets: @Sendable () async -> [Locale.Language]
-    var retain: @Sendable (Set<TalkifyTranslationPair>) async -> Void
     var shutDown: @Sendable () async -> Void
   }
 
@@ -73,7 +162,11 @@ struct TalkifyTranslationService: Sendable {
   func awaitInstall(_ pair: TalkifyTranslationPair) async -> Bool {
     let deadline = ContinuousClock.now.advanced(by: installBudget)
     while true {
-      if await client.availability(pair) == .installed { return true }
+      guard !Task.isCancelled else { return false }
+      let availability = await client.availability(pair)
+      // A cancelled poll must not report a late installation as success.
+      guard !Task.isCancelled else { return false }
+      if availability == .installed { return true }
       guard ContinuousClock.now < deadline else { return false }
       do {
         try await Task.sleep(for: installPollInterval)
@@ -90,6 +183,16 @@ struct TalkifyTranslationService: Sendable {
       return text
     }
     return try await withTimeout(text, pair)
+  }
+
+  /// Live dictation requires an already-installed model. Keep this check inside
+  /// the timeout race so a stalled availability query is budgeted too, without
+  /// doing a duplicate query before entering the race.
+  func translateLive(_ text: String, with pair: TalkifyTranslationPair) async throws -> String {
+    guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      return text
+    }
+    return try await withTimeout(text, pair, requireInstalled: true)
   }
 
   /// Every target worth offering for this source, named and sorted, with what
@@ -149,31 +252,35 @@ struct TalkifyTranslationService: Sendable {
     await client.shutDown()
   }
 
-  /// Races the translation against the budget. The loser is cancelled, which
-  /// matters: a translator left running holds a session that can never be
-  /// reused, so the live client discards it on cancellation.
-  private func withTimeout(_ text: String, _ pair: TalkifyTranslationPair) async throws -> String {
-    try await withThrowingTaskGroup(of: String.self) { group in
-      let client = client
-      let timeout = timeout
-      group.addTask {
-        // Inside the race, not before it. Asking whether the pair is supported
-        // is a call that can stall too, and a stall there left the whole
-        // finish unbounded: the budget only covered the translation itself.
-        guard await client.availability(pair) != .unsupported else {
+  /// Races translation against the budget using unstructured tasks. A
+  /// structured task group waits for cancelled children before leaving scope,
+  /// so a framework call that ignores cancellation can defeat its timeout.
+  /// This one-shot race returns as soon as either side wins; cancellation is
+  /// still forwarded to the losing operation so the live client can discard
+  /// a cancelled TranslationSession.
+  private func withTimeout(
+    _ text: String,
+    _ pair: TalkifyTranslationPair,
+    requireInstalled: Bool = false
+  ) async throws -> String {
+    let client = client
+    return try await TalkifyTranslationTimeoutRace<String>().run(timeout: timeout) {
+      // Availability is part of the same budget as translation because this
+      // framework query can stall before a session is even requested.
+      try Task.checkCancellation()
+      let availability = await client.availability(pair)
+      try Task.checkCancellation()
+      if requireInstalled {
+        guard availability == .installed else {
           throw TalkifyTranslationFailure.unsupported
         }
-        return try await client.translate(pair, text)
+      } else {
+        guard availability != .unsupported else {
+          throw TalkifyTranslationFailure.unsupported
+        }
       }
-      group.addTask {
-        try await Task.sleep(for: timeout)
-        throw TalkifyTranslationFailure.timedOut
-      }
-      defer { group.cancelAll() }
-      guard let first = try await group.next() else {
-        throw TalkifyTranslationFailure.timedOut
-      }
-      return first
+      try Task.checkCancellation()
+      return try await client.translate(pair, text)
     }
   }
 }

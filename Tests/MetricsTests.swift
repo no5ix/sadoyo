@@ -242,6 +242,7 @@ struct MetricsTests {
                 TalkifyDictationSessionMachineTests.run(suite)
                 TalkifyAudioDuckingTests.run(suite)
                 TalkifyLiveDraftWidthTests.run(suite)
+                TalkifyLiveTranslationChunkTests.run(suite)
                 TalkifyPresentationLifecycleTests.run(suite)
                 TalkifyNotchPresentationTests.run(suite)
                 TalkifyPromptShapingAvailabilityTests.run(suite)
