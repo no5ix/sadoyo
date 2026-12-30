@@ -1,3 +1,9 @@
+// Adapted from Talkify by Tornike Gomareli.
+// Copyright (c) 2026 Tornike Gomareli. Licensed under the MIT License.
+// See ThirdPartyNotices/Talkify-MIT-LICENSE.
+
+import Foundation
+
 /// A cancellation-aware, one-shot timeout race. The operation runs in an
 /// unstructured task so a non-cooperative framework child cannot keep the
 /// caller suspended after the deadline. The lock protects the continuation
@@ -85,11 +91,6 @@ private final class TalkifyTranslationTimeoutRace<Value: Sendable>: @unchecked S
   }
 }
 
-// Adapted from Talkify by Tornike Gomareli.
-// Copyright (c) 2026 Tornike Gomareli. Licensed under the MIT License.
-// See ThirdPartyNotices/Talkify-MIT-LICENSE.
-
-import Foundation
 
 /// The policy half of Dictate and Translate: when a pair may be used, how long
 /// a translation is allowed to take, and what an empty draft means.
@@ -105,8 +106,8 @@ struct TalkifyTranslationService: Sendable {
     /// Loads the pair's model, downloading it if this Mac does not have it.
     var prepare: @Sendable (TalkifyTranslationPair) async throws -> Void
     var translate: @Sendable (TalkifyTranslationPair, String) async throws -> String
-    /// Drops every held session except this pair, cancelling what it drops.
-    /// Every language this Mac can translate into, before availability is
+    /// Releases held sessions outside this set; in-flight translations keep
+    /// their own reference until they finish. Every language this Mac can translate into, before availability is
     /// known for any particular pair.
     var candidateTargets: @Sendable () async -> [Locale.Language]
     var retain: @Sendable (Set<TalkifyTranslationPair>) async -> Void

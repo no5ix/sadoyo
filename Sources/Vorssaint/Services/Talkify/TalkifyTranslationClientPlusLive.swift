@@ -141,7 +141,9 @@ private actor TalkifyLiveTranslator {
     guard !isShuttingDown else { throw CancellationError() }
     try Task.checkCancellation()
     if let existing = sessions[pair] { return existing }
-    if let building = buildTasks[pair] { return try await value(of: building) }
+    if let building = buildTasks[pair] {
+      return try await resolve(building, for: pair)
+    }
 
     let task = Task<Held, any Error> {
       let session = TranslationSession(installedSource: pair.source, target: pair.target)
@@ -149,7 +151,13 @@ private actor TalkifyLiveTranslator {
       return Held(session: session)
     }
     buildTasks[pair] = task
+    return try await resolve(task, for: pair)
+  }
 
+  /// Every waiter follows the same completion path. In particular, a caller
+  /// that joined an existing build must also publish the prepared session and
+  /// clear the build slot; otherwise the completed task remains cached forever.
+  private func resolve(_ task: Task<Held, any Error>, for pair: TalkifyTranslationPair) async throws -> Held {
     do {
       let built = try await value(of: task)
       // Only the build that still owns the slot may claim it: a retain that
@@ -163,6 +171,8 @@ private actor TalkifyLiveTranslator {
       }
       return built
     } catch {
+      // A cancelled waiter must not remove a shared build that another waiter
+      // still needs. A later waiter will clear a completed failed task.
       if buildTasks[pair] == task, !Task.isCancelled { buildTasks[pair] = nil }
       throw error
     }
