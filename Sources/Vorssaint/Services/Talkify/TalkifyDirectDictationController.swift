@@ -53,7 +53,6 @@ final class TalkifyDirectDictationController {
     /// starts the row over.
     private var liveTranslationSource = ""
     private var liveTranslatedText = ""
-    private var liveTranslationGeneration = 0
     private var liveTranslationTask: Task<Void, Never>?
     private var startTask: Task<Void, Never>?
     private var finishTask: Task<Void, Never>?
@@ -287,7 +286,6 @@ final class TalkifyDirectDictationController {
         }
         liveTranslationSource = ""
         liveTranslatedText = ""
-        liveTranslationGeneration += 1
         if sessionShapingEnabled, settings.shapingPrompts.count > 1 {
             promptArrowHotkeys.onPrevious = { [weak self] in self?.cycleShapingPrompt(direction: -1) }
             promptArrowHotkeys.onNext = { [weak self] in self?.cycleShapingPrompt(direction: 1) }
@@ -661,7 +659,6 @@ final class TalkifyDirectDictationController {
         sessionTranslationTargetLanguageIdentifier = nil
         liveTranslationTask?.cancel()
         liveTranslationTask = nil
-        liveTranslationGeneration += 1
         sessionLiveTranslationPair = nil
         liveTranslationSource = ""
         liveTranslatedText = ""
@@ -738,7 +735,6 @@ final class TalkifyDirectDictationController {
     private func stopDictationProcessing() {
         liveTranslationTask?.cancel()
         liveTranslationTask = nil
-        liveTranslationGeneration += 1
         liveTranslationSource = ""
         // AVAudioEngine's stop is off the main actor: the collapse animation
         // gets the main thread and the render server to itself.
