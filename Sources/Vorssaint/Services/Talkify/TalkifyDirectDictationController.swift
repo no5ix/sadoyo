@@ -53,6 +53,10 @@ final class TalkifyDirectDictationController {
     /// starts the row over.
     private var liveTranslationSource = ""
     private var liveTranslatedText = ""
+    /// A failed request is retried only after the finalized transcript changes.
+    /// This prevents a permanent stall when new speech arrived during a failed
+    /// request without creating an unbounded retry loop for a stable tail.
+    private var liveTranslationFailedTranscript: String?
     private var liveTranslationTask: Task<Void, Never>?
     private var startTask: Task<Void, Never>?
     private var finishTask: Task<Void, Never>?
@@ -396,7 +400,12 @@ final class TalkifyDirectDictationController {
         if !finalized.hasPrefix(liveTranslationSource) {
             liveTranslationSource = ""
             liveTranslatedText = ""
+            liveTranslationFailedTranscript = nil
             updatePresentation(phase: NotchService.shared.talkifyPresentation?.phase ?? .listening)
+        }
+        if let failedTranscript = liveTranslationFailedTranscript {
+            guard finalized != failedTranscript else { return }
+            liveTranslationFailedTranscript = nil
         }
         guard liveTranslationTask == nil else { return }
         liveTranslationTask = Task { [weak self, translationCoordinator = self.translationCoordinator] in
@@ -413,7 +422,8 @@ final class TalkifyDirectDictationController {
                 let sourcePrefix = self.liveTranslationSource
                 guard self.committedText.hasPrefix(sourcePrefix) else { break }
 
-                let remaining = String(self.committedText.dropFirst(sourcePrefix.count))
+                let transcriptAtAttempt = self.committedText
+                let remaining = String(transcriptAtAttempt.dropFirst(sourcePrefix.count))
                 let piece = TalkifyLiveTranslationChunk.next(from: remaining)
                 guard !piece.consumedSource.isEmpty else { break }
 
@@ -454,7 +464,15 @@ final class TalkifyDirectDictationController {
                 if self.liveTranslationSource != sourcePrefix {
                     continue translationLoop
                 }
-                guard let translated else { break }
+                guard let translated else {
+                    // If recognition advanced while this request was suspended,
+                    // the newer transcript must get another pass after cleanup.
+                    // Otherwise wait for the next recognition update before retrying.
+                    if !Task.isCancelled {
+                        self.liveTranslationFailedTranscript = transcriptAtAttempt
+                    }
+                    break
+                }
 
                 // Advance by the exact original substring consumed, including whitespace.
                 self.liveTranslationSource = sourcePrefix + piece.consumedSource
@@ -469,6 +487,13 @@ final class TalkifyDirectDictationController {
 
             if let self, self.activeSessionID == sessionID {
                 self.liveTranslationTask = nil
+                // Updates received during the final await were coalesced while
+                // this task was active. Drain them now, unless this exact
+                // transcript revision has already failed and is awaiting new speech.
+                if let failedTranscript = self.liveTranslationFailedTranscript,
+                   self.committedText != failedTranscript {
+                    self.scheduleLiveTranslation(self.committedText, for: sessionID)
+                }
             }
         }
     }
@@ -662,6 +687,7 @@ final class TalkifyDirectDictationController {
         sessionLiveTranslationPair = nil
         liveTranslationSource = ""
         liveTranslatedText = ""
+        liveTranslationFailedTranscript = nil
         startTask = nil
         finishTask = nil
         cancellationTask = nil
