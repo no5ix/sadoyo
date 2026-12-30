@@ -26,7 +26,11 @@ must never end on its own.
   ends a session only on:
   - an explicit gesture: releasing a held trigger, toggling the menu trigger,
     or the quick-tap latch (`finish`);
-  - Escape, feature disablement, and app termination (`cancel`);
+  - Escape: the session runs the stop gesture's finalize-and-close path
+    (`finish` with `deliversText: false`), and the transcript is discarded -
+    no shaping, translation, history, insertion, or metrics;
+  - feature disablement and app termination, which cancel recognition
+    directly on the controller's shutdown paths;
   - a begin rejection at startup (`beginRejected`);
   - a hard recognition or microphone failure that leaves the session with no
     capturable audio (`recognitionFailed`).
@@ -48,9 +52,9 @@ died cannot record.
 ## Related code
 
 - `Sources/Vorssaint/Services/Talkify/DictationSessionMachine.swift`:
-  `recognitionStarted`, `updateReceived`, `finish`, `cancel`, `reset`.
+  `recognitionStarted`, `updateReceived`, `escapePressed`, `finish`, `reset`.
 - `Sources/Vorssaint/Services/Talkify/TalkifyDirectDictationController.swift`:
-  `execute`, `receive`.
+  `execute`, `receive`, `finishRecognition(speakingDuration:deliversText:)`.
 - Tests: `Tests/TalkifyDictationSessionMachineTests.swift`
   (`testNeverAutoStops`: silence and transcript updates keep the session
   recording; only the release ends it).

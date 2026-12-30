@@ -11,7 +11,7 @@ enum TalkifyDictationSessionMachineTests {
         testHoldToDictate(suite)
         testQuickTapLatches(suite)
         testReleaseBeforeRecognitionStarts(suite)
-        testEscapeCancellation(suite)
+        testEscapeFinishesWithoutDelivering(suite)
         testNeverAutoStops(suite)
         testRejectedBegin(suite)
         testDropZone(suite)
@@ -46,8 +46,9 @@ enum TalkifyDictationSessionMachineTests {
         suite.expect(release.count == 3, "releasing a held trigger starts finalization")
         suite.expect(release.contains(.setEscapeCapture(false)), "finishing stops Escape capture")
         suite.expect(release.contains(.showFinalizing), "the HUD shows finalization")
-        if case let .finishRecognition(duration)? = release.last {
+        if case let .finishRecognition(duration, deliversText)? = release.last {
             suite.expectClose(duration, 0.5, "speaking duration excludes recognition startup")
+            suite.expect(deliversText, "a released trigger delivers its transcript")
         } else {
             suite.expect(false, "finishing emits a final recognition effect")
         }
@@ -92,19 +93,44 @@ enum TalkifyDictationSessionMachineTests {
                      "the startup race does not lose the latch")
     }
 
-    private static func testEscapeCancellation(_ suite: TestSuite) {
+    /// Escape ends the session like the stop gesture: the same finalize-and-
+    /// close path, with the transcript discarded and nothing delivered.
+    private static func testEscapeFinishesWithoutDelivering(_ suite: TestSuite) {
         let start = ContinuousClock().now
         var machine = TalkifyDictationSessionMachine()
         _ = machine.reduce(.triggerPressed(now: start))
         _ = machine.reduce(.beginApproved)
         _ = machine.reduce(.recognitionStarted(now: start.advanced(by: .milliseconds(300))))
 
-        let effects = machine.reduce(.escapePressed)
-        suite.expect(effects.contains(.hideHUD), "Escape hides the dictation HUD")
-        suite.expect(effects.contains(.cancelRecognition), "Escape cancels active recognition")
-        suite.expect(machine.state == .cancelling, "Escape enters the cancelling state")
-        _ = machine.reduce(.recognitionFailed(wasCancelled: true))
-        suite.expect(machine.state == .idle, "a cancelled start or session returns to idle")
+        let effects = machine.reduce(.escapePressed(now: start.advanced(by: .seconds(4))))
+        suite.expect(effects.contains(.showFinalizing),
+                     "Escape finalizes through the stop gesture's path")
+        if case let .finishRecognition(duration, deliversText)? = effects.last {
+            suite.expect(!deliversText, "the Escape finish discards the transcript")
+            suite.expectClose(duration, 3.7, "the Escape finish carries the speaking duration")
+        } else {
+            suite.expect(false, "Escape runs the finish recognition effect")
+        }
+        suite.expect(machine.state == .finishing, "Escape enters finalization")
+        suite.expect(machine.reduce(.sessionEnded).contains(.notifyRecording(false)),
+                     "the finished Escape session clears the recording state")
+        suite.expect(machine.state == .idle, "the Escape session ends in idle")
+
+        // Escape while recognition is starting queues the same finish.
+        var starting = TalkifyDictationSessionMachine()
+        _ = starting.reduce(.triggerPressed(now: start))
+        _ = starting.reduce(.beginApproved)
+        suite.expect(starting.reduce(.escapePressed(now: start.advanced(by: .milliseconds(10)))).isEmpty,
+                     "Escape while starting queues the finish")
+        let queued = starting.reduce(.recognitionStarted(now: start.advanced(by: .milliseconds(300))))
+        suite.expect(queued.contains(.showFinalizing),
+                     "the queued finish runs when recognition lands")
+        if case let .finishRecognition(_, deliversText)? = queued.last {
+            suite.expect(!deliversText, "the queued Escape finish discards the transcript")
+        } else {
+            suite.expect(false, "the queued finish carries the finish effect")
+        }
+        suite.expect(starting.state == .finishing, "the queued Escape lands in finalization")
     }
 
     /// The session must never end on its own: silence, transcript updates,

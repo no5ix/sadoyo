@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -196,6 +197,27 @@ struct TalkifyHUDSnapshot: Equatable {
     }
 }
 
+extension TalkifyHUDSnapshot {
+    /// The live draft's inset from the island's side edges, per side.
+    static let draftSideInset: CGFloat = 24
+
+    /// The translated row's natural height: the draft font's own line height.
+    static func translatedRowHeight(scale: CGFloat) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: 24 * scale, weight: .medium)
+        return ceil(font.ascender - font.descender + font.leading)
+    }
+
+    /// The live draft stage's height below the hardware housing. One row keeps
+    /// Talkify's scaled band; with live translation the stage is the transcript
+    /// row, the translated row at its natural height, the rows' spacing, and a
+    /// bottom inset equal to the draft's side inset - the translated text sits
+    /// off the island's bottom edge exactly as far as it sits off its sides.
+    static func draftStageHeight(scale: CGFloat, showsTranslation: Bool) -> CGFloat {
+        guard showsTranslation else { return 40 * scale }
+        return 40 * scale + 2 + translatedRowHeight(scale: scale) + draftSideInset * scale
+    }
+}
+
 /// High-frequency microphone state is isolated from NotchService so audio
 /// buffers do not invalidate the entire Notch view hierarchy.
 final class TalkifyHUDLiveState: ObservableObject {
@@ -286,7 +308,10 @@ struct TalkifyHUDView: View {
                     if keepsDraftStage {
                         // The recent words overlay the combined housing and
                         // draft stage, as they do in Talkify's original HUD.
-                        Color.clear.frame(height: snapshot.liveTranslationEnabled ? 80 * scale : 40)
+                        Color.clear.frame(height: TalkifyHUDSnapshot.draftStageHeight(
+                            scale: scale,
+                            showsTranslation: snapshot.liveTranslationEnabled
+                        ))
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -299,7 +324,8 @@ struct TalkifyHUDView: View {
                             showsTranslation: snapshot.liveTranslationEnabled,
                             scale: scale,
                             palette: palette,
-                            surfaceWidth: surfaceWidth
+                            surfaceWidth: surfaceWidth,
+                            housingInset: housingHeight
                         )
                     }
                 }
@@ -318,7 +344,12 @@ struct TalkifyHUDView: View {
                         sessionID: snapshot.sessionID,
                         isDeparting: isDeparting
                     )
-                    .frame(height: keepsDraftStage ? (housingHeight + 40 * scale) * (snapshot.liveTranslationEnabled ? 2 : 1) : housingHeight)
+                    .frame(height: keepsDraftStage
+                        ? housingHeight + TalkifyHUDSnapshot.draftStageHeight(
+                            scale: scale,
+                            showsTranslation: snapshot.liveTranslationEnabled
+                        )
+                        : housingHeight)
                 } else if !usesLiveEffects {
                     TalkifyHUDPreviewVisual(
                         voiceVisual: voiceVisual,
@@ -328,7 +359,12 @@ struct TalkifyHUDView: View {
                     )
                     .frame(height: voiceVisual == .waveform || voiceVisual == .compact
                         ? housingHeight
-                        : (keepsDraftStage ? (housingHeight + 40 * scale) * (snapshot.liveTranslationEnabled ? 2 : 1) : housingHeight))
+                        : (keepsDraftStage
+                            ? housingHeight + TalkifyHUDSnapshot.draftStageHeight(
+                                scale: scale,
+                                showsTranslation: snapshot.liveTranslationEnabled
+                            )
+                            : housingHeight))
                 }
             }
         }
@@ -347,6 +383,9 @@ private struct TalkifyLiveTranscriptOverlay: View {
     let scale: CGFloat
     let palette: TalkifyHUDPalette
     let surfaceWidth: CGFloat
+    /// The hardware band the rows must sit below when the stage stacks two
+    /// rows. Zero keeps Talkify's own centered placement.
+    var housingInset: CGFloat = 0
 
     var body: some View {
         VStack(spacing: showsTranslation ? 2 : 0) {
@@ -358,8 +397,11 @@ private struct TalkifyLiveTranscriptOverlay: View {
         .frame(width: overlayWidth)
         .frame(
             maxWidth: surfaceWidth > 0 ? nil : .infinity,
-            maxHeight: .infinity
+            maxHeight: .infinity,
+            alignment: showsTranslation ? .top : .center
         )
+        .padding(.top, showsTranslation ? housingInset : 0)
+        .padding(.bottom, showsTranslation ? TalkifyHUDSnapshot.draftSideInset * scale : 0)
     }
 
     private var originalTranscript: some View {
@@ -382,7 +424,6 @@ private struct TalkifyLiveTranscriptOverlay: View {
             palette: palette,
             availableWidth: draftWidth
         )
-        .frame(height: 40 * scale)
         .frame(maxWidth: .infinity)
     }
 

@@ -42,6 +42,18 @@ enum TalkifyNotchPresentationContract {
     enum TalkifyRevealStyle: Equatable { case slide }
 
     struct TalkifyHUDSnapshot: Equatable {
+        /// Mirrors the production snapshot's live-draft stage model: the
+        /// two-row translation stage ends in a bottom inset equal to the
+        /// draft's side inset.
+        static let draftSideInset: CGFloat = 24
+        static func translatedRowHeight(scale: CGFloat) -> CGFloat {
+            let font = NSFont.systemFont(ofSize: 24 * scale, weight: .medium)
+            return ceil(font.ascender - font.descender + font.leading)
+        }
+        static func draftStageHeight(scale: CGFloat, showsTranslation: Bool) -> CGFloat {
+            guard showsTranslation else { return 40 * scale }
+            return 40 * scale + 2 + translatedRowHeight(scale: scale) + draftSideInset * scale
+        }
         var sessionID: UUID
         var phase: TalkifyHUDPhase = .listening
         var voiceVisual: TalkifyVoiceVisualStyle?
@@ -193,11 +205,17 @@ enum TalkifyNotchPresentationContract {
                 }
                 // The production surface follows the HUD's measured size: the
                 // width scales with the HUD scale, and the live translation
-                // row doubles both directions.
+                // row doubles the width while the height grows by the draft
+                // stage: the transcript row, the translated row, their
+                // spacing, and a bottom inset equal to the draft's side inset.
                 let scale = talkifyPresentation.hudScale ?? 1
                 let translation: CGFloat = talkifyPresentation.liveTranslationEnabled ? 2 : 1
+                let housing = talkifySurfaceSize.height - 40
                 return CGSize(width: talkifySurfaceSize.width * scale * translation,
-                              height: talkifySurfaceSize.height * translation)
+                              height: housing + TalkifyHUDSnapshot.draftStageHeight(
+                                  scale: scale,
+                                  showsTranslation: talkifyPresentation.liveTranslationEnabled
+                              ))
             }
             return geometry.restingSize(showsContent: true)
         }
@@ -490,7 +508,7 @@ enum TalkifyNotchPresentationTests {
             full.hudScale = settings.hudScale
             service.updateTalkifyPresentation(sessionID: session, snapshot: full)
 
-            let measured = CGSize(width: 620 * 0.8, height: 132)
+            let measured = CGSize(width: 620 * 0.8, height: 100 - 8 + 40 * 0.8)
             suite.expect(host.sizes.first == measured,
                          "the reveal is asked for the scaled HUD, not the full one")
             suite.expect(host.sizes.first == host.sizes.last,
@@ -501,10 +519,11 @@ enum TalkifyNotchPresentationTests {
     }
 
     /// 11. With live transcript translation on, the opening measures the
-    /// doubled surface from the first frame, so the translation row never
-    /// retargets a spring that is already running.
+    /// two-row surface from the first frame - housing, both rows, and the
+    /// bottom inset - so the translation row never retargets a spring that is
+    /// already running, and the surface is not doubled by a dead housing band.
     private static func translationDoublesTheOpeningTarget(_ suite: TestSuite) {
-        suite.run("live translation doubles the opening's target from the first frame") {
+        suite.run("live translation measures the two-row surface from the first frame") {
             let settings = TalkifyNotchPresentationContract.TalkifySettings.shared
             settings.hudScale = 0.8
             settings.liveTranscriptTranslationTargetLanguageIdentifier = "fr_FR"
@@ -520,9 +539,16 @@ enum TalkifyNotchPresentationTests {
             full.liveTranslationEnabled = true
             service.updateTalkifyPresentation(sessionID: session, snapshot: full)
 
-            let measured = CGSize(width: 620 * 0.8 * 2, height: 132 * 2)
+            // One housing band, the transcript row, the translated row at its
+            // natural height, their spacing, and a bottom inset equal to the
+            // draft's side inset: the translated text sits off the bottom edge
+            // exactly as far as it sits off the island's sides.
+            let housing: CGFloat = 132 - 40 // the fixture's housing band at full scale
+            let measured = CGSize(width: 620 * 0.8 * 2,
+                                  height: housing + TalkifyNotchPresentationContract.TalkifyHUDSnapshot
+                                    .draftStageHeight(scale: 0.8, showsTranslation: true))
             suite.expect(host.sizes.first == measured,
-                         "the reveal is asked for the doubled translation surface")
+                         "the reveal is asked for the two-row translation surface")
             suite.expect(host.sizes.first == host.sizes.last,
                          "the translation row lands with no size change")
 

@@ -11,7 +11,7 @@ import Foundation
 /// in, state transition inside, effects out. No clocks (instants ride in on
 /// actions), no services, no tasks — which is what makes the gesture and
 /// race rules (quick-tap latching, finish-queued-while-starting,
-/// cancel-while-starting, the never-auto-stop rule) unit-testable
+/// escape-while-starting, the never-auto-stop rule) unit-testable
 /// (TalkifyDictationSessionMachineTests).
 ///
 /// DirectDictationController owns the impure half: it translates monitor
@@ -41,7 +41,9 @@ struct TalkifyDictationSessionMachine {
     case triggerPressed(now: ContinuousClock.Instant)
     case triggerReleased(now: ContinuousClock.Instant)
     case menuToggled(now: ContinuousClock.Instant)
-    case escapePressed
+    /// Escape ends the session through the same finish path as the stop
+    /// gesture, but the transcript is discarded: nothing is inserted.
+    case escapePressed(now: ContinuousClock.Instant)
     case readAloudPressed
     /// The controller's begin guards (prepared, permissions, secure
     /// field) passed and the target is captured.
@@ -61,15 +63,16 @@ struct TalkifyDictationSessionMachine {
     /// Run the begin guards; feed back `beginApproved` or `beginRejected`.
     case checkAndBegin
     case beginRecognition
-    case finishRecognition(speakingDuration: TimeInterval)
+    /// End recognition and close the island. `deliversText: false` is
+    /// the Escape path: the finalization and closing run, the transcript
+    /// is dropped.
+    case finishRecognition(speakingDuration: TimeInterval, deliversText: Bool)
     case cancelRecognition
-    case cancelStartTask
     case setEscapeCapture(Bool)
     case showListening(latched: Bool)
     case showLatched
     case showLiveText
     case showFinalizing
-    case hideHUD
     case notifyRecording(Bool)
     case triggerReadAloud
   }
@@ -82,7 +85,7 @@ struct TalkifyDictationSessionMachine {
 
   private var pendingGesture: Gesture?
   private var finishWhenStarted = false
-  private var cancelWhenStarted = false
+  private var finishDeliversText = true
   private var recordingStartedAt: ContinuousClock.Instant?
 
   var isSessionActive: Bool {
@@ -97,8 +100,8 @@ struct TalkifyDictationSessionMachine {
       return triggerReleased(now: now)
     case let .menuToggled(now):
       return menuToggled(now: now)
-    case .escapePressed:
-      return cancel()
+    case let .escapePressed(now):
+      return escapePressed(now: now)
     case .readAloudPressed:
       return state == .idle ? [.triggerReadAloud] : []
     case .beginApproved:
@@ -126,7 +129,7 @@ struct TalkifyDictationSessionMachine {
       finishWhenStarted = true
       return []
     case .recording(.latched):
-      return finish(now: now)
+      return finish(now: now, delivering: true)
     case .starting(.held), .recording(.held), .finishing, .cancelling:
       return []
     }
@@ -146,7 +149,7 @@ struct TalkifyDictationSessionMachine {
         state = .recording(.latched)
         return [.showLatched]
       }
-      return finish(now: now)
+      return finish(now: now, delivering: true)
     case .idle, .starting(.latched), .recording(.latched), .finishing, .cancelling:
       return []
     }
@@ -161,9 +164,25 @@ struct TalkifyDictationSessionMachine {
       finishWhenStarted = true
       return []
     case .recording:
-      return finish(now: now)
+      return finish(now: now, delivering: true)
     case .finishing, .cancelling:
       return []
+    }
+  }
+
+  /// Escape reuses the stop gesture's path: a recording session finalizes
+  /// and closes like a release, and a session that is still starting
+  /// queues that finish. The transcript is discarded.
+  private mutating func escapePressed(now: ContinuousClock.Instant) -> [Effect] {
+    switch state {
+    case .idle, .finishing, .cancelling:
+      return []
+    case .starting:
+      finishWhenStarted = true
+      finishDeliversText = false
+      return []
+    case .recording:
+      return finish(now: now, delivering: false)
     }
   }
 
@@ -172,7 +191,7 @@ struct TalkifyDictationSessionMachine {
     pendingGesture = nil
     state = .starting(gesture)
     finishWhenStarted = false
-    cancelWhenStarted = false
+    finishDeliversText = true
     recordingStartedAt = nil
     return [
       .setEscapeCapture(true),
@@ -183,18 +202,12 @@ struct TalkifyDictationSessionMachine {
   }
 
   private mutating func recognitionStarted(now: ContinuousClock.Instant) -> [Effect] {
-    if cancelWhenStarted {
-      // Escape landed while the recognizer was still spinning up; the
-      // session is already .cancelling and the HUD already hidden.
-      return [.cancelRecognition]
-    }
-
     switch state {
     case let .starting(gesture):
       state = .recording(gesture)
       recordingStartedAt = now
       if finishWhenStarted {
-        return finish(now: now)
+        return finish(now: now, delivering: finishDeliversText)
       }
       // A recording session ends only on an explicit gesture, Escape, or a
       // hard recognition failure. Nothing in the reducer times it out.
@@ -205,7 +218,7 @@ struct TalkifyDictationSessionMachine {
   }
 
   private mutating func recognitionFailed(wasCancelled: Bool) -> [Effect] {
-    if wasCancelled || cancelWhenStarted {
+    if wasCancelled {
       return reset()
     }
     guard isSessionActive else { return [] }
@@ -227,7 +240,7 @@ struct TalkifyDictationSessionMachine {
     return [.showLiveText]
   }
 
-  private mutating func finish(now: ContinuousClock.Instant) -> [Effect] {
+  private mutating func finish(now: ContinuousClock.Instant, delivering: Bool) -> [Effect] {
     guard case .recording = state else { return [] }
     let speakingDuration = recordingStartedAt.map {
       Self.timeInterval(for: $0.duration(to: now))
@@ -236,31 +249,15 @@ struct TalkifyDictationSessionMachine {
     return [
       .setEscapeCapture(false),
       .showFinalizing,
-      .finishRecognition(speakingDuration: speakingDuration),
+      .finishRecognition(speakingDuration: speakingDuration, deliversText: delivering),
     ]
-  }
-
-  private mutating func cancel() -> [Effect] {
-    switch state {
-    case .idle, .finishing, .cancelling:
-      return []
-    case .starting:
-      // The start task tears itself down and reports back as a
-      // cancelled recognition failure.
-      cancelWhenStarted = true
-      state = .cancelling
-      return [.cancelStartTask, .setEscapeCapture(false), .hideHUD]
-    case .recording:
-      state = .cancelling
-      return [.setEscapeCapture(false), .hideHUD, .cancelRecognition]
-    }
   }
 
   private mutating func reset() -> [Effect] {
     state = .idle
     pendingGesture = nil
     finishWhenStarted = false
-    cancelWhenStarted = false
+    finishDeliversText = true
     recordingStartedAt = nil
     return [.setEscapeCapture(false), .notifyRecording(false)]
   }

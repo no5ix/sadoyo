@@ -185,7 +185,7 @@ final class TalkifyDirectDictationController {
             activeTriggerSlot = nil
             send(.triggerReleased(now: clock.now))
         case .escapePressed:
-            send(.escapePressed)
+            send(.escapePressed(now: clock.now))
         case .readAloudPressed:
             guard !isDictating else { return }
             triggerReadAloud()
@@ -208,12 +208,10 @@ final class TalkifyDirectDictationController {
             checkAndBegin()
         case .beginRecognition:
             beginRecognitionWhenExpanded()
-        case let .finishRecognition(speakingDuration):
-            finishRecognition(speakingDuration: speakingDuration)
+        case let .finishRecognition(speakingDuration, deliversText):
+            finishRecognition(speakingDuration: speakingDuration, deliversText: deliversText)
         case .cancelRecognition:
             cancelRecognition()
-        case .cancelStartTask:
-            startTask?.cancel()
         case .setEscapeCapture:
             // Escape is observed by the non-consuming input monitor for the
             // controller's lifetime; the reducer decides whether it matters.
@@ -226,8 +224,6 @@ final class TalkifyDirectDictationController {
             updatePresentation(phase: .transcribing)
         case .showFinalizing:
             updatePresentation(phase: .finalizing)
-        case .hideHUD:
-            releasePresentation(closeSound: false)
         case .notifyRecording:
             break
         case .triggerReadAloud:
@@ -436,7 +432,12 @@ final class TalkifyDirectDictationController {
         send(.recognitionFailed(wasCancelled: false))
     }
 
-    private func finishRecognition(speakingDuration: TimeInterval) {
+    /// The shared end of a session: the stop gesture and Escape both run
+    /// this. `deliversText` is false for Escape: recognition finalizes and
+    /// the island closes exactly as it does for the stop gesture, and the
+    /// transcript is dropped - no shaping, translation, history, insertion,
+    /// or metrics run.
+    private func finishRecognition(speakingDuration: TimeInterval, deliversText: Bool) {
         guard let sessionID = activeSessionID else { return }
         let destination = sessionInsertionDestination
         let target = self.target
@@ -455,6 +456,17 @@ final class TalkifyDirectDictationController {
             do {
                 let spokenText = try await speechService.finish()
                 try Task.checkCancellation()
+                if !deliversText {
+                    // The Escape path: finalize and close like the stop
+                    // gesture, then drop the transcript.
+                    _ = spokenText
+                    await MainActor.run { [weak self] in
+                        guard let self, self.activeSessionID == sessionID else { return }
+                        self.finishTask = nil
+                        self.endSession(sessionID)
+                    }
+                    return
+                }
                 var translatedText: String?
                 var translationRecord: TalkifyDictationHistoryStore.Translation?
                 var deliveryDestination = destination
