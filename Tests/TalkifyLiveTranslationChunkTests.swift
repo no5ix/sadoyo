@@ -3,68 +3,83 @@
 
 import Foundation
 
-/// The live translated row is incremental: only the tail the row has not
-/// covered goes to the translator, in word-bounded chunks, and the translated
-/// chunks are joined. These are the split and the join; a long dictation must
-/// never hand the translator the whole draft, and the tail words a chunk
-/// leaves behind must survive the split exactly.
+/// Verifies normalized translation input and exact source-cursor preservation.
 enum TalkifyLiveTranslationChunkTests {
     static func run(_ suite: TestSuite) {
         testShortTailIsOneChunk(suite)
         testLongTailSplitsAtWordBoundaries(suite)
         testHugeWordBecomesItsOwnChunk(suite)
-        testLeadingWhitespaceIsDropped(suite)
+        testWhitespaceIsPreservedInSourceCoverage(suite)
+        testWhitespaceOnlyTailAdvancesWithoutTranslation(suite)
         testEmptyTailIsNoWork(suite)
         testJoiningBuildsTheRow(suite)
         testJoinTrimsAndSkipsEmptySides(suite)
-        testCatchUpCoversTheWholeTailInOrder(suite)
+        testCatchUpCoversTheWholeOriginalTailExactly(suite)
     }
 
     private static func testShortTailIsOneChunk(_ suite: TestSuite) {
-        let (chunk, remainder) = TalkifyLiveTranslationChunk.next(from: "hello there friend")
-        suite.expect(chunk == "hello there friend", "short tail: \(chunk)")
-        suite.expect(remainder.isEmpty, "short tail leaves nothing: \(remainder)")
+        let piece = TalkifyLiveTranslationChunk.next(from: "hello there friend")
+        suite.expect(piece.translationInput == "hello there friend", "short translation input")
+        suite.expect(piece.consumedSource == "hello there friend", "short source is exact")
+        suite.expect(piece.remainder.isEmpty, "short tail leaves nothing")
     }
 
     private static func testLongTailSplitsAtWordBoundaries(_ suite: TestSuite) {
         let tail = String(repeating: "word ", count: 80) + "last"
-        let (chunk, remainder) = TalkifyLiveTranslationChunk.next(from: tail)
-        suite.expect(!chunk.isEmpty, "long tail yields a chunk")
-        suite.expect(chunk.count <= TalkifyLiveTranslationChunk.maxCharacters,
-                     "chunk honors the limit: \(chunk.count)")
-        suite.expect(chunk.split(separator: " ").allSatisfy { $0 == "word" } || chunk.hasSuffix("word"),
-                     "chunk is whole words: \(chunk.suffix(12))")
-        // The remainder keeps every word the chunk did not take, in order.
-        suite.expect((chunk + " " + remainder).split(separator: " ").count == 81,
-                     "split preserves every word")
-        suite.expect(remainder.hasSuffix("last"), "remainder keeps the newest word")
+        let piece = TalkifyLiveTranslationChunk.next(from: tail)
+        suite.expect(!piece.translationInput.isEmpty, "long tail yields a chunk")
+        suite.expect(piece.translationInput.count <= 200, "chunk honors the limit")
+        suite.expect(piece.consumedSource + piece.remainder == tail, "split preserves exact source")
+        suite.expect(piece.remainder.hasSuffix("last"), "remainder keeps newest word")
     }
 
     private static func testHugeWordBecomesItsOwnChunk(_ suite: TestSuite) {
         let huge = String(repeating: "x", count: TalkifyLiveTranslationChunk.maxCharacters + 50)
-        let (chunk, remainder) = TalkifyLiveTranslationChunk.next(from: huge + " tail")
-        suite.expect(chunk == huge, "an oversized word is not cut mid-word: \(chunk.count)")
-        suite.expect(remainder == "tail", "the following words wait: \(remainder)")
+        let piece = TalkifyLiveTranslationChunk.next(from: huge + " tail")
+        suite.expect(piece.translationInput == huge, "oversized word stays intact")
+        suite.expect(piece.consumedSource == huge, "oversized source coverage is exact")
+        suite.expect(piece.remainder == " tail", "following whitespace and words wait")
     }
 
-    private static func testLeadingWhitespaceIsDropped(_ suite: TestSuite) {
-        let (chunk, remainder) = TalkifyLiveTranslationChunk.next(from: "   hello   world  ")
-        suite.expect(chunk.hasPrefix("hello"), "no leading space: \(chunk.prefix(8))")
-        suite.expect(chunk.count <= 200 && chunk.contains("world"), "whitespace normalizes: \(chunk)")
-        suite.expect(remainder.isEmpty, "the tail fits: \(remainder)")
+    private static func testWhitespaceIsPreservedInSourceCoverage(_ suite: TestSuite) {
+        let source = "  hello  there,\n\tfriend   "
+        let piece = TalkifyLiveTranslationChunk.next(from: source, limit: 13)
+        suite.expect(piece.translationInput == "hello there,", "translation input is normalized")
+        suite.expect(piece.consumedSource + piece.remainder == source, "source split is lossless")
+        suite.expect(piece.consumedSource.hasPrefix("  "), "leading whitespace is covered")
+        suite.expect(piece.remainder.hasPrefix("\n"), "boundary whitespace remains in remainder")
+
+        var cursor = ""
+        var remainder = source
+        while !remainder.isEmpty {
+            let next = TalkifyLiveTranslationChunk.next(from: remainder, limit: 10)
+            suite.expect(!next.consumedSource.isEmpty, "each nonempty tail advances")
+            cursor += next.consumedSource
+            remainder = next.remainder
+        }
+        suite.expect(cursor == source, "all original characters are covered exactly once")
+    }
+
+    private static func testWhitespaceOnlyTailAdvancesWithoutTranslation(_ suite: TestSuite) {
+        let source = "   \n  "
+        let piece = TalkifyLiveTranslationChunk.next(from: source)
+        suite.expect(piece.translationInput.isEmpty, "whitespace is not translated")
+        suite.expect(piece.consumedSource == source, "whitespace-only source is consumed")
+        suite.expect(piece.remainder.isEmpty, "whitespace-only tail terminates")
     }
 
     private static func testEmptyTailIsNoWork(_ suite: TestSuite) {
-        let (chunk, remainder) = TalkifyLiveTranslationChunk.next(from: "   \n  ")
-        suite.expect(chunk.isEmpty, "blank tail yields no chunk")
-        suite.expect(remainder.isEmpty, "blank tail yields no remainder")
+        let piece = TalkifyLiveTranslationChunk.next(from: "")
+        suite.expect(piece.translationInput.isEmpty, "empty tail has no translation input")
+        suite.expect(piece.consumedSource.isEmpty, "empty tail consumes nothing")
+        suite.expect(piece.remainder.isEmpty, "empty tail has no remainder")
     }
 
     private static func testJoiningBuildsTheRow(_ suite: TestSuite) {
         var row = ""
         row = TalkifyLiveTranslationChunk.join(row, "你好")
         row = TalkifyLiveTranslationChunk.join(row, "世界")
-        suite.expect(row == "你好 世界", "chunks join with one space: \(row)")
+        suite.expect(row == "你好 世界", "chunks join with one separator")
     }
 
     private static func testJoinTrimsAndSkipsEmptySides(_ suite: TestSuite) {
@@ -72,22 +87,20 @@ enum TalkifyLiveTranslationChunkTests {
         suite.expect(TalkifyLiveTranslationChunk.join("结果", "   ") == "结果", "empty tail trims")
     }
 
-    private static func testCatchUpCoversTheWholeTailInOrder(_ suite: TestSuite) {
-        // The run loop keeps taking chunks from the remainder; the whole tail
-        // must be covered, in order, with no word skipped or repeated.
-        let tail = String(repeating: "alpha beta gamma ", count: 30) + "omega"
+    private static func testCatchUpCoversTheWholeOriginalTailExactly(_ suite: TestSuite) {
+        let tail = String(repeating: "alpha  beta\n gamma\t", count: 30) + "omega  "
         var covered = ""
         var rest = tail
         var iterations = 0
-        while true {
-            let (chunk, remainder) = TalkifyLiveTranslationChunk.next(from: rest)
-            if chunk.isEmpty { break }
-            covered = TalkifyLiveTranslationChunk.join(covered, chunk)
-            rest = remainder
+        while !rest.isEmpty {
+            let piece = TalkifyLiveTranslationChunk.next(from: rest, limit: 80)
+            if piece.consumedSource.isEmpty { break }
+            covered += piece.consumedSource
+            rest = piece.remainder
             iterations += 1
-            suite.expect(iterations <= 10, "catch-up terminates: \(iterations)")
+            suite.expect(iterations <= 20, "catch-up terminates")
         }
-        suite.expect(covered == tail.trimmingCharacters(in: .whitespaces),
-                     "the whole tail is covered in order")
+        suite.expect(covered == tail, "all original characters remain in order")
+        suite.expect(rest.isEmpty, "catch-up leaves no source behind")
     }
 }
