@@ -12,7 +12,7 @@ enum TalkifyDictationSessionMachineTests {
         testQuickTapLatches(suite)
         testReleaseBeforeRecognitionStarts(suite)
         testEscapeCancellation(suite)
-        testNoSpeechTimeout(suite)
+        testNeverAutoStops(suite)
         testRejectedBegin(suite)
         testDropZone(suite)
         testTranscriptDestination(suite)
@@ -37,12 +37,13 @@ enum TalkifyDictationSessionMachineTests {
         ], "an approved hold begins one listening session")
 
         let recordingStart = start.advanced(by: .milliseconds(20))
-        suite.expect(machine.reduce(.recognitionStarted(now: recordingStart)) == [.startNoSpeechTimer],
-                     "recognition startup enters recording and starts the no-speech timer")
+        suite.expect(machine.reduce(.recognitionStarted(now: recordingStart)).isEmpty,
+                     "recognition startup enters recording without arming any timeout")
+        suite.expect(machine.state == .recording(.held(startedAt: start)),
+                     "recognition startup lands in the recording state")
 
         let release = machine.reduce(.triggerReleased(now: start.advanced(by: .milliseconds(520))))
-        suite.expect(release.count == 4, "releasing a held trigger starts finalization")
-        suite.expect(release.contains(.stopNoSpeechTimer), "finishing stops the no-speech timer")
+        suite.expect(release.count == 3, "releasing a held trigger starts finalization")
         suite.expect(release.contains(.setEscapeCapture(false)), "finishing stops Escape capture")
         suite.expect(release.contains(.showFinalizing), "the HUD shows finalization")
         if case let .finishRecognition(duration)? = release.last {
@@ -68,8 +69,8 @@ enum TalkifyDictationSessionMachineTests {
         suite.expect(machine.state == .starting(.latched),
                      "the latch survives while recognition is still starting")
         suite.expect(machine.reduce(.recognitionStarted(now: start.advanced(by: .milliseconds(300))))
-                         == [.startNoSpeechTimer],
-                     "recognition starts in the latched state")
+                         .isEmpty,
+                     "recognition starts in the latched state with no timeout armed")
 
         let finish = machine.reduce(.triggerPressed(now: start.advanced(by: .milliseconds(400))))
         suite.expect(finish.contains(.showFinalizing),
@@ -85,7 +86,7 @@ enum TalkifyDictationSessionMachineTests {
 
         _ = machine.reduce(.triggerReleased(now: start.advanced(by: .milliseconds(80))))
         let started = machine.reduce(.recognitionStarted(now: start.advanced(by: .milliseconds(500))))
-        suite.expect(started == [.startNoSpeechTimer],
+        suite.expect(started.isEmpty,
                      "a quick release during startup remains latched when recognition becomes ready")
         suite.expect(machine.state == .recording(.latched),
                      "the startup race does not lose the latch")
@@ -106,25 +107,32 @@ enum TalkifyDictationSessionMachineTests {
         suite.expect(machine.state == .idle, "a cancelled start or session returns to idle")
     }
 
-    private static func testNoSpeechTimeout(_ suite: TestSuite) {
+    /// The session must never end on its own: silence, transcript updates,
+    /// and elapsed time keep a recording session alive. Only an explicit
+    /// gesture, Escape, a rejection, or a hard failure ends it.
+    private static func testNeverAutoStops(_ suite: TestSuite) {
         let start = ContinuousClock().now
         var machine = TalkifyDictationSessionMachine()
         _ = machine.reduce(.triggerPressed(now: start))
         _ = machine.reduce(.beginApproved)
         _ = machine.reduce(.recognitionStarted(now: start.advanced(by: .milliseconds(300))))
 
-        let timeout = machine.reduce(.noSpeechTimedOut)
-        suite.expect(timeout.contains(.hideHUD), "a silent session hides its HUD")
-        suite.expect(timeout.contains(.cancelRecognition), "a silent session is cancelled")
+        suite.expect(machine.reduce(.updateReceived).contains(.showLiveText),
+                     "a transcript update shows the live draft")
+        suite.expect(machine.state == .recording(.held(startedAt: start)),
+                     "a transcript update keeps the session recording")
 
-        var spoken = TalkifyDictationSessionMachine()
-        _ = spoken.reduce(.triggerPressed(now: start))
-        _ = spoken.reduce(.beginApproved)
-        _ = spoken.reduce(.recognitionStarted(now: start.advanced(by: .milliseconds(300))))
-        suite.expect(spoken.reduce(.updateReceived(hasVisibleText: true)).contains(.stopNoSpeechTimer),
-                     "visible speech stops the no-speech timer")
-        suite.expect(spoken.reduce(.noSpeechTimedOut).isEmpty,
-                     "a session with recognized speech is not timed out")
+        // Minutes of silence: the reducer keeps the session open.
+        suite.expect(machine.reduce(.updateReceived).contains(.showLiveText),
+                     "a further transcript keeps the live draft updating")
+        suite.expect(machine.state == .recording(.held(startedAt: start)),
+                     "a silent session stays recording for minutes")
+
+        let release = machine.reduce(.triggerReleased(now: start.advanced(by: .seconds(300))))
+        suite.expect(release.contains(.showFinalizing),
+                     "the release after minutes of silence finalizes the session")
+        suite.expect(machine.state == .finishing,
+                     "the session ends only on the explicit release")
     }
 
     private static func testDropZone(_ suite: TestSuite) {

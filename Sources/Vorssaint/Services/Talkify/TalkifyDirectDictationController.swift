@@ -10,8 +10,6 @@ import Foundation
 @MainActor
 @available(macOS 26.0, *)
 final class TalkifyDirectDictationController {
-    private static let noSpeechTimeout = Duration.seconds(15)
-
     private let speechService: TalkifySpeechRecognitionService
     private let insertionService: TalkifyTextInsertionService
     private let promptShapingService: TalkifyPromptShapingService
@@ -56,7 +54,6 @@ final class TalkifyDirectDictationController {
     private var startTask: Task<Void, Never>?
     private var finishTask: Task<Void, Never>?
     private var cancellationTask: Task<Void, Never>?
-    private var noSpeechTask: Task<Void, Never>?
     private let usageTracker = TalkifyUsageTracker.shared
     private let historyStore = TalkifyDictationHistoryStore()
 
@@ -139,7 +136,6 @@ final class TalkifyDirectDictationController {
         promptArrowHotkeys.stop()
         MouseButtonShortcutService.shared.setTalkifyEventHandler(nil)
         soundFeedback.stop()
-        stopNoSpeechTimer()
 
         if let finishTask {
             await finishTask.value
@@ -170,7 +166,6 @@ final class TalkifyDirectDictationController {
         startTask?.cancel()
         finishTask?.cancel()
         cancellationTask?.cancel()
-        noSpeechTask?.cancel()
         if let activeSessionID {
             NotchService.shared.releaseTalkifyPresentation(sessionID: activeSessionID)
         }
@@ -223,10 +218,6 @@ final class TalkifyDirectDictationController {
             // Escape is observed by the non-consuming input monitor for the
             // controller's lifetime; the reducer decides whether it matters.
             break
-        case .startNoSpeechTimer:
-            startNoSpeechTimer()
-        case .stopNoSpeechTimer:
-            stopNoSpeechTimer()
         case let .showListening(latched):
             showListening(latched: latched)
         case .showLatched:
@@ -390,7 +381,7 @@ final class TalkifyDirectDictationController {
         if sessionLiveTranslationPair != nil {
             scheduleLiveTranslation(update.displayText, for: sessionID)
         }
-        send(.updateReceived(hasVisibleText: !update.displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+        send(.updateReceived)
     }
 
     private func scheduleLiveTranslation(_ text: String, for sessionID: UUID) {
@@ -611,7 +602,6 @@ final class TalkifyDirectDictationController {
         startTask = nil
         finishTask = nil
         cancellationTask = nil
-        stopNoSpeechTimer()
     }
 
     private func showListening(latched: Bool) {
@@ -684,7 +674,6 @@ final class TalkifyDirectDictationController {
         liveTranslationTask = nil
         liveTranslationGeneration += 1
         pendingLiveTranslationText = ""
-        stopNoSpeechTimer()
         // AVAudioEngine's stop is off the main actor: the collapse animation
         // gets the main thread and the render server to itself.
         Task { [speechService] in
@@ -703,21 +692,5 @@ final class TalkifyDirectDictationController {
         settings.selectedShapingPromptID = prompt.id
         let phase = NotchService.shared.talkifyPresentation?.phase ?? .listening
         updatePresentation(phase: phase)
-    }
-
-    private func startNoSpeechTimer() {
-        stopNoSpeechTimer()
-        noSpeechTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.noSpeechTimeout)
-            guard !Task.isCancelled else { return }
-            await MainActor.run { [weak self] in
-                self?.send(.noSpeechTimedOut)
-            }
-        }
-    }
-
-    private func stopNoSpeechTimer() {
-        noSpeechTask?.cancel()
-        noSpeechTask = nil
     }
 }

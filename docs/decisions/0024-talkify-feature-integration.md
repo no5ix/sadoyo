@@ -52,9 +52,10 @@ requests, and Notch presentation.
 The integrated user-facing scope now includes:
 
 - **Direct Dictation:** hold/release and quick-tap latch behavior, Escape
-  cancellation, finalized and volatile text, no-speech timeout, finalization
-  before insertion, focused-target validation, secure-field refusal, and
-  clipboard snapshot/restore fallback.
+  cancellation, finalized and volatile text, finalization before insertion,
+  focused-target validation, secure-field refusal, and clipboard
+  snapshot/restore fallback. The upstream no-speech timeout is not carried
+  over; ADR 0036 keeps dictation open until an explicit stop.
 - **Notch presentation:** session-ID leases and immutable snapshots rendered
   by the existing Notch surface. The drag-to-transcribe watcher only targets
   displays that currently have a SADOYO island window.

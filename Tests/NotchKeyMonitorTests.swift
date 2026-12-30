@@ -46,7 +46,14 @@ enum NotchKeyMonitorTests {
     final class MixerPercentNativeTextField {}
     enum PlainTextEditor { static func findBarHasKeyboard(in window: Panel?) -> Bool { false } }
     final class Host {
+        /// The island's open menu/popover, hosted by AppKit in a child window.
+        final class Child {
+            var isVisible = true
+            var frame = CGRect.zero
+        }
         var underPointer = false
+        var childWindows: [Child]?
+        var panel: Host { self }
         func contains(_ point: CGPoint) -> Bool { underPointer }
     }
     final class Mirror {

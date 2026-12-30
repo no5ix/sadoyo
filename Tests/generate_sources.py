@@ -154,7 +154,7 @@ def main():
           + "}\n}\n")
     write("NotchWatchChoice.swift", "import AppKit\nimport Foundation\n"
           + "extension NotchWatchChoiceTests {\nfinal class Service: Fixture {\n"
-          + declaration(watch, "    func chooseArea()")
+          + declaration(watch, "    func chooseArea(on")
           + declaration(watch, "    private func watch(").replace("private func", "@MainActor func", 1)
           + declaration(watch, "    func stop()")
           + "}\n}\n")
@@ -1449,6 +1449,7 @@ def main():
           + "        rearmHoverOpen(overIsland: windowHost?.containsHover(NSEvent.mouseLocation) == true,\n"
           + "                       surfaceChanged: previous != windowHost?.rect)\n"
           + "    }\n"
+          + declaration(notch, "    private func pointerOverChildWindow(").replace("    private ", "    ", 1).replace("NotchPanel", "Host")
           + "}\n}\n")
     music_visibility = "".join(declaration(notch, prefix).replace("    private ", "    ", 1) for prefix in [
         "    private var hiddenUntilHover:", "    var fullscreenCompact:", "    var idleContent:", "    var hasMusicActivity:",
@@ -1510,6 +1511,7 @@ def main():
           + "}\n}\n")
     write("NotchClickElsewhere.swift", "import AppKit\nextension NotchClickElsewhereTests {\nfinal class Service: State {\n"
           + declaration(notch, "    private func clickedElsewhere(").replace("    private ", "    ", 1)
+          + declaration(notch, "    private func pointerOverChildWindow(").replace("    private ", "    ", 1).replace("NotchPanel", "Host")
           + "}\nfinal class Preview: PreviewState {\n"
           + declaration("Sources/Vorssaint/Services/QuickTools/ScreenshotQuickPreviewController.swift",
                         "    private func dismissForClickElsewhere(").replace("    private ", "    ", 1)
@@ -1608,6 +1610,7 @@ def main():
     write("NotchKeyMonitor.swift", "import Foundation\nextension NotchKeyMonitorTests {\nfinal class Service: State {\n"
           + declaration(notch, "    private func installEventMonitors()").replace("private func", "func", 1)
           + declaration(notch, "    private func clickedElsewhere()").replace("private func", "func", 1)
+          + declaration(notch, "    private func pointerOverChildWindow(").replace("private func", "func", 1).replace("NotchPanel", "Host")
           + "}\n}\n")
     write("NotchCommandBarHeight.swift", "import Foundation\nextension NotchCommandBarHeightTests {\nfinal class Service: State {\n"
           + declaration(notch, "    fileprivate func commandBarDidClose()").replace("fileprivate func", "func", 1)

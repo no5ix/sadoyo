@@ -11,7 +11,7 @@ import Foundation
 /// in, state transition inside, effects out. No clocks (instants ride in on
 /// actions), no services, no tasks — which is what makes the gesture and
 /// race rules (quick-tap latching, finish-queued-while-starting,
-/// cancel-while-starting, the no-speech policy) unit-testable
+/// cancel-while-starting, the never-auto-stop rule) unit-testable
 /// (TalkifyDictationSessionMachineTests).
 ///
 /// DirectDictationController owns the impure half: it translates monitor
@@ -51,8 +51,7 @@ struct TalkifyDictationSessionMachine {
     /// Recognition failed while starting, finishing, or mid-session.
     /// `wasCancelled` covers the torn-down start task.
     case recognitionFailed(wasCancelled: Bool)
-    case updateReceived(hasVisibleText: Bool)
-    case noSpeechTimedOut
+    case updateReceived
     /// The terminal reset after a finish inserted, a cancel completed,
     /// or a failure was shown.
     case sessionEnded
@@ -66,8 +65,6 @@ struct TalkifyDictationSessionMachine {
     case cancelRecognition
     case cancelStartTask
     case setEscapeCapture(Bool)
-    case startNoSpeechTimer
-    case stopNoSpeechTimer
     case showListening(latched: Bool)
     case showLatched
     case showLiveText
@@ -84,7 +81,6 @@ struct TalkifyDictationSessionMachine {
   private(set) var state = State.idle
 
   private var pendingGesture: Gesture?
-  private var hasSpeech = false
   private var finishWhenStarted = false
   private var cancelWhenStarted = false
   private var recordingStartedAt: ContinuousClock.Instant?
@@ -114,10 +110,8 @@ struct TalkifyDictationSessionMachine {
       return recognitionStarted(now: now)
     case let .recognitionFailed(wasCancelled):
       return recognitionFailed(wasCancelled: wasCancelled)
-    case let .updateReceived(hasVisibleText):
-      return updateReceived(hasVisibleText: hasVisibleText)
-    case .noSpeechTimedOut:
-      return hasSpeech ? [] : cancel()
+    case .updateReceived:
+      return updateReceived()
     case .sessionEnded:
       return reset()
     }
@@ -177,7 +171,6 @@ struct TalkifyDictationSessionMachine {
     guard state == .idle, let gesture = pendingGesture else { return [] }
     pendingGesture = nil
     state = .starting(gesture)
-    hasSpeech = false
     finishWhenStarted = false
     cancelWhenStarted = false
     recordingStartedAt = nil
@@ -200,11 +193,12 @@ struct TalkifyDictationSessionMachine {
     case let .starting(gesture):
       state = .recording(gesture)
       recordingStartedAt = now
-      var effects: [Effect] = [.startNoSpeechTimer]
       if finishWhenStarted {
-        effects += finish(now: now)
+        return finish(now: now)
       }
-      return effects
+      // A recording session ends only on an explicit gesture, Escape, or a
+      // hard recognition failure. Nothing in the reducer times it out.
+      return []
     case .idle, .recording, .finishing, .cancelling:
       return []
     }
@@ -217,28 +211,20 @@ struct TalkifyDictationSessionMachine {
     guard isSessionActive else { return [] }
     state = .cancelling
     return [
-      .stopNoSpeechTimer,
       .setEscapeCapture(false),
       .cancelRecognition,
     ]
   }
 
-  private mutating func updateReceived(hasVisibleText: Bool) -> [Effect] {
+  private mutating func updateReceived() -> [Effect] {
     guard isSessionActive else { return [] }
-
-    var effects: [Effect] = []
-    if hasVisibleText {
-      hasSpeech = true
-      effects.append(.stopNoSpeechTimer)
-    }
 
     // The recognizer emits its final results while the session finishes;
     // the band already says "Finalizing…" and must not flash the draft.
     if state == .finishing {
-      return effects
+      return []
     }
-    effects.append(.showLiveText)
-    return effects
+    return [.showLiveText]
   }
 
   private mutating func finish(now: ContinuousClock.Instant) -> [Effect] {
@@ -248,7 +234,6 @@ struct TalkifyDictationSessionMachine {
     } ?? 0
     state = .finishing
     return [
-      .stopNoSpeechTimer,
       .setEscapeCapture(false),
       .showFinalizing,
       .finishRecognition(speakingDuration: speakingDuration),
@@ -264,21 +249,20 @@ struct TalkifyDictationSessionMachine {
       // cancelled recognition failure.
       cancelWhenStarted = true
       state = .cancelling
-      return [.cancelStartTask, .stopNoSpeechTimer, .setEscapeCapture(false), .hideHUD]
+      return [.cancelStartTask, .setEscapeCapture(false), .hideHUD]
     case .recording:
       state = .cancelling
-      return [.stopNoSpeechTimer, .setEscapeCapture(false), .hideHUD, .cancelRecognition]
+      return [.setEscapeCapture(false), .hideHUD, .cancelRecognition]
     }
   }
 
   private mutating func reset() -> [Effect] {
     state = .idle
     pendingGesture = nil
-    hasSpeech = false
     finishWhenStarted = false
     cancelWhenStarted = false
     recordingStartedAt = nil
-    return [.stopNoSpeechTimer, .setEscapeCapture(false), .notifyRecording(false)]
+    return [.setEscapeCapture(false), .notifyRecording(false)]
   }
 
   private static func timeInterval(for duration: Duration) -> TimeInterval {

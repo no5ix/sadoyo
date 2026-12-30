@@ -17,7 +17,14 @@ enum NotchClickElsewhereTests {
         static func ownsCocoaPoint(_ point: CGPoint) -> Bool { active }
     }
     final class Host {
+        /// The island's open menu/popover, hosted by AppKit in a child window.
+        final class Child {
+            var isVisible = true
+            var frame = CGRect.zero
+        }
         var underPointer = false
+        var childWindows: [Child]?
+        var panel: Host { self }
         func contains(_ point: CGPoint) -> Bool { underPointer }
     }
     final class Mirror {
@@ -78,6 +85,23 @@ enum NotchClickElsewhereTests {
         mirror.host.underPointer = false
         let outsideCopy = clicked { $0.showsCapturePreview = true; $0.mirrors[1] = mirror }
         suite.expect(outsideCopy.dismissals == 1, "a click outside every visible island dismisses the preview")
+
+        let childWindow = clicked { $0.showsCapturePreview = true
+            $0.windowHost?.childWindows = [Host.Child()] }
+        suite.expect(childWindow.dismissals == 1 && childWindow.collapses == 0,
+                     "a click inside a visible child window of the island keeps the surface")
+        let hiddenChild = clicked { $0.showsCapturePreview = true
+            let child = Host.Child()
+            child.isVisible = false
+            $0.windowHost?.childWindows = [child] }
+        suite.expect(hiddenChild.dismissals == 1 && hiddenChild.collapses == 0,
+                     "a click at a hidden child window's frame does not keep the surface")
+        let mirroredChild = clicked { $0.showsCapturePreview = true
+            let copy = Mirror()
+            copy.host.childWindows = [Host.Child()]
+            $0.mirrors[2] = copy }
+        suite.expect(mirroredChild.dismissals == 1 && mirroredChild.collapses == 0,
+                     "a click inside a mirrored copy's child window keeps the surface")
 
         let controller = Preview()
         controller.model.sharing = true
