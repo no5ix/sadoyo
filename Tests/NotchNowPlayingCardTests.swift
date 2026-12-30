@@ -45,6 +45,7 @@ enum NotchNowPlayingCardTests {
         var received: [(command: Command, context: NotchPlaybackContext?)] = []
         var seeks: [Double] = []
         var consentRequests = 0
+        @discardableResult
         func send(_ command: Command, context: NotchPlaybackContext?) -> Bool {
             received.append((command, context))
             return true
