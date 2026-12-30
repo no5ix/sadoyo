@@ -16,8 +16,11 @@ enum NotchClickElsewhereTests {
         static var active = false
         static func ownsCocoaPoint(_ point: CGPoint) -> Bool { active }
     }
+    struct ChildWindowStub { var isVisible = true; var frame = CGRect.zero }
+    struct PanelStub { var childWindows: [ChildWindowStub]? }
     final class Host {
         var underPointer = false
+        var panel = PanelStub()
         func contains(_ point: CGPoint) -> Bool { underPointer }
     }
     final class Mirror {

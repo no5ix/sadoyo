@@ -46,7 +46,13 @@ enum NotchHoverTests {
         static let shared = NSWorkspace()
         var accessibilityDisplayShouldReduceMotion = false
     }
+    struct ChildWindowStub { var isVisible = true; var frame = CGRect.zero }
+    struct PanelStub { var childWindows: [ChildWindowStub]? }
     final class Host {
+        var childWindowFrames: [CGRect] = []
+        var panel: PanelStub {
+            PanelStub(childWindows: childWindowFrames.map { ChildWindowStub(frame: $0) })
+        }
         var visible = true
         var rect = CGRect.zero
         /// The door's own answers: the press, and the click, wired by the test to
@@ -203,8 +209,10 @@ enum NotchHoverTests {
         var mirrorSyncs = 0
         func syncMirrors() { mirrorSyncs += 1 }
         func updateCaptureControlsClickThrough() {}
-        var childWindowFrames: [CGRect] = []
-        func pointerOverChildWindow(_ point: CGPoint) -> Bool { childWindowFrames.contains { $0.contains(point) } }
+        var childWindowFrames: [CGRect] {
+            get { windowHost?.childWindowFrames ?? [] }
+            set { windowHost?.childWindowFrames = newValue }
+        }
         var windowHost: Host? = Host()
         /// A page departure in flight; nil whenever no collapse is masking
         /// the content, as in every hover scenario here.

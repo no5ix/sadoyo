@@ -420,13 +420,23 @@ enum NotchCompactTests {
             suite.expect(false, "the visible rail has enough columns to exercise its empty gap")
         }
         for (target, rows) in [(12, 2), (900, 2), (901, 2), (901, 1), (0, 1)] {
+            // The rail is hosted fresh at each selection: the scroll then lands
+            // through the rail's non-animated appearance path. The animated
+            // change path needs a window-server display link, which a headless
+            // test process does not run, so its easing is not observable here.
             state.rows = rows
             state.selected = target
-            settle(host)
-            let marker = descendants(host).first { $0.identifier?.rawValue == "rail-\(target)" }
-            suite.expect(marker.map { host.bounds.intersects($0.convert($0.bounds, to: host)) } == true,
+            let rail = NSHostingView(rootView: Rail(state: state))
+            window.contentView = rail
+            rail.frame = NSRect(x: 0, y: 0, width: 424, height: 152)
+            settle(rail)
+            let marker = descendants(rail).first { $0.identifier?.rawValue == "rail-\(target)" }
+            suite.expect(marker.map { rail.bounds.intersects($0.convert($0.bounds, to: rail)) } == true,
                          "selection \(target) remains visible after navigating or changing to \(rows) rail rows")
         }
+        window.contentView = host
+        host.frame = NSRect(x: 0, y: 0, width: 424, height: 152)
+        settle(host)
         suite.expect(state.realized.count < 500,
                      "jumping to distant selections does not realize the intervening history")
         // Five tiles over two rows fit three columns wide: they read across

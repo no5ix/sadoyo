@@ -37,7 +37,7 @@ enum NotchWatchChoiceTests {
         var protectedWindowIDs: Set<CGWindowID> = []
         var captureChromeWindowIDs: Set<CGWindowID> = []
         var opens = 0
-        func open(_ module: NotchModule, feedback: Bool) { opens += 1 }
+        func open(_ module: NotchModule, feedback: Bool, on display: CGDirectDisplayID? = nil) { opens += 1 }
     }
 
     enum Permissions {
@@ -142,7 +142,7 @@ enum NotchWatchChoiceTests {
                      "stopping closes the selector and rejects its late result")
 
         let preparing = Service()
-        let preparation = Task { await preparing.watch(.init(), choice: preparing.choiceGeneration) }
+        let preparation = Task { await preparing.watch(.init(), choice: preparing.choiceGeneration, reopenOn: nil) }
         guard await waitFor({ ScreenshotCaptureEngine.pending.count == 1 }) else {
             suite.expect(false, "the display preparation suspends for its reply"); return
         }
@@ -153,7 +153,7 @@ enum NotchWatchChoiceTests {
                      "a display prepared after stop cannot restart watching or reopen the island")
 
         let disabled = Service()
-        let disabledPreparation = Task { await disabled.watch(.init(), choice: disabled.choiceGeneration) }
+        let disabledPreparation = Task { await disabled.watch(.init(), choice: disabled.choiceGeneration, reopenOn: nil) }
         guard await waitFor({ ScreenshotCaptureEngine.pending.count == 1 }) else {
             suite.expect(false, "disabled fixture reaches capture preparation"); return
         }
@@ -165,7 +165,7 @@ enum NotchWatchChoiceTests {
         NotchWatchSupport.enabled = true
 
         let replaced = Service()
-        let replacedPreparation = Task { await replaced.watch(.init(), choice: replaced.choiceGeneration) }
+        let replacedPreparation = Task { await replaced.watch(.init(), choice: replaced.choiceGeneration, reopenOn: nil) }
         guard await waitFor({ ScreenshotCaptureEngine.pending.count == 1 }) else {
             suite.expect(false, "replacement fixture reaches capture preparation"); return
         }
@@ -181,7 +181,7 @@ enum NotchWatchChoiceTests {
                      "an old display preparation cannot replace the newer window")
 
         let valid = Service()
-        let validPreparation = Task { await valid.watch(.init(), choice: valid.choiceGeneration) }
+        let validPreparation = Task { await valid.watch(.init(), choice: valid.choiceGeneration, reopenOn: nil) }
         guard await waitFor({ ScreenshotCaptureEngine.pending.count == 1 }) else {
             suite.expect(false, "valid fixture reaches capture preparation"); return
         }
