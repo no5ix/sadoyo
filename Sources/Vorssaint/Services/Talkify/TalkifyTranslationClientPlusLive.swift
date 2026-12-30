@@ -16,8 +16,8 @@ extension TalkifyTranslationService.Client {
       availability: { await translator.availability(of: $0) },
       prepare: { try await translator.prepare($0) },
       translate: { try await translator.translate($1, with: $0) },
-      candidateTargets: { await supportedTargetLanguages() },
       retain: { await translator.retain($0) },
+      candidateTargets: { await supportedTargetLanguages() },
       shutDown: { await translator.shutDown() }
     )
   }
