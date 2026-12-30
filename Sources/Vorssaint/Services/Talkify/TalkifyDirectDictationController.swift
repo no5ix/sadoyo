@@ -437,7 +437,7 @@ final class TalkifyDirectDictationController {
                         break
                     } catch {
                         TalkifyLog.session.error(
-                            "live transcript translation failed (attempt \\(attempt + 1)): \\(String(describing: error), privacy: .public)"
+                            "live transcript translation failed (attempt \(attempt + 1)): \(String(describing: error), privacy: .public)"
                         )
                         guard attempt < 2, !Task.isCancelled else { break }
                         do {
