@@ -51,6 +51,8 @@ final class TalkifyDirectDictationController {
     private var liveTranslationPendingSource = ""
     private var liveTranslatedText = ""
     private var liveTranslationRevision = 0
+    /// Invalidates a translation result if queue trimming removed its source prefix.
+    private var liveTranslationQueueGeneration = 0
     /// A failed request waits for new speech before retrying.
     private var liveTranslationFailedRevision: Int?
     private var liveTranslationTask: Task<Void, Never>?
@@ -175,6 +177,7 @@ final class TalkifyDirectDictationController {
         liveTranslationPendingSource = ""
         liveTranslatedText = ""
         liveTranslationRevision = 0
+        liveTranslationQueueGeneration = 0
         liveTranslationFailedRevision = nil
         if let activeSessionID {
             NotchService.shared.releaseTalkifyPresentation(sessionID: activeSessionID)
@@ -297,6 +300,7 @@ final class TalkifyDirectDictationController {
         liveTranslationPendingSource = ""
         liveTranslatedText = ""
         liveTranslationRevision = 0
+        liveTranslationQueueGeneration = 0
         liveTranslationFailedRevision = nil
         if sessionShapingEnabled, settings.shapingPrompts.count > 1 {
             promptArrowHotkeys.onPrevious = { [weak self] in self?.cycleShapingPrompt(direction: -1) }
@@ -404,11 +408,16 @@ final class TalkifyDirectDictationController {
     private func scheduleLiveTranslation(_ finalizedChunk: String, for sessionID: UUID) {
         guard sessionLiveTranslationPair != nil else { return }
         if !finalizedChunk.isEmpty {
+            let previousPendingSource = liveTranslationPendingSource
             liveTranslationPendingSource = Self.appendPendingBounded(
-                liveTranslationPendingSource,
+                previousPendingSource,
                 finalizedChunk,
                 limit: 2_400
             )
+            if !previousPendingSource.isEmpty,
+               !liveTranslationPendingSource.hasPrefix(previousPendingSource) {
+                liveTranslationQueueGeneration += 1
+            }
             liveTranslationRevision += 1
             liveTranslationFailedRevision = nil
         }
@@ -437,6 +446,7 @@ final class TalkifyDirectDictationController {
                     continue
                 }
 
+                let queueGeneration = self.liveTranslationQueueGeneration
                 var translated: String?
                 for attempt in 0..<3 {
                     guard !Task.isCancelled, self.activeSessionID == sessionID else { break }
@@ -467,6 +477,12 @@ final class TalkifyDirectDictationController {
                 }
 
                 guard !Task.isCancelled, self.activeSessionID == sessionID else { break }
+                // A full queue may have dropped this in-flight chunk while the
+                // model was suspended. Never append a translation for text
+                // that is no longer at the head of the pending window.
+                guard self.liveTranslationQueueGeneration == queueGeneration else {
+                    continue translationLoop
+                }
                 guard let translated else {
                     // Keep the bounded pending text, but do not spin on a
                     // stable failure. New finalized speech permits one retry.
@@ -722,6 +738,7 @@ final class TalkifyDirectDictationController {
         liveTranslationPendingSource = ""
         liveTranslatedText = ""
         liveTranslationRevision = 0
+        liveTranslationQueueGeneration = 0
         liveTranslationFailedRevision = nil
         startTask = nil
         finishTask = nil
