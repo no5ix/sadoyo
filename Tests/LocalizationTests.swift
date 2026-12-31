@@ -56,6 +56,23 @@ enum LocalizationTests {
 
     static func run(_ suite: TestSuite) {
         formattingChecks(suite)
+        suite.expect(QuitConfirmationStrings.title(appName: "Sadoyo", language: .enUS) == "Quit Sadoyo?",
+                     "quit confirmation title includes the app name")
+        suite.expect(QuitConfirmationStrings.message(language: .enUS) == "Are you sure you want to quit?"
+                     && QuitConfirmationStrings.no(language: .enUS) == "No"
+                     && QuitConfirmationStrings.yesQuit(language: .enUS) == "Yes, Quit",
+                     "quit confirmation English copy and button labels are correct")
+        for (language, _) in languages {
+            let title = QuitConfirmationStrings.title(appName: "Sadoyo", language: language)
+            suite.expect(title.contains("Sadoyo"),
+                         "quit confirmation title preserves the app name in \(language.rawValue)")
+            suite.expect(!QuitConfirmationStrings.message(language: language).isEmpty
+                         && !QuitConfirmationStrings.no(language: language).isEmpty
+                         && !QuitConfirmationStrings.yesQuit(language: language).isEmpty
+                         && QuitConfirmationStrings.no(language: language)
+                            != QuitConfirmationStrings.yesQuit(language: language),
+                         "quit confirmation copy and distinct choices exist in \(language.rawValue)")
+        }
         suite.expect(Set(languages.map { $0.0 }) == Set(AppLanguage.allCases)
                      && languages.count == AppLanguage.allCases.count,
                      "the base strings cover each app language exactly once")
