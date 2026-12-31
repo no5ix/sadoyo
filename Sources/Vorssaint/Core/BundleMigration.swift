@@ -80,7 +80,7 @@ enum BundleMigration {
             try? FileManager.default.removeItem(at: scriptURL)
             return false   // could not stage the rename; keep running as we are
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { AppDelegate.terminateForInternalOperation() }
         return true
     }
 

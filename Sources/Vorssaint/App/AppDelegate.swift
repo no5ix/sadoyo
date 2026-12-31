@@ -53,6 +53,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var metricAnchorSwitchSerial = 0
     private var popoverCloseCompletions: [() -> Void] = []
     private var isTerminating = false
+    /// Internal update/migration relaunches must not be blocked by the user quit confirmation.
+    private var internalTerminationRequested = false
+    private var quitConfirmationIsVisible = false
     private var inputSourceRestorationPending = false
     private var cancellables = Set<AnyCancellable>()
     private var settingsWindow: NSWindow?
@@ -324,9 +327,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         UserDefaults.standard.removeObject(forKey: DefaultsKey.startupDidNotFinish)
     }
 
+    /// Terminates for an operation that must replace or relaunch this process.
+    /// These paths are not user-initiated quits and should not show the confirmation.
+    static func terminateForInternalOperation() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { Self.terminateForInternalOperation() }
+            return
+        }
+        (NSApp.delegate as? AppDelegate)?.internalTerminationRequested = true
+        NSApp.terminate(nil)
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // AppKit calls this on the main thread; VVService is main-actor.
         MainActor.assumeIsolated {
+            // Updates and bundle migrations deliberately quit so an external helper can
+            // replace/relaunch the app. They have already obtained the user's consent.
+            let isInternalTermination = internalTerminationRequested
+            internalTerminationRequested = false
+            if !isInternalTermination {
+                // A modal confirmation is centralized here so ⌘Q, the app menu,
+                // the status-item menu and any other normal quit request agree.
+                guard !quitConfirmationIsVisible else { return .terminateCancel }
+                quitConfirmationIsVisible = true
+                defer { quitConfirmationIsVisible = false }
+
+                NSApp.activate(ignoringOtherApps: true)
+                let language = L10n.shared.language
+                let appName = (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+                    ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String)
+                    ?? "Sadoyo"
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = QuitConfirmationStrings.title(appName: appName, language: language)
+                alert.informativeText = QuitConfirmationStrings.message(language: language)
+                alert.addButton(withTitle: QuitConfirmationStrings.no(language: language))
+                alert.addButton(withTitle: QuitConfirmationStrings.yesQuit(language: language))
+                // Put the safe choice first: Return/Escape should not quit by accident.
+                guard alert.runModal() == .alertSecondButtonReturn else {
+                    return .terminateCancel
+                }
+            }
+
             let vvNeedsShutdown = VVService.shared.needsTerminationShutdown
             if vvNeedsShutdown {
                 // Quit waits for the VV host's shutdown, awaited off the
