@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// Internal update/migration relaunches must not be blocked by the user quit confirmation.
     private var internalTerminationRequested = false
     private var quitConfirmationIsVisible = false
+    private var quitConfirmationAccepted = false
     private var inputSourceRestorationPending = false
     private var cancellables = Set<AnyCancellable>()
     private var settingsWindow: NSWindow?
@@ -345,7 +346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             // replace/relaunch the app. They have already obtained the user's consent.
             let isInternalTermination = internalTerminationRequested
             internalTerminationRequested = false
-            if !isInternalTermination {
+            if !isInternalTermination && !quitConfirmationAccepted {
                 // A modal confirmation is centralized here so ⌘Q, the app menu,
                 // the status-item menu and any other normal quit request agree.
                 guard !quitConfirmationIsVisible else { return .terminateCancel }
@@ -367,6 +368,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 guard alert.runModal() == .alertSecondButtonReturn else {
                     return .terminateCancel
                 }
+                // Keep the approval while asynchronous shutdown/restoration finishes,
+                // so a second quit request cannot present another confirmation.
+                quitConfirmationAccepted = true
             }
 
             let vvNeedsShutdown = VVService.shared.needsTerminationShutdown
