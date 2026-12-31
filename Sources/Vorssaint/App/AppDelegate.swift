@@ -339,6 +339,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         NSApp.terminate(nil)
     }
 
+    /// macOS sends a quit Apple Event with a reason when logging out,
+    /// restarting or shutting down. Those system operations must not be held
+    /// open by an app-specific confirmation dialog.
+    private func isSystemTerminationRequest() -> Bool {
+        guard let reason = NSAppleEventManager.shared().currentAppleEvent?
+            .attributeDescriptor(forKeyword: kAEQuitReason)?.enumCodeValue else {
+            return false
+        }
+        switch reason {
+        case kAELogOut, kAEReallyLogOut,
+             kAERestart, kAEShowRestartDialog,
+             kAEShutDown, kAEShowShutdownDialog:
+            return true
+        default:
+            return false
+        }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // AppKit calls this on the main thread; VVService is main-actor.
         MainActor.assumeIsolated {
@@ -346,7 +364,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             // replace/relaunch the app. They have already obtained the user's consent.
             let isInternalTermination = internalTerminationRequested
             internalTerminationRequested = false
-            if !isInternalTermination && !quitConfirmationAccepted {
+            let isSystemTermination = isSystemTerminationRequest()
+            if !isInternalTermination && !isSystemTermination && !quitConfirmationAccepted {
                 // A modal confirmation is centralized here so ⌘Q, the app menu,
                 // the status-item menu and any other normal quit request agree.
                 guard !quitConfirmationIsVisible else { return .terminateCancel }
@@ -362,9 +381,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 alert.alertStyle = .warning
                 alert.messageText = QuitConfirmationStrings.title(appName: appName, language: language)
                 alert.informativeText = QuitConfirmationStrings.message(language: language)
-                alert.addButton(withTitle: QuitConfirmationStrings.no(language: language))
-                alert.addButton(withTitle: QuitConfirmationStrings.yesQuit(language: language))
-                // Put the safe choice first: Return/Escape should not quit by accident.
+                let noButton = alert.addButton(withTitle: QuitConfirmationStrings.no(language: language))
+                let yesQuitButton = alert.addButton(withTitle: QuitConfirmationStrings.yesQuit(language: language))
+                // No is both the Return default and the Escape action. The
+                // destructive choice has no keyboard equivalent, so neither
+                // common dismissal key can quit the app accidentally.
+                noButton.keyEquivalent = "\u{1b}"
+                yesQuitButton.keyEquivalent = ""
+                alert.window.defaultButtonCell = noButton.cell as? NSButtonCell
                 guard alert.runModal() == .alertSecondButtonReturn else {
                     return .terminateCancel
                 }
