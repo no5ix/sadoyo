@@ -12,6 +12,7 @@ import os
 actor TalkifySpeechRecognitionService {
   struct Update: Sendable {
     let finalizedText: String
+    let finalizedChunk: String
     let volatileText: String
 
     var displayText: String {
@@ -20,25 +21,41 @@ actor TalkifySpeechRecognitionService {
   }
 
   struct ResultAccumulator {
+    static let readOnlyDisplayLimit = 1_200
+
     private(set) var finalizedText = ""
     private(set) var volatileText = ""
+    private let retainsTranscript: Bool
+
+    init(retainsTranscript: Bool = true) {
+      self.retainsTranscript = retainsTranscript
+    }
 
     mutating func receive(_ text: String, isFinal: Bool) -> Update {
+      let finalizedChunk = isFinal ? text : ""
       if isFinal {
-        finalizedText += text
+        if retainsTranscript {
+          finalizedText += text
+        } else {
+          finalizedText = String((finalizedText + text).suffix(Self.readOnlyDisplayLimit))
+        }
         volatileText = ""
       } else {
-        volatileText = text
+        volatileText = retainsTranscript
+          ? text
+          : String(text.suffix(Self.readOnlyDisplayLimit / 2))
       }
 
       return Update(
         finalizedText: finalizedText,
+        finalizedChunk: finalizedChunk,
         volatileText: volatileText
       )
     }
 
     var completedText: String {
-      finalizedText + volatileText
+      guard retainsTranscript else { return "" }
+      return finalizedText + volatileText
     }
   }
 
@@ -207,7 +224,8 @@ actor TalkifySpeechRecognitionService {
     locale: Locale,
     updateHandler: @escaping @Sendable (Update) -> Void,
     failureHandler: @escaping @Sendable (String) -> Void,
-    levelHandler: (@Sendable (Float) -> Void)? = nil
+    levelHandler: (@Sendable (Float) -> Void)? = nil,
+    retainTranscript: Bool = true
   ) async throws {
     guard TalkifyRuntime.canEnable else { throw RecognitionError.unavailable }
     guard !isShuttingDown else { throw RecognitionError.unavailable }
@@ -225,7 +243,7 @@ actor TalkifySpeechRecognitionService {
     )
 
     let resultTask = Task { () throws -> String in
-      var accumulator = ResultAccumulator()
+      var accumulator = ResultAccumulator(retainsTranscript: retainTranscript)
 
       for try await result in prepared.transcriber.results {
         let text = String(result.text.characters)

@@ -47,16 +47,14 @@ final class TalkifyDirectDictationController {
     /// Translation settings are immutable for the lifetime of a dictation session.
     private var sessionTranslationTargetLanguageIdentifier: String?
     private var sessionLiveTranslationPair: TalkifyTranslationPair?
-    /// The source text the translated row already covers. The finalized
-    /// transcript only appends, so this is a prefix of it and every successful
-    /// chunk extends it. A prefix mismatch (a session's text restarting)
-    /// starts the row over.
-    private var liveTranslationSource = ""
+    /// Only a bounded queue is retained while translation catches up with speech.
+    private var liveTranslationPendingSource = ""
     private var liveTranslatedText = ""
-    /// A failed request is retried only after the finalized transcript changes.
-    /// This prevents a permanent stall when new speech arrived during a failed
-    /// request without creating an unbounded retry loop for a stable tail.
-    private var liveTranslationFailedTranscript: String?
+    private var liveTranslationRevision = 0
+    /// Invalidates a translation result if queue trimming removed its source prefix.
+    private var liveTranslationQueueGeneration = 0
+    /// A failed request waits for new speech before retrying.
+    private var liveTranslationFailedRevision: Int?
     private var liveTranslationTask: Task<Void, Never>?
     private var startTask: Task<Void, Never>?
     private var finishTask: Task<Void, Never>?
@@ -176,7 +174,11 @@ final class TalkifyDirectDictationController {
         liveTranslationTask?.cancel()
         liveTranslationTask = nil
         sessionLiveTranslationPair = nil
-        liveTranslationFailedTranscript = nil
+        liveTranslationPendingSource = ""
+        liveTranslatedText = ""
+        liveTranslationRevision = 0
+        liveTranslationQueueGeneration = 0
+        liveTranslationFailedRevision = nil
         if let activeSessionID {
             NotchService.shared.releaseTalkifyPresentation(sessionID: activeSessionID)
         }
@@ -283,18 +285,23 @@ final class TalkifyDirectDictationController {
         sessionSoundVolume = settings.soundVolume
         sessionDucksOtherAudio = settings.duckOtherAudioWhileDictating
         soundFeedback.play(.begin, enabled: sessionSoundsEnabled, volume: sessionSoundVolume)
-        sessionHistoryEnabled = settings.saveDictationHistory
         sessionInsertionDestination = settings.insertionDestination
         sessionHistoryFolderURL = settings.resolvedHistoryFolderURL
-        sessionShapingEnabled = settings.promptShapingEnabled
-        sessionShapingPrompt = settings.shapingPrompts.first { $0.id == settings.selectedShapingPromptID }
         sessionTranslationTargetLanguageIdentifier = settings.translationTargetLanguageIdentifier
         sessionLiveTranslationPair = settings.liveTranscriptTranslationTargetLanguageIdentifier.map {
             TalkifyTranslationPair(source: (sessionLocale ?? locale).language, target: Locale.Language(identifier: $0))
         }
-        liveTranslationSource = ""
+        let isReadOnlyLiveTranslation = sessionLiveTranslationPair != nil
+        sessionHistoryEnabled = settings.saveDictationHistory && !isReadOnlyLiveTranslation
+        sessionShapingEnabled = settings.promptShapingEnabled && !isReadOnlyLiveTranslation
+        sessionShapingPrompt = isReadOnlyLiveTranslation
+            ? nil
+            : settings.shapingPrompts.first { $0.id == settings.selectedShapingPromptID }
+        liveTranslationPendingSource = ""
         liveTranslatedText = ""
-        liveTranslationFailedTranscript = nil
+        liveTranslationRevision = 0
+        liveTranslationQueueGeneration = 0
+        liveTranslationFailedRevision = nil
         if sessionShapingEnabled, settings.shapingPrompts.count > 1 {
             promptArrowHotkeys.onPrevious = { [weak self] in self?.cycleShapingPrompt(direction: -1) }
             promptArrowHotkeys.onNext = { [weak self] in self?.cycleShapingPrompt(direction: 1) }
@@ -341,6 +348,7 @@ final class TalkifyDirectDictationController {
         }
 
         let recognitionLocale = sessionLocale ?? locale
+        let retainTranscript = sessionLiveTranslationPair == nil
         if sessionDucksOtherAudio { audioDuckingSession.duck() }
         startTask = Task { [weak self, speechService] in
             do {
@@ -360,7 +368,8 @@ final class TalkifyDirectDictationController {
                         Task { @MainActor [weak self] in
                             self?.receiveAudioLevel(level, for: sessionID)
                         }
-                    }
+                    },
+                    retainTranscript: retainTranscript
                 )
                 await MainActor.run { [weak self] in
                     guard let self, self.activeSessionID == sessionID else { return }
@@ -386,62 +395,61 @@ final class TalkifyDirectDictationController {
         committedText = update.finalizedText
         volatileText = update.volatileText
         if sessionLiveTranslationPair != nil {
-            // The translated row follows the stable finalized text. The volatile
-            // tail lives in the English row until the recognizer finalizes it,
-            // so a word that changes form is never translated twice.
-            scheduleLiveTranslation(update.finalizedText, for: sessionID)
+            // Translate only newly finalized speech. The recognizer and HUD
+            // retain a rolling display window, never a session-long transcript.
+            scheduleLiveTranslation(update.finalizedChunk, for: sessionID)
         }
         send(.updateReceived)
     }
 
-    /// Schedules incremental translation of finalized speech. A short leading
-    /// delay coalesces recognition bursts without waiting for a trailing pause:
-    /// updates arriving while a translation is in flight remain queued in
-    /// committedText and are consumed by the same serial task.
-    private func scheduleLiveTranslation(_ finalized: String, for sessionID: UUID) {
+    /// Translates newly finalized speech from a bounded queue. The subtitle
+    /// surface keeps only its newest window, and a slow model cannot turn the
+    /// pending work queue into another full transcript.
+    private func scheduleLiveTranslation(_ finalizedChunk: String, for sessionID: UUID) {
         guard sessionLiveTranslationPair != nil else { return }
-        // The recognizer's finalized text is append-only. If it restarts, discard
-        // the old row; otherwise retain the exact source prefix already covered.
-        if !finalized.hasPrefix(liveTranslationSource) {
-            liveTranslationSource = ""
-            liveTranslatedText = ""
-            liveTranslationFailedTranscript = nil
-            updatePresentation(phase: NotchService.shared.talkifyPresentation?.phase ?? .listening)
+        if !finalizedChunk.isEmpty {
+            let previousPendingSource = liveTranslationPendingSource
+            liveTranslationPendingSource = Self.appendPendingBounded(
+                previousPendingSource,
+                finalizedChunk,
+                limit: 2_400
+            )
+            if !previousPendingSource.isEmpty,
+               !liveTranslationPendingSource.hasPrefix(previousPendingSource) {
+                liveTranslationQueueGeneration += 1
+            }
+            liveTranslationRevision += 1
+            liveTranslationFailedRevision = nil
         }
-        if let failedTranscript = liveTranslationFailedTranscript {
-            guard finalized != failedTranscript else { return }
-            liveTranslationFailedTranscript = nil
-        }
-        guard liveTranslationTask == nil else { return }
+        guard liveTranslationTask == nil,
+              !liveTranslationPendingSource.isEmpty,
+              liveTranslationFailedRevision != liveTranslationRevision else { return }
+
         liveTranslationTask = Task { [weak self, translationCoordinator = self.translationCoordinator] in
-            // Leading-edge coalescing: later speech updates never restart this wait.
             do {
                 try await Task.sleep(for: .milliseconds(180))
             } catch {
-                // Continue through the common cleanup path below.
+                // Cancellation is handled by the loop condition below.
             }
 
             translationLoop: while !Task.isCancelled {
                 guard let self, self.activeSessionID == sessionID,
                       let pair = self.sessionLiveTranslationPair else { break }
-                let sourcePrefix = self.liveTranslationSource
-                guard self.committedText.hasPrefix(sourcePrefix) else { break }
-
-                let transcriptAtAttempt = self.committedText
-                let remaining = String(transcriptAtAttempt.dropFirst(sourcePrefix.count))
-                let piece = TalkifyLiveTranslationChunk.next(from: remaining)
+                let piece = TalkifyLiveTranslationChunk.next(from: self.liveTranslationPendingSource)
                 guard !piece.consumedSource.isEmpty else { break }
 
-                // Whitespace belongs to source coverage but needs no Translation request.
+                // Whitespace belongs to source coverage but needs no request.
                 guard !piece.translationInput.isEmpty else {
-                    self.liveTranslationSource = sourcePrefix + piece.consumedSource
+                    self.liveTranslationPendingSource = String(
+                        self.liveTranslationPendingSource.dropFirst(piece.consumedSource.count)
+                    )
                     continue
                 }
 
+                let queueGeneration = self.liveTranslationQueueGeneration
                 var translated: String?
                 for attempt in 0..<3 {
-                    guard !Task.isCancelled, self.activeSessionID == sessionID,
-                          self.liveTranslationSource == sourcePrefix else { break }
+                    guard !Task.isCancelled, self.activeSessionID == sessionID else { break }
                     do {
                         translated = try await translationCoordinator.translateLive(
                             piece.translationInput,
@@ -451,9 +459,6 @@ final class TalkifyDirectDictationController {
                     } catch is CancellationError {
                         break
                     } catch let failure as TalkifyTranslationFailure {
-                        // Timeouts and unavailable models are not transient
-                        // chunk errors. Repeating a six-second timeout three
-                        // times blocks every newer finalized word behind it.
                         TalkifyLog.session.error(
                             "live transcript translation stopped: \(String(describing: failure), privacy: .public)"
                         )
@@ -472,28 +477,35 @@ final class TalkifyDirectDictationController {
                 }
 
                 guard !Task.isCancelled, self.activeSessionID == sessionID else { break }
-                // A recognizer restart can invalidate a chunk while translation is suspended.
-                // Discard the stale result and translate the new transcript from its start.
-                if self.liveTranslationSource != sourcePrefix {
+                // A full queue may have dropped this in-flight chunk while the
+                // model was suspended. Never append a translation for text
+                // that is no longer at the head of the pending window.
+                guard self.liveTranslationQueueGeneration == queueGeneration else {
                     continue translationLoop
                 }
                 guard let translated else {
-                    // If recognition advanced while this request was suspended,
-                    // the newer transcript must get another pass after cleanup.
-                    // Otherwise wait for the next recognition update before retrying.
-                    if !Task.isCancelled {
-                        self.liveTranslationFailedTranscript = transcriptAtAttempt
-                    }
+                    // Keep the bounded pending text, but do not spin on a
+                    // stable failure. New finalized speech permits one retry.
+                    self.liveTranslationFailedRevision = self.liveTranslationRevision
                     break
                 }
 
-                // Advance by the exact original substring consumed, including whitespace.
-                self.liveTranslationSource = sourcePrefix + piece.consumedSource
+                // The queue is append-only while this task runs, so the exact
+                // consumed prefix remains valid even if more speech arrived.
+                guard self.liveTranslationPendingSource.hasPrefix(piece.consumedSource) else {
+                    break translationLoop
+                }
+                self.liveTranslationPendingSource = String(
+                    self.liveTranslationPendingSource.dropFirst(piece.consumedSource.count)
+                )
                 let separator = Self.liveTranslationSeparator(for: pair.target)
-                self.liveTranslatedText = TalkifyLiveTranslationChunk.join(
-                    self.liveTranslatedText,
-                    translated,
-                    separator: separator
+                self.liveTranslatedText = Self.appendBounded(
+                    TalkifyLiveTranslationChunk.join(
+                        self.liveTranslatedText,
+                        translated,
+                        separator: separator
+                    ),
+                    limit: 1_200
                 )
                 self.updatePresentation(
                     phase: NotchService.shared.talkifyPresentation?.phase ?? .listening
@@ -502,15 +514,28 @@ final class TalkifyDirectDictationController {
 
             if let self, self.activeSessionID == sessionID {
                 self.liveTranslationTask = nil
-                // Updates received during the final await were coalesced while
-                // this task was active. Drain them now, unless this exact
-                // transcript revision has already failed and is awaiting new speech.
-                if let failedTranscript = self.liveTranslationFailedTranscript,
-                   self.committedText != failedTranscript {
-                    self.scheduleLiveTranslation(self.committedText, for: sessionID)
+                // Drain queued speech after a successful pass. A failed pass
+                // waits until the next recognition update changes the revision.
+                if !self.liveTranslationPendingSource.isEmpty,
+                   self.liveTranslationFailedRevision != self.liveTranslationRevision {
+                    self.scheduleLiveTranslation("", for: sessionID)
                 }
             }
         }
+    }
+
+    private static func appendPendingBounded(_ existing: String, _ added: String, limit: Int) -> String {
+        guard limit > 0 else { return "" }
+        let combined = existing + added
+        guard combined.count > limit else { return combined }
+        let suffix = String(combined.suffix(limit))
+        guard let boundary = suffix.firstIndex(where: \.isWhitespace) else { return suffix }
+        return String(suffix[suffix.index(after: boundary)...])
+    }
+
+    private static func appendBounded(_ text: String, limit: Int) -> String {
+        guard limit > 0 else { return "" }
+        return text.count > limit ? String(text.suffix(limit)) : text
     }
 
     private static func liveTranslationSeparator(for language: Locale.Language) -> String {
@@ -551,14 +576,16 @@ final class TalkifyDirectDictationController {
         let triggerSlot = sessionTriggerSlot ?? .primary
         let sourceLocale = sessionLocale ?? locale
         let translationTarget = sessionTranslationTargetLanguageIdentifier
+        let isReadOnlyLiveTranslation = sessionLiveTranslationPair != nil
 
         finishTask = Task { [weak self, speechService, insertionService, shapingService, historyStore, translationCoordinator] in
             do {
                 let spokenText = try await speechService.finish()
                 try Task.checkCancellation()
-                if !deliversText {
-                    // The Escape path: finalize and close like the stop
-                    // gesture, then drop the transcript.
+                if !deliversText || isReadOnlyLiveTranslation {
+                    // Escape and live subtitle sessions finalize recognition
+                    // only to close cleanly. Neither retains, saves, shapes,
+                    // inserts, nor copies the recognized text.
                     _ = spokenText
                     await MainActor.run { [weak self] in
                         guard let self, self.activeSessionID == sessionID else { return }
@@ -708,9 +735,11 @@ final class TalkifyDirectDictationController {
         liveTranslationTask?.cancel()
         liveTranslationTask = nil
         sessionLiveTranslationPair = nil
-        liveTranslationSource = ""
+        liveTranslationPendingSource = ""
         liveTranslatedText = ""
-        liveTranslationFailedTranscript = nil
+        liveTranslationRevision = 0
+        liveTranslationQueueGeneration = 0
+        liveTranslationFailedRevision = nil
         startTask = nil
         finishTask = nil
         cancellationTask = nil
@@ -784,7 +813,7 @@ final class TalkifyDirectDictationController {
     private func stopDictationProcessing() {
         liveTranslationTask?.cancel()
         liveTranslationTask = nil
-        liveTranslationSource = ""
+        liveTranslationPendingSource = ""
         // AVAudioEngine's stop is off the main actor: the collapse animation
         // gets the main thread and the render server to itself.
         Task { [speechService] in
