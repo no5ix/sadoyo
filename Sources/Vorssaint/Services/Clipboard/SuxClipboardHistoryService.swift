@@ -356,7 +356,6 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
         removeDismissMonitors()
         targetApplication = nil
         model.resetForClose()
-        panelDragOffset = nil
         guard let panel, panel.isVisible else { return }
         closeWorkItem?.cancel()
         guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
