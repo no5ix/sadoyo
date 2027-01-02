@@ -106,6 +106,10 @@ struct SuxClipboardHistoryPanelView: View {
             chips
         }
         .padding(EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 16))
+        // The drag surface sits behind the header's SwiftUI content: empty header space
+        // and the title can move the window, while buttons, chips, and the
+        // search field keep their normal mouse and text-selection behavior.
+        .background(SuxClipboardPanelDragHandle())
         .background(palette.header)
     }
 
@@ -406,6 +410,23 @@ struct SuxClipboardHistoryPanelView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Close preview")
         .padding(7)
+    }
+}
+
+/// A native drag target behind the header's SwiftUI content. AppKit starts
+/// the window drag from the original mouse-down event, preserving native
+/// movement and screen-edge handling without making the result grid draggable.
+private struct SuxClipboardPanelDragHandle: NSViewRepresentable {
+    func makeNSView(context: Context) -> DragView { DragView() }
+
+    func updateNSView(_ view: DragView, context: Context) {}
+
+    final class DragView: NSView {
+        override func mouseDown(with event: NSEvent) {
+            window?.performDrag(with: event)
+        }
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     }
 }
 
