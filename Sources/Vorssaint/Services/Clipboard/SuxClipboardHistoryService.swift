@@ -64,7 +64,6 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
     private static let panelSurfaceFallbackDelay: TimeInterval = 0.2
     /// The window's own raise, kept shorter than the shell's enter fade.
     private static let panelSurfaceRaiseDuration: TimeInterval = 0.12
-    private var panelDragOffset: NSPoint?
     private var pasteGeneration = 0
     private var captureInFlight = false
     private var syntheticCaptureSuppressionUntil = Date.distantPast
@@ -254,35 +253,15 @@ final class SuxClipboardHistoryService: NSObject, ObservableObject, NSWindowDele
     private func installDismissMonitors(for panel: NSPanel) {
         removeDismissMonitors()
         localClickMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseDragged, .leftMouseUp]
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         ) { [weak self, weak panel] event in
             guard let self, let panel, panel.isVisible else { return event }
             switch event.type {
             case .leftMouseDown:
-                if event.window === panel {
-                    let bounds = panel.contentView?.bounds ?? .zero
-                    let point = event.locationInWindow
-                    if point.y >= bounds.maxY - 42, point.x < bounds.maxX - 180 {
-                        let mouse = NSEvent.mouseLocation
-                        self.panelDragOffset = NSPoint(x: mouse.x - panel.frame.minX,
-                                                        y: mouse.y - panel.frame.minY)
-                    }
-                } else if !panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) {
+                if event.window !== panel,
+                   !panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) {
                     self.closePanel()
                 }
-            case .leftMouseDragged:
-                if let offset = self.panelDragOffset {
-                    let mouse = NSEvent.mouseLocation
-                    var origin = NSPoint(x: mouse.x - offset.x, y: mouse.y - offset.y)
-                    if let screen = panel.screen ?? NSScreen.main {
-                        let visible = screen.visibleFrame
-                        origin.x = min(max(visible.minX, origin.x), visible.maxX - panel.frame.width)
-                        origin.y = min(max(visible.minY, origin.y), visible.maxY - panel.frame.height)
-                    }
-                    panel.setFrameOrigin(origin)
-                }
-            case .leftMouseUp:
-                self.panelDragOffset = nil
             case .rightMouseDown, .otherMouseDown:
                 if event.window !== panel,
                    !panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) {
